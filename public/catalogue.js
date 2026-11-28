@@ -573,26 +573,201 @@ window.createCatalogueUI = function ({
       )}${field('Nombre de ejemplo', 'name', 'Cliente de prueba')}<button type="submit" class="btn">Resolver variables</button></form><pre class="cat-preview-text" id="cat-preview-result"></pre>`,
     );
   }
+  // ---- Biblioteca para esta conversación (docs/PLAN_BIBLIOTECA_TARJETAS.md): «¿Qué le mandamos a …?». Tarjetas con
+  // adelanto en lugar de una lista desplegable (del catálogo, plantillas aprobadas y flyers vigentes), la vista previa
+  // «Así le llega» tal como la verá la persona, «Ya enviado» para lo que ya salió en este chat, un buscador y un solo
+  // «Enviar al chat»; «Programar para después» abre Programar con ese material elegido. Mismas rutas de siempre
+  // (/materials, /materials/preview y /materials/send con su previewToken): ninguna opción se pierde ni se inventa.
+  const LIB_KINDS = [
+    { pick: 'kind:flyer', label: 'Ficha con imagen', icon: 'image', tone: 'flyer', tag: 'Imagen' },
+    { pick: 'kind:price', label: 'Precio', icon: 'tag', tone: 'price' },
+    { pick: 'kind:syllabus', label: 'Temario', icon: 'list', tone: 'syllabus' },
+    { pick: 'kind:schedule', label: 'Fechas y horario', icon: 'calendar', tone: 'schedule' },
+  ];
+  // Los eventos automáticos (bienvenida por anuncio, fuera de horario, pagos, recordatorio) no se mandan a mano.
+  const LIB_EVENTS = new Set(['ad_welcome', 'away_hours', 'payment_pending', 'payment_confirmed', 'session_reminder']);
+  const libRich = t => esc(t).replace(/(^|[\s(«])\*([^*\n]+?)\*(?=$|[\s.,;:!?)»])/gm, '$1<strong>$2</strong>');
+  const libFirstName = () => {
+    const c = state.conversations.find(x => x.id === material?.id);
+    const f = String(c?.customer_name || '')
+      .trim()
+      .split(/\s+/)[0];
+    return /^[\p{L}'’-]{2,20}$/u.test(f) ? f : '';
+  };
+  const libPayload = pick => {
+    const [kind, ref] = pick.split(':');
+    return kind === 'template'
+      ? { templateId: ref }
+      : kind === 'flyer'
+        ? { kind: 'flyer', flyerId: ref }
+        : { kind: ref };
+  };
+  // Lo que ya salió en este chat: el mismo texto con snapshot comercial, o la misma plantilla o flyer.
+  const libSent = (pick, text) =>
+    (state.messages || []).some(m => {
+      const c = m.commercial_snapshot;
+      if (!c) return false;
+      const [kind, ref] = pick.split(':');
+      if (kind === 'template') return c.templateId === ref;
+      if (kind === 'flyer') return c.flyerId === ref;
+      return text && m.text === text;
+    });
   async function materials(id, kind = 'flyer') {
     const result = await api('/api/conversations/' + id + '/materials');
-    material = { id, result, selection: null };
+    material = { id, result, pick: null, previews: {}, selection: null, error: '', loading: null, query: '' };
     const ctx = result.context;
     showModal(
-      'Biblioteca para esta conversación',
-      `<p class="crm-hint">${esc(ctx.course.title)} · ${esc(ctx.edition.name)}<br>${esc(ctx.dateLabel)} · ${money(ctx.priceCents, ctx.currency)}</p>${ctx.reason ? `<div class="form-error">${esc(ctx.reason)}</div>` : ''}<form id="cat-material-form" class="form-grid">${select(
-        'Contenido',
-        'content',
-        '<option value="kind:flyer">Ficha vigente con imagen</option><option value="kind:price">Precio vigente</option><option value="kind:syllabus">Temario vigente</option><option value="kind:schedule">Fecha y docente vigentes</option>' +
-          result.templates
-            .map(t => `<option value="template:${t.id}">${esc(t.title)} · ${scenarios[t.scenario]}</option>`)
-            .join('') +
-          result.flyers
-            .filter(f => f.availability === 'Listo para enviar')
-            .map(f => `<option value="flyer:${f.id}">${esc(f.title)} · Flyer v${f.revision}</option>`)
-            .join(''),
-      )}<button type="submit" class="btn">Previsualizar antes de enviar</button></form><div id="cat-material-preview" aria-live="polite"></div><p class="crm-hint">Sólo aparecen plantillas aprobadas y flyers vigentes para esta marca, edición y canal.</p>`,
+      '¿Qué le mandamos' + (libFirstName() ? ' a ' + libFirstName() : '') + '?',
+      `<div class="lib" id="cat-lib"><div class="lib-ctx"><span class="pill lilac">${esc(ctx.course.title)} · ${esc(ctx.edition.name)}</span><span class="pill sky">${esc(ctx.dateLabel)} · ${money(ctx.priceCents, ctx.currency)}</span><span class="crm-hint">Lo que elijas sale con los datos de hoy.</span></div>${ctx.reason ? `<div class="form-error">${esc(ctx.reason)}</div>` : ''}<div class="lib-body"><div class="lib-list"><label class="lib-search">${icon('search')}<input type="search" id="cat-lib-search" placeholder="Buscar un material: temario, promoción, inscripción…" aria-label="Buscar un material"></label><div id="cat-lib-groups"></div></div><div class="lib-prev"><h3>Así le llega</h3><div class="lib-phone" id="cat-lib-preview" aria-live="polite"></div></div></div></div><div class="actions lib-foot"><small class="crm-hint">El precio y la vigencia se vuelven a comprobar al enviar. Sólo ves plantillas aprobadas y flyers vigentes de esta marca, apertura y canal.</small><button type="button" class="btn" data-action="cat-lib-schedule">${icon('clock')} Programar para después</button><button type="button" class="btn primary" data-action="cat-lib-send" disabled>${icon('send')} Enviar al chat</button></div>`,
     );
-    $('#cat-material-form [name=content]').value = 'kind:' + kind;
+    $('#cat-lib-search')?.addEventListener('input', e => {
+      if (!material) return;
+      material.query = e.target.value;
+      libGroups();
+    });
+    libGroups();
+    libPick('kind:' + kind);
+    // los adelantos de las cuatro piezas del catálogo se piden a la vez; el que falle lo dice en su tarjeta
+    for (const k of LIB_KINDS) libPreview(k.pick, { quiet: true });
+  }
+  async function libPreview(pick, { quiet = false } = {}) {
+    const m = material;
+    if (!m || m.previews[pick]) return m?.previews[pick];
+    try {
+      const r = await api('/api/conversations/' + m.id + '/materials/preview', {
+        method: 'POST',
+        body: libPayload(pick),
+      });
+      if (material !== m) return null;
+      m.previews[pick] = {
+        ok: true,
+        text: r.text,
+        flyerUrl: r.flyerUrl || null,
+        previewToken: r.previewToken,
+        commercial: r.commercial,
+      };
+    } catch (e) {
+      if (material !== m) return null;
+      m.previews[pick] = { ok: false, error: e.message };
+    }
+    if (!quiet || m.pick === pick) libPaint();
+    else libGroups();
+    return m.previews[pick];
+  }
+  async function libPick(pick) {
+    if (!material) return;
+    material.pick = pick;
+    material.selection = null;
+    material.error = '';
+    libPaint();
+    const p = await libPreview(pick);
+    if (!material || material.pick !== pick) return;
+    if (p?.ok)
+      material.selection = { ...libPayload(pick), previewToken: p.previewToken, clientRef: crypto.randomUUID() };
+    libPaint();
+  }
+  const libNorm = t =>
+    String(t || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  function libCards() {
+    const m = material,
+      r = m.result,
+      name = libFirstName() || 'Hola',
+      course = r.context.course.title;
+    const catalogue = LIB_KINDS.map(k => {
+      const p = m.previews[k.pick];
+      return {
+        pick: k.pick,
+        tone: k.tone,
+        icon: k.icon,
+        label: k.label,
+        tag: k.tag || '',
+        excerpt: p ? (p.ok ? p.text.replace(/[*~]/g, '') : p.error) : 'Preparando la vista previa…', // sin las marcas de negritas y tachado
+        broken: p ? !p.ok : false,
+        sent: p?.ok ? libSent(k.pick, p.text) : false,
+      };
+    });
+    const templates = r.templates
+      .filter(t => !LIB_EVENTS.has(t.scenario))
+      .map(t => ({
+        pick: 'template:' + t.id,
+        tone: 'template',
+        icon: 'file-text',
+        label: t.title,
+        tag: scenarios[t.scenario] || '',
+        excerpt: String(t.body || '')
+          .replaceAll('{{nombre}}', name)
+          .replaceAll('{{curso}}', course),
+        sent: libSent('template:' + t.id),
+      }));
+    const flyers = r.flyers
+      .filter(f => f.availability === 'Listo para enviar')
+      .map(f => ({
+        pick: 'flyer:' + f.id,
+        tone: 'flyerfile',
+        icon: 'image',
+        label: f.title,
+        tag: 'Flyer v' + f.revision,
+        excerpt: f.mime === 'application/pdf' ? 'Documento PDF, sin texto.' : 'Sólo la imagen, sin texto.',
+        image: f.mime === 'application/pdf' ? null : '/api/library/files/' + f.file_id,
+        sent: libSent('flyer:' + f.id),
+      }));
+    return [
+      { title: 'Del catálogo', hint: 'siempre con los datos vigentes', cards: catalogue },
+      { title: 'Plantillas aprobadas', hint: 'escritas por la marca', cards: templates },
+      { title: 'Flyers vigentes', hint: 'imágenes de esta apertura', cards: flyers },
+    ];
+  }
+  function libGroups() {
+    const box = $('#cat-lib-groups');
+    if (!box || !material) return;
+    const q = libNorm(material.query);
+    const groups = libCards()
+      .map(g => ({
+        ...g,
+        cards: g.cards.filter(c => !q || libNorm(c.label + ' ' + c.excerpt + ' ' + c.tag).includes(q)),
+      }))
+      .filter(g => g.cards.length);
+    box.innerHTML = groups.length
+      ? groups
+          .map(
+            g =>
+              `<section class="lib-group"><h3>${esc(g.title)} <small>· ${esc(g.hint)}</small></h3><div class="lib-cards">${g.cards
+                .map(
+                  c =>
+                    `<button type="button" class="lib-card${material.pick === c.pick ? ' sel' : ''}${c.broken ? ' broken' : ''}" data-action="cat-lib-pick" data-pick="${esc(c.pick)}" data-tone="${esc(c.tone)}" aria-pressed="${material.pick === c.pick}">${c.image ? `<img class="lib-thumb" src="${esc(c.image)}" alt="" loading="lazy">` : ''}<span class="lib-card-body"><span class="lib-k"><i>${icon(c.icon)}</i>${esc(c.label)}</span><span class="lib-excerpt">${esc(c.excerpt)}</span><span class="lib-tags">${material.pick === c.pick ? '<span class="lib-tag on">Elegido</span>' : ''}${c.sent ? '<span class="lib-tag ink">Ya enviado</span>' : ''}${c.tag ? `<span class="lib-tag">${esc(c.tag)}</span>` : ''}</span></span></button>`,
+                )
+                .join('')}</div></section>`,
+          )
+          .join('')
+      : '<p class="crm-hint lib-empty">Ningún material coincide con tu búsqueda.</p>';
+    icons();
+  }
+  function libPaint() {
+    libGroups();
+    const prev = $('#cat-lib-preview'),
+      send = $('[data-action="cat-lib-send"]');
+    if (!prev || !material) return;
+    const p = material.pick ? material.previews[material.pick] : null;
+    if (!material.pick) prev.innerHTML = '<p class="crm-hint">Elige un material para ver cómo le llega.</p>';
+    else if (!p) prev.innerHTML = '<p class="crm-hint">Preparando la vista previa…</p>';
+    else if (!p.ok) prev.innerHTML = `<div class="form-error">${esc(p.error)}</div>`;
+    else {
+      const pdf = (material.result.flyers.find(f => f.id === p.commercial?.flyerId) || {}).mime === 'application/pdf';
+      prev.innerHTML = `<div class="lib-bubble">${p.flyerUrl ? (pdf ? `<a class="btn" href="${esc(p.flyerUrl)}" target="_blank" rel="noopener">${icon('file-text')} Abrir PDF adjunto</a>` : `<img src="${esc(p.flyerUrl)}" alt="Imagen que se enviará">`) : ''}<p>${libRich(p.text)}</p><span class="lib-time">ahora ${icon('check-check')}</span></div>${material.error ? `<p class="form-error">${esc(material.error)}</p>` : ''}`;
+    }
+    if (send) {
+      send.disabled = !material.selection;
+      const label = material.pick
+        ? libCards()
+            .flatMap(g => g.cards)
+            .find(c => c.pick === material.pick)?.label
+        : '';
+      send.innerHTML = `${icon('send')} Enviar al chat${label ? ` <b>${esc(label)}</b>` : ''}`;
+    }
+    icons();
   }
   // Materiales a un toque (docs/PLAN_ATENDER_COMO_WHATSAPP.md): el chip (Flyer, Temario, Precio, Fechas) pide la vista
   // previa y la pinta debajo de las herramientas del chat con un solo «Enviar»; «Elegir otro» abre la biblioteca de
@@ -771,7 +946,25 @@ window.createCatalogueUI = function ({
       );
     }
     if (name === 'cat-materials') await materials(state.selected, el.dataset.kind || 'flyer');
-    if (name === 'cat-send') {
+    if (name === 'cat-lib-pick') {
+      await libPick(el.dataset.pick);
+      return true;
+    }
+    if (name === 'cat-lib-schedule') {
+      // Programar con este material ya elegido: se abre el panel de Programar del chat y se le pasa la misma elección
+      const pick = material?.pick;
+      $('#modal').close();
+      document.querySelector('[data-action="sch-open"]')?.click();
+      setTimeout(() => {
+        const what = document.querySelector('#sch-what');
+        if (what && pick && [...what.options].some(o => o.value === pick)) {
+          what.value = pick;
+          what.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }, 50);
+      return true;
+    }
+    if (name === 'cat-lib-send') {
       if (!material?.selection) return true;
       el.disabled = true;
       try {
@@ -783,14 +976,13 @@ window.createCatalogueUI = function ({
         await refresh();
         toast('Material enviado con su versión');
       } catch (e) {
-        el.disabled = false;
-        const target = $('#cat-material-preview');
-        if (target)
-          target.insertAdjacentHTML(
-            'beforeend',
-            `<p class="form-error">${esc(e.message)} Previsualiza otra vez para actualizar.</p>`,
-          );
+        // lo que había cambió o venció: se vuelve a pedir la vista previa de esa pieza
+        material.error = e.message + ' Se preparó otra vez: revisa y vuelve a enviar.';
+        delete material.previews[material.pick];
+        material.selection = null;
+        await libPick(material.pick);
       }
+      return true;
     }
     if (name === 'cat-brand')
       showModal(
@@ -814,21 +1006,6 @@ window.createCatalogueUI = function ({
     if (form.getAttribute('id') === 'cat-preview-form') {
       const r = await api('/api/catalogue/preview', { method: 'POST', body: input });
       $('#cat-preview-result').textContent = r.text;
-      return true;
-    }
-    if (form.getAttribute('id') === 'cat-material-form') {
-      const [kind, id] = input.content.split(':'),
-        payload =
-          kind === 'template' ? { templateId: id } : kind === 'flyer' ? { kind: 'flyer', flyerId: id } : { kind: id };
-      const preview = await api('/api/conversations/' + material.id + '/materials/preview', {
-        method: 'POST',
-        body: payload,
-      });
-      material.selection = { ...payload, previewToken: preview.previewToken, clientRef: crypto.randomUUID() };
-      const selectedFile = material.result.flyers.find(f => f.id === preview.commercial.flyerId),
-        pdf = selectedFile?.mime === 'application/pdf';
-      $('#cat-material-preview').innerHTML =
-        `${preview.flyerUrl ? (pdf ? `<a href="${preview.flyerUrl}" target="_blank" rel="noopener" class="btn">Abrir PDF adjunto</a>` : `<img class="cat-send-image" src="${preview.flyerUrl}" alt="Vista previa del flyer">`) : ''}<pre class="cat-preview-text">${esc(preview.text)}</pre>${btn('send', 'Enviar material al chat')}<p class="crm-hint">El precio y la vigencia se vuelven a comprobar al enviar.</p>`;
       return true;
     }
     if (form.getAttribute('id') === 'cat-edit-form') {
