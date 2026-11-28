@@ -2708,3 +2708,276 @@
     left: var(--space-2);
   }
 }
+
+/* «Qué toca ahora» (public/que-toca.js; docs/PLAN_QUE_TOCA_AHORA.md): bloque en tinta arriba de la lista de conversaciones
+   con chips por motivo y tarjetas en orden de urgencia; y la franja en el chat con la misma razón y sus botones. */
+.workspace:not(.customer-skin) .que-toca:empty {
+  display: none;
+}
+.workspace:not(.customer-skin) .que-toca {
+  padding: 0 var(--space-5) var(--space-4);
+}
+.workspace:not(.customer-skin) .qt {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+  border-radius: var(--radius-block);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.workspace:not(.customer-skin) .qt-empty {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--soft);
+  color: var(--ink);
+}
+.workspace:not(.customer-skin) .qt-empty span {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.workspace:not(.customer-skin) .qt-empty small {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .qt svg {
+  width: 18px;
+  height: 18px;
+}
+.workspace:not(.customer-skin) .qt-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.workspace:not(.customer-skin) .qt-head b {
+  font-size: var(--font-lg);
+}
+.workspace:not(.customer-skin) .qt-head .qt-n {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--ink);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .qt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .qt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink-3);
+  color: #c5c9d3;
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .qt-chip i {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: #ffffff22;
+  font-style: normal;
+}
+.workspace:not(.customer-skin) .qt-chip.on {
+  background: var(--lime);
+  color: var(--ink);
+}
+.workspace:not(.customer-skin) .qt-chip.on i {
+  background: #16181d22;
+}
+.workspace:not(.customer-skin) .qt-cards {
+  display: grid;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .qt-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-4);
+  background: #ffffff12;
+}
+.workspace:not(.customer-skin) .qt-open {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .qt-av {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: var(--font-md);
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .qt-who {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.workspace:not(.customer-skin) .qt-who b {
+  overflow: hidden;
+  font-size: var(--font-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace:not(.customer-skin) .qt-who small {
+  overflow: hidden;
+  color: #c5c9d3;
+  font-size: var(--font-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace:not(.customer-skin) .qt-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--sky);
+  color: var(--ink);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .qt-why svg {
+  width: 12px;
+  height: 12px;
+}
+.workspace:not(.customer-skin) .qt-why.wait {
+  background: var(--peach);
+}
+.workspace:not(.customer-skin) .qt-why.think {
+  background: var(--lilac);
+}
+.workspace:not(.customer-skin) .qt-why.pay {
+  background: var(--butter);
+}
+.workspace:not(.customer-skin) .qt-why.access {
+  background: var(--mint);
+}
+.workspace:not(.customer-skin) .qt-do {
+  justify-self: start;
+  min-height: var(--touch);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .qt-do.ghost {
+  background: #ffffff22;
+  color: var(--on-ink);
+}
+.workspace:not(.customer-skin) .qt-more,
+.workspace:not(.customer-skin) .qt-none {
+  min-height: var(--touch);
+  margin: 0;
+  padding: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: #c5c9d3;
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .chat-bottom > .conv-next:empty {
+  display: none;
+}
+.workspace:not(.customer-skin) .chat-bottom > .conv-next {
+  margin-bottom: var(--space-3);
+}
+.workspace:not(.customer-skin) .qt-next {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-block);
+  background: var(--butter);
+  color: var(--ink);
+}
+.workspace:not(.customer-skin) .qt-next.wait {
+  background: var(--peach);
+}
+.workspace:not(.customer-skin) .qt-next.price {
+  background: var(--sky);
+}
+.workspace:not(.customer-skin) .qt-next.think {
+  background: var(--lilac);
+}
+.workspace:not(.customer-skin) .qt-next.access {
+  background: var(--mint);
+}
+.workspace:not(.customer-skin) .qt-next > svg {
+  width: 20px;
+  height: 20px;
+}
+.workspace:not(.customer-skin) .qt-next > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.workspace:not(.customer-skin) .qt-next b {
+  font-size: var(--font-md);
+}
+.workspace:not(.customer-skin) .qt-next small {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .qt-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+}
+.workspace:not(.customer-skin) .qt-next .btn {
+  min-height: var(--touch);
+  background: var(--surface);
+}
+.workspace:not(.customer-skin) .qt-next .btn.primary {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+@media (min-width: 901px) {
+  .workspace:not(.customer-skin) .qt-next {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .workspace:not(.customer-skin) .qt-next-actions {
+    grid-column: auto;
+    justify-content: flex-end;
+  }
+}

@@ -124,6 +124,7 @@
   const summaryUI = window.createSummaryUI({ state, api, esc, icon, toast });
   const scheduledUI = window.createScheduledUI({ state, api, esc, icon, toast });
   const saleUI = window.createSaleUI({ api, esc, icon, toast, setView: view => setView(view) });
+  const queTocaUI = window.createQueTocaUI({ state, api, esc, icon, toast, open: id => openConversation(id) });
   const appointmentsUI = window.createAppointmentsUI({ state, api, esc, icon, toast });
   const tagsUI = window.createInboxTagsUI({
     state,
@@ -551,7 +552,7 @@
         )
         .join(
           '',
-        )}</div>${agentMode() ? tagsUI.filterHtml() : ''}</div><div class="thread-list" id="thread-list"></div></section><section class="chat" id="chat" aria-label="Chat"></section></div>`;
+        )}</div>${agentMode() ? tagsUI.filterHtml() : ''}</div>${agentMode() ? '<div id="que-toca" class="que-toca"></div>' : ''}<div class="thread-list" id="thread-list"></div></section><section class="chat" id="chat" aria-label="Chat"></section></div>`;
     loadThreads();
     renderChat();
     icons();
@@ -607,6 +608,7 @@
       if (version === inboxVersion) {
         inboxLoading = false;
         renderThreads();
+        if (agentMode()) queTocaUI.load(); // «Qué toca ahora» se recarga con la lista (docs/PLAN_QUE_TOCA_AHORA.md)
       }
     }
   }
@@ -688,7 +690,7 @@
             .map(([id, name]) => `<option value="${id}" ${id === c.stage ? 'selected' : ''}>${name}</option>`)
             .join('')}</select>`
         : `<span class="pill">${stages[c.stage]}</span>`
-    }</div>${team ? lcBar(c) : ''}${team ? '<div id="conv-summary" class="conv-summary"></div>' : ''}${chatWindow(c, team)}<div class="history" id="history" role="log" aria-label="Mensajes de la conversación" aria-live="polite"></div><div class="chat-bottom"><div class="typing" id="typing"></div><div class="assist-row"><span class="assist-label">${icon(c.bot_enabled ? 'workflow' : c.status === 'waiting' ? 'clock-3' : 'user-round')}<span>${esc(c.status === 'resolved' ? 'Conversación cerrada' : c.bot_enabled ? 'Automatización por reglas' : c.agent_name ? 'Atiende ' + c.agent_name : 'Esperando a un asesor')}</span></span>${team && c.status !== 'resolved' ? `<div class="assist-actions"><button class="btn" data-chat-action="${c.bot_enabled || !c.assigned_to ? 'take' : 'automate'}">${c.bot_enabled || !c.assigned_to ? 'Tomar chat' : 'Reactivar reglas'}</button>${c.status !== 'resolved' ? '<button class="icon-btn" data-chat-action="resolve" aria-label="Cerrar conversación">' + icon('check-check') + '</button>' : ''}</div>` : ''}</div>${c.status === 'resolved' ? `<div class="closed-notice"><span>Esta conversación terminó.</span>${!team ? '<button class="btn" data-action="new-chat">Nueva prueba</button>' : ''}</div>` : `<div class="quick-replies">${team ? `<button data-action="ops-detail">${icon('users-round')} Equipo</button><button data-action="tg-open">${icon('tag')} Etiquetas</button><button data-action="qr-open">${icon('zap')} Respuestas</button><button data-action="qr-remind">${icon('alarm-clock')} Recordarme</button><button data-action="cat-materials">${icon('library')} Biblioteca</button><button data-template="flyer">${icon('image')} Flyer</button><button data-action="crm-insert-signature">Mi firma</button><button data-template="syllabus">Temario</button><button data-template="price">Precio</button><button data-template="schedule">${icon('calendar')} Fechas</button><button data-action="pay-new">${icon('credit-card')} Cobrar</button>` : ['Información', 'Precio', 'Temario', 'Hablar con asesor'].map(x => `<button data-quick="${x}">${x}</button>`).join('')}</div>${team ? '<div id="conv-material" class="conv-material"></div><div id="conv-sale" class="conv-sale"></div><div id="conv-appointments" class="conv-scheduled"></div><div id="conv-scheduled" class="conv-scheduled"></div>' : ''}<form class="compose" id="message-form">${replyBar(c)}${state.attachment ? `<div class="attachment-preview">${icon('paperclip')}<span>${esc(state.attachment.name)}</span><button type="button" class="icon-btn" data-action="remove-attachment" aria-label="Quitar archivo">${icon('x')}</button></div>` : ''}<textarea id="message-input" aria-label="Escribir mensaje" placeholder="${team ? 'Responder por ' + channels[c.channel].name + '…' : 'Escribe un mensaje'}" rows="${team ? 2 : 1}" maxlength="5000">${esc(state.drafts[c.id] || '')}</textarea><div class="compose-footer"><div class="compose-left"><button type="button" class="icon-btn" data-action="attach" aria-label="Adjuntar imagen o PDF">${icon('paperclip')}</button><button type="button" class="icon-btn compose-expand" data-action="compose-expand" aria-label="Ampliar el cuadro para escribir" aria-pressed="false" title="Ampliar o reducir el cuadro">${icon('maximize-2')}</button>${team ? `<button type="button" class="btn sch-open" data-action="sch-open" aria-label="Programar el envío de un mensaje">${icon('clock')}<span>Programar</span></button><button type="button" class="btn sch-open" data-action="apt-open" aria-label="Agendar una cita con esta persona">${icon('calendar-plus')}<span>Agendar cita</span></button>` : ''}<small>${channels[c.channel].name} · ${c.real || c.wa_peer ? 'número real' : 'Laboratorio'}</small></div><button class="btn primary" id="send-button" type="submit" ${state.sending ? 'disabled' : ''}><span>${state.sending ? 'Enviando' : 'Enviar'}</span>${icon(state.sending ? 'loader-circle' : 'arrow-up')}</button></div><input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></form>`}</div>`;
+    }</div>${team ? lcBar(c) : ''}${team ? '<div id="conv-summary" class="conv-summary"></div>' : ''}${chatWindow(c, team)}<div class="history" id="history" role="log" aria-label="Mensajes de la conversación" aria-live="polite"></div><div class="chat-bottom"><div class="typing" id="typing"></div><div class="assist-row"><span class="assist-label">${icon(c.bot_enabled ? 'workflow' : c.status === 'waiting' ? 'clock-3' : 'user-round')}<span>${esc(c.status === 'resolved' ? 'Conversación cerrada' : c.bot_enabled ? 'Automatización por reglas' : c.agent_name ? 'Atiende ' + c.agent_name : 'Esperando a un asesor')}</span></span>${team && c.status !== 'resolved' ? `<div class="assist-actions"><button class="btn" data-chat-action="${c.bot_enabled || !c.assigned_to ? 'take' : 'automate'}">${c.bot_enabled || !c.assigned_to ? 'Tomar chat' : 'Reactivar reglas'}</button>${c.status !== 'resolved' ? '<button class="icon-btn" data-chat-action="resolve" aria-label="Cerrar conversación">' + icon('check-check') + '</button>' : ''}</div>` : ''}</div>${c.status === 'resolved' ? `<div class="closed-notice"><span>Esta conversación terminó.</span>${!team ? '<button class="btn" data-action="new-chat">Nueva prueba</button>' : ''}</div>` : `<div class="quick-replies">${team ? `<button data-action="ops-detail">${icon('users-round')} Equipo</button><button data-action="tg-open">${icon('tag')} Etiquetas</button><button data-action="qr-open">${icon('zap')} Respuestas</button><button data-action="qr-remind">${icon('alarm-clock')} Recordarme</button><button data-action="cat-materials">${icon('library')} Biblioteca</button><button data-template="flyer">${icon('image')} Flyer</button><button data-action="crm-insert-signature">Mi firma</button><button data-template="syllabus">Temario</button><button data-template="price">Precio</button><button data-template="schedule">${icon('calendar')} Fechas</button><button data-action="pay-new">${icon('credit-card')} Cobrar</button>` : ['Información', 'Precio', 'Temario', 'Hablar con asesor'].map(x => `<button data-quick="${x}">${x}</button>`).join('')}</div>${team ? '<div id="conv-next" class="conv-next"></div><div id="conv-material" class="conv-material"></div><div id="conv-sale" class="conv-sale"></div><div id="conv-appointments" class="conv-scheduled"></div><div id="conv-scheduled" class="conv-scheduled"></div>' : ''}<form class="compose" id="message-form">${replyBar(c)}${state.attachment ? `<div class="attachment-preview">${icon('paperclip')}<span>${esc(state.attachment.name)}</span><button type="button" class="icon-btn" data-action="remove-attachment" aria-label="Quitar archivo">${icon('x')}</button></div>` : ''}<textarea id="message-input" aria-label="Escribir mensaje" placeholder="${team ? 'Responder por ' + channels[c.channel].name + '…' : 'Escribe un mensaje'}" rows="${team ? 2 : 1}" maxlength="5000">${esc(state.drafts[c.id] || '')}</textarea><div class="compose-footer"><div class="compose-left"><button type="button" class="icon-btn" data-action="attach" aria-label="Adjuntar imagen o PDF">${icon('paperclip')}</button><button type="button" class="icon-btn compose-expand" data-action="compose-expand" aria-label="Ampliar el cuadro para escribir" aria-pressed="false" title="Ampliar o reducir el cuadro">${icon('maximize-2')}</button>${team ? `<button type="button" class="btn sch-open" data-action="sch-open" aria-label="Programar el envío de un mensaje">${icon('clock')}<span>Programar</span></button><button type="button" class="btn sch-open" data-action="apt-open" aria-label="Agendar una cita con esta persona">${icon('calendar-plus')}<span>Agendar cita</span></button>` : ''}<small>${channels[c.channel].name} · ${c.real || c.wa_peer ? 'número real' : 'Laboratorio'}</small></div><button class="btn primary" id="send-button" type="submit" ${state.sending ? 'disabled' : ''}><span>${state.sending ? 'Enviando' : 'Enviar'}</span>${icon(state.sending ? 'loader-circle' : 'arrow-up')}</button></div><input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></form>`}</div>`;
     renderMessages(atBottom, oldTop);
     updateTyping();
     icons();
@@ -703,6 +705,7 @@
       scheduledUI.mount({ id: state.selected });
       appointmentsUI.mount({ id: state.selected });
       saleUI.mount({ id: state.selected });
+      queTocaUI.mount(state.selected);
       catalogueUI.renderQuick(state.selected);
     }
   }
@@ -1418,6 +1421,10 @@
     }
     if (name.startsWith('sale-')) {
       await saleUI.action(name, element);
+      return;
+    }
+    if (name.startsWith('qt-')) {
+      await queTocaUI.action(name, element);
       return;
     }
     if (name.startsWith('tg-')) {
