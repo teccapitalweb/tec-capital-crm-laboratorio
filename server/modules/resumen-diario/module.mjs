@@ -305,6 +305,11 @@ export default {
         if (!brandsOf(user).includes(brandId)) throw fail(400, 'Elige una de tus marcas.', { field: 'brandId' });
       }
       const channel = CHANNELS.has(input.channel) ? input.channel : 'app';
+      // Por WhatsApp sale desde el número real de la marca hacia un teléfono que el CRM no puede comprobar: sólo administración.
+      if (channel === 'whatsapp' && user.role !== 'admin')
+        throw fail(403, 'El resumen por WhatsApp lo configura administración; el tuyo llega como aviso en la app.', {
+          code: 'admin_only',
+        });
       const phone = String(input.phone ?? cur.phone ?? '').replace(/\D/g, '');
       if (channel === 'whatsapp' && !/^\d{10,15}$/.test(phone))
         throw fail(400, 'Escribe tu número de WhatsApp con clave de país (10 a 15 dígitos).', { field: 'phone' });
@@ -350,7 +355,10 @@ export default {
       let channel = s.channel,
         status = 'sent',
         detail = '';
-      if (channel === 'whatsapp') {
+      if (channel === 'whatsapp' && user.role !== 'admin') {
+        channel = 'app';
+        detail = 'El envío por WhatsApp es sólo de administración: llegó como aviso en la app.';
+      } else if (channel === 'whatsapp') {
         const brandForNumber = d.brandId || brandsOf(user)[0];
         const tpl = brandForNumber ? approvedTemplate(brandForNumber) : null,
           from = brandForNumber ? realNumber(brandForNumber) : null,

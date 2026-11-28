@@ -123,6 +123,29 @@ test('en el servidor: ajustes propios, «mandarme uno ahora», el reloj a la hor
   assert.match(v.preview, /Qué toca mañana\*\n1️⃣ Ana Ruiz · pidió precio · sin pedido/);
   assert.deepEqual(v.runs, []);
   await call(origin, '/api/resumen-diario', { cookie: ana, expected: 403 });
+  // una persona asesora configura el suyo, pero el canal de WhatsApp (número real de la marca hacia un teléfono que el CRM no comprueba) es sólo de administración
+  const asesora = (
+    await call(origin, '/api/auth/register', { body: { username: 'asesora', name: 'Asesora', password: PASSWORD } })
+  ).cookie;
+  const asesoraId = db.prepare("SELECT id FROM users WHERE username='asesora'").get().id;
+  db.prepare("UPDATE users SET role='agent' WHERE id=?").run(asesoraId);
+  db.prepare('INSERT INTO brand_members(user_id,brand_id) VALUES(?,?)').run(asesoraId, 'globalvet');
+  await call(origin, '/api/resumen-diario', {
+    cookie: asesora,
+    method: 'PUT',
+    body: { enabled: true, hour: 21, channel: 'whatsapp', phone: '5215512345678', expectedRevision: 0 },
+    expected: 403,
+  });
+  assert.equal(
+    (
+      await call(origin, '/api/resumen-diario', {
+        cookie: asesora,
+        method: 'PUT',
+        body: { enabled: true, hour: 21, channel: 'app', expectedRevision: 0 },
+      })
+    ).settings.channel,
+    'app',
+  );
 
   // guardar: validación y revisión
   await call(origin, '/api/resumen-diario', {
