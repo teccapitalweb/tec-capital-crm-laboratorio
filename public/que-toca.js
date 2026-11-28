@@ -17,6 +17,14 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
   let filter = 'all';
   let expanded = false;
   let loading = null;
+  // Plegado por persona (se recuerda en este navegador): sólo la cabecera con el contador.
+  let collapsed = (() => {
+    try {
+      return localStorage.getItem('tc-qt-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  })();
   const byId = new Map();
 
   const card = it =>
@@ -41,7 +49,13 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
     }
     const items = data.items.filter(i => filter === 'all' || i.kind === filter);
     const shown = expanded ? items : items.slice(0, 6);
-    box.innerHTML = `<div class="qt" role="region" aria-label="Qué toca ahora"><div class="qt-head">${icon('zap')}<b>Qué toca ahora</b><span class="qt-n">${data.total} por atender</span></div><div class="qt-chips">${KINDS.filter(
+    const head = `<button type="button" class="qt-head" data-action="qt-toggle" aria-expanded="${!collapsed}">${icon('zap')}<b>Qué toca ahora</b><span class="qt-n">${data.total} por atender</span>${icon(collapsed ? 'chevron-down' : 'chevron-up')}</button>`;
+    if (collapsed) {
+      box.innerHTML = `<div class="qt qt-collapsed" role="region" aria-label="Qué toca ahora">${head}</div>`;
+      window.lucide?.createIcons({ attrs: { 'stroke-width': 1.7 } });
+      return;
+    }
+    box.innerHTML = `<div class="qt" role="region" aria-label="Qué toca ahora">${head}<div class="qt-chips">${KINDS.filter(
       ([k]) => k === 'all' || data.counts[k],
     )
       .map(
@@ -120,6 +134,16 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
     if (name === 'qt-filter') {
       filter = element.dataset.kind || 'all';
       expanded = false;
+      paint();
+      return;
+    }
+    if (name === 'qt-toggle') {
+      collapsed = !collapsed;
+      try {
+        localStorage.setItem('tc-qt-collapsed', collapsed ? '1' : '0');
+      } catch {
+        // sin almacenamiento local: sólo para esta vista
+      }
       paint();
       return;
     }

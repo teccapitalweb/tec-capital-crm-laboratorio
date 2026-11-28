@@ -2709,8 +2709,9 @@
   }
 }
 
-/* «Qué toca ahora» (public/que-toca.js; docs/PLAN_QUE_TOCA_AHORA.md): bloque en tinta arriba de la lista de conversaciones
-   con chips por motivo y tarjetas en orden de urgencia; y la franja en el chat con la misma razón y sus botones. */
+/* «Qué toca ahora» (public/que-toca.js; docs/PLAN_QUE_TOCA_AHORA.md): bloque claro arriba de la lista de conversaciones
+   (el dueño no lo quiso en tinta), plegable, con chips por motivo y tarjetas en orden de urgencia; y la franja en el
+   chat con la misma razón y sus botones. Cada motivo con su color de estado. */
 .workspace:not(.customer-skin) .que-toca:empty {
   display: none;
 }
@@ -2720,18 +2721,19 @@
 .workspace:not(.customer-skin) .qt {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border-radius: var(--radius-block);
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--soft);
+  color: var(--ink);
+}
+.workspace:not(.customer-skin) .qt.qt-collapsed {
+  padding-bottom: var(--space-3);
 }
 .workspace:not(.customer-skin) .qt-empty {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-2) var(--space-4);
   padding: var(--space-4) var(--space-5);
-  background: var(--soft);
-  color: var(--ink);
 }
 .workspace:not(.customer-skin) .qt-empty span {
   grid-row: 1 / 3;
@@ -2754,6 +2756,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .workspace:not(.customer-skin) .qt-head b {
   font-size: var(--font-lg);
@@ -2777,11 +2787,11 @@
   align-items: center;
   gap: 6px;
   min-height: var(--touch);
-  padding: 0 11px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--ink-3);
-  color: #c5c9d3;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
   font-size: var(--font-sm);
   font-weight: var(--weight-bold);
@@ -2790,15 +2800,15 @@
 .workspace:not(.customer-skin) .qt-chip i {
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: #ffffff22;
+  background: var(--soft);
   font-style: normal;
 }
 .workspace:not(.customer-skin) .qt-chip.on {
-  background: var(--lime);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 .workspace:not(.customer-skin) .qt-chip.on i {
-  background: #16181d22;
+  background: #ffffff22;
 }
 .workspace:not(.customer-skin) .qt-cards {
   display: grid;
@@ -2810,7 +2820,7 @@
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-4);
-  background: #ffffff12;
+  background: var(--surface);
 }
 .workspace:not(.customer-skin) .qt-open {
   display: grid;
@@ -2831,10 +2841,22 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--lime);
+  background: var(--lilac);
   color: var(--ink);
   font-size: var(--font-md);
   font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .qt-card[data-kind='wait'] .qt-av {
+  background: var(--peach);
+}
+.workspace:not(.customer-skin) .qt-card[data-kind='price'] .qt-av {
+  background: var(--sky);
+}
+.workspace:not(.customer-skin) .qt-card[data-kind='pay'] .qt-av {
+  background: var(--butter);
+}
+.workspace:not(.customer-skin) .qt-card[data-kind='access'] .qt-av {
+  background: var(--mint);
 }
 .workspace:not(.customer-skin) .qt-who {
   display: grid;
@@ -2849,7 +2871,7 @@
 }
 .workspace:not(.customer-skin) .qt-who small {
   overflow: hidden;
-  color: #c5c9d3;
+  color: var(--text-2);
   font-size: var(--font-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2889,16 +2911,16 @@
   padding: 0 14px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--lime);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
   font: inherit;
   font-size: var(--font-sm);
   font-weight: var(--weight-black);
   cursor: pointer;
 }
 .workspace:not(.customer-skin) .qt-do.ghost {
-  background: #ffffff22;
-  color: var(--on-ink);
+  background: var(--soft);
+  color: var(--ink);
 }
 .workspace:not(.customer-skin) .qt-more,
 .workspace:not(.customer-skin) .qt-none {
@@ -2907,7 +2929,7 @@
   padding: var(--space-2);
   border: 0;
   background: transparent;
-  color: #c5c9d3;
+  color: var(--text-2);
   font: inherit;
   font-size: var(--font-sm);
   font-weight: var(--weight-bold);
