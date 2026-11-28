@@ -1,6 +1,6 @@
 # Toda la pantalla: el marco sin tarjetas flotantes
 
-**Estado:** en la rama `feat/toda-la-pantalla`, **sin publicar**. Sólo interfaz (sección 16 de `public/tinta-vistas.css`); sin esquema, rutas ni cambios de marcado. Ninguna opción cambia.
+**Estado:** **publicado en `main` el 28 nov 2026** (commits `fd33ed1` y `7b2d438`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 16). Sólo interfaz (sección 16 de `public/tinta-vistas.css`); sin esquema, rutas ni cambios de marcado. Ninguna opción cambia.
 
 ## Por qué
 
