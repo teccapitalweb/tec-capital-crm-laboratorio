@@ -10,7 +10,7 @@ import { TOOLS, MCP_VERSIONS, invalid } from '../server/mcp.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md): protocolo, permisos de la llave, alcance por marca y cambios con revisión.
 test('las herramientas del conector están bien descritas: nombre, permiso, esquema y si leen o escriben', () => {
-  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 70);
+  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 75);
   assert.equal(new Set(TOOLS.map(t => t.name)).size, TOOLS.length);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]{3,40}$/);
@@ -35,7 +35,9 @@ test('las herramientas del conector están bien descritas: nombre, permiso, esqu
     'actualizar_recorrido',
     'actualizar_regla',
     'actualizar_secuencia',
+    'actualizar_sesion',
     'actualizar_texto_borrador',
+    'cancelar_sesion',
     'crear_apertura_borrador',
     'crear_curso_borrador',
     'crear_difusion_borrador',
@@ -49,6 +51,7 @@ test('las herramientas del conector están bien descritas: nombre, permiso, esqu
     'descartar_curso_borrador',
     'escribir_acceso',
     'preparar_subida_imagen',
+    'programar_sesion',
     'proponer_accion',
     'proponer_conocimiento',
     'retirar_propuesta',
@@ -324,6 +327,98 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     await call('/api/replies/test', admin.cookie, { brandId: 'globalvet', courseId: 'aves', text: '¿cuánto cuesta?' })
   ).result.reply;
   assert.match(said, /\$599\.00 MXN/);
+  // ---- 4b) sesiones de la apertura (Coordinación): se listan, se programan, se cambian con revisión y se cancelan;
+  // el asistente las muestra como «Horario» (docs/PLAN_MENSAJES_VENDEDORA.md)
+  assert.deepEqual((await tool(full, 'listar_sesiones', { aperturaId: ap.aperturaId })).sesiones, []);
+  const s1 = await tool(full, 'programar_sesion', {
+    aperturaId: ap.aperturaId,
+    inicio: '2027-01-20 19:00',
+    duracionMin: 120,
+  });
+  assert.equal(s1.guardado, true);
+  assert.equal(s1.sesion.inicio, '2027-01-20 19:00');
+  assert.equal(s1.sesion.duracionMin, 120);
+  assert.equal(s1.sesion.titulo, 'Sesión 1');
+  const s2 = await tool(full, 'programar_sesion', {
+    aperturaId: ap.aperturaId,
+    inicio: '2027-01-21 19:00',
+    titulo: 'Cierre',
+  });
+  assert.equal(s2.sesion.numero, 2);
+  assert.equal(s2.sesion.duracionMin, 90, '90 minutos por omisión');
+  const sessionsListed = (await tool(full, 'listar_sesiones', { aperturaId: ap.aperturaId })).sesiones;
+  assert.deepEqual(
+    sessionsListed.map(x => [x.numero, x.inicio, x.estado]),
+    [
+      [1, '2027-01-20 19:00', 'scheduled'],
+      [2, '2027-01-21 19:00', 'scheduled'],
+    ],
+  );
+  assert.match(
+    (
+      await call('/api/replies/test', admin.cookie, {
+        brandId: 'globalvet',
+        courseId: 'aves',
+        text: '¿qué fechas tienen?',
+      })
+    ).result.reply,
+    /Horario:\n• Miércoles 20 de enero: 7:00 p\.m\. a 9:00 p\.m\.\n• Jueves 21 de enero: 7:00 p\.m\. a 8:30 p\.m\./,
+    'el asistente muestra las sesiones como horario',
+  );
+  const moved = await tool(full, 'actualizar_sesion', {
+    sesionId: s2.sesion.sesionId,
+    revision: s2.sesion.revision,
+    inicio: '2027-01-22 18:00',
+  });
+  assert.equal(moved.sesion.inicio, '2027-01-22 18:00');
+  assert.equal(moved.sesion.revision, s2.sesion.revision + 1);
+  assert.match(
+    (await tool(full, 'actualizar_sesion', { sesionId: s2.sesion.sesionId, revision: s2.sesion.revision, titulo: 'x' }))
+      .error,
+    /cambió|Recárgala/,
+    'revisión vieja',
+  );
+  assert.match(
+    (await tool(full, 'programar_sesion', { aperturaId: ap.aperturaId, inicio: 'mañana' })).error,
+    /2026-11-30 19:00/,
+    'fecha mal escrita',
+  );
+  assert.match((await tool(full, 'cancelar_sesion', { sesionId: s2.sesion.sesionId, motivo: 'no' })).error, /5/);
+  const gone = await tool(full, 'cancelar_sesion', { sesionId: s2.sesion.sesionId, motivo: 'Se movió de semana.' });
+  assert.equal(gone.sesion.estado, 'cancelled');
+  assert.doesNotMatch(
+    (
+      await call('/api/replies/test', admin.cookie, {
+        brandId: 'globalvet',
+        courseId: 'aves',
+        text: '¿qué fechas tienen?',
+      })
+    ).result.reply,
+    /enero: 6:00 p\.m\./,
+    'una sesión cancelada ya no sale en el horario',
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) n FROM audit WHERE action IN ('mcp.session.create','mcp.session.update','mcp.session.cancel')",
+      )
+      .get().n,
+    4,
+    'cada cambio queda en la bitácora',
+  );
+  // sólo con el permiso de modificar el catálogo; la apertura de otra marca no existe para esta llave
+  assert.match(
+    (await tool(reader, 'programar_sesion', { aperturaId: ap.aperturaId, inicio: '2027-01-20 19:00' })).error,
+    /permiso/i,
+  );
+  assert.match(
+    (
+      await tool(full, 'listar_sesiones', {
+        aperturaId: db.prepare("SELECT id FROM editions WHERE brand_id='odonteck'").get().id,
+      })
+    ).error,
+    /no existe en esta marca/,
+  );
   // revisión vieja, fecha mal escrita, publicar en el pasado, apertura de otra marca: se rechaza y nada cambia
   assert.match(
     (await tool(full, 'actualizar_apertura', { aperturaId: ap.aperturaId, revision: ap.revision, precio: 10 })).error,

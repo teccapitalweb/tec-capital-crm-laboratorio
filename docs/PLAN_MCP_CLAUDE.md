@@ -42,7 +42,7 @@ Los seis permisos «Claude:» sólo los usa este conector; la API pública (`/ap
 
 Consultar: `resumen`, `listar_cursos`, `ver_curso`, `listar_pedidos`, `buscar_contactos`, `listar_conversaciones`, `ver_conversacion`, `listar_conocimiento`.
 
-Escribir: `proponer_conocimiento`, `actualizar_apertura`, `actualizar_curso`.
+Escribir: `proponer_conocimiento`, `actualizar_apertura`, `actualizar_curso`, y las sesiones de una apertura (`listar_sesiones` con el permiso de aperturas; `programar_sesion`, `actualizar_sesion` y `cancelar_sesion` con el de modificar el catálogo). Detalle en [Sesiones de una apertura](#sesiones-de-una-apertura-28-nov-2026).
 
 Armar borradores (permiso `automation_drafts`): `guia_recorridos`, `listas_de_la_marca`, `listar_recorridos`, `ver_recorrido`, `crear_recorrido`, `actualizar_recorrido`, `revisar_recorrido`, `probar_recorrido`, `listar_secuencias`, `ver_secuencia`, `crear_secuencia`, `actualizar_secuencia`, `listar_accesos`, `escribir_acceso`; y reglas por mensaje: `listas_de_reglas`, `listar_reglas`, `crear_regla`, `actualizar_regla`, `probar_regla`. Detalle en [Armar borradores](#armar-borradores-recorridos-secuencias-y-accesos) y [Preparar configuración en borrador](#preparar-configuración-en-borrador).
 
@@ -382,6 +382,19 @@ Tercera pieza del plan de contexto ([PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTA
 - **El ciclo** (en las instrucciones del conector): revisar los grupos, saltar los que ya están cubiertos, y por cada uno de los demás dejar **un** borrador con `proponer_conocimiento`: la pregunta como la haría un cliente, las formas en que la preguntaron como variantes y una respuesta **sólo con lo que ya dicen el catálogo o el conocimiento aprobado** (sin precios); si no hay de dónde sacarla, la respuesta empieza con «Por completar por el equipo:» y dice qué haría falta saber. Termina con un recuento: grupos, borradores dejados y cuáles necesitan al equipo. Aprobar sigue siendo de una persona (Catálogo → Conocimiento, una por una o varias a la vez).
 - **Cómo pedirlo cada semana:** en la app de Claude con el conector conectado, el texto está en [GUIA_CONTEXTO_CONSULTORA.md](GUIA_CONTEXTO_CONSULTORA.md), «Después de cargar». Se puede dejar como tarea programada semanal de Claude; el CRM no programa nada por su cuenta.
 - **Verificado:** `test/mcp.test.mjs` (dos preguntas de beca con correo y teléfono en una conversación real → un grupo con el ejemplo sin esos datos; sin permiso de conocimiento o sin el de conversaciones, 403; otra marca no lo ve; un correo que cae justo en el recorte de 200 caracteres no escapa; tras proponer el borrador, `yaCubierta` lo señala; `dias` fuera de rango se rechaza) y `test/lib-redact.test.mjs`.
+
+## Sesiones de una apertura (28 nov 2026)
+
+El horario sesión por sesión que el asistente muestra como «🗓️ Horario» ([PLAN_MENSAJES_VENDEDORA.md](PLAN_MENSAJES_VENDEDORA.md)) vive en Coordinación (`edition_sessions`). Cuatro herramientas lo dejan al alcance del conector, con las mismas reglas que Coordinación (`createSession`, `PATCH /api/coordination/sessions/:id`, `POST …/cancel`, a nombre de quien creó la llave):
+
+| Herramienta | Permiso | Qué hace |
+| --- | --- | --- |
+| `listar_sesiones` | `editions` | Las sesiones de una apertura de la marca: número, título, inicio en hora local, duración, estado y revisión |
+| `programar_sesion` | `catalog_write` | Añade una sesión: `inicio` («2026-11-30 19:00», hora de la apertura), `duracionMin` (90 por omisión) y `titulo` opcional («Sesión N»); nunca crea enlaces de reunión ni avisa |
+| `actualizar_sesion` | `catalog_write` | Cambia inicio, duración o título con `revision`; una sesión realizada o cancelada no cambia de fecha |
+| `cancelar_sesion` | `catalog_write` | Cancela con motivo (5 caracteres o más); queda en el historial y deja de salir en el horario |
+
+Una apertura archivada no recibe sesiones; una apertura o sesión de otra marca «no existe». Cada cambio queda en la bitácora (`mcp.session.create|update|cancel`) y en «Actividad del asistente». Nació porque el dueño pidió cargar el horario de un curso por el conector y no había forma ([PLAN_MENSAJES_VENDEDORA.md](PLAN_MENSAJES_VENDEDORA.md), «Qué sigue»). Probado en `test/mcp.test.mjs` (4b): listar, programar dos, el asistente las muestra como horario, mover con revisión (y revisión vieja rechazada), fecha mal escrita, motivo corto, cancelar y que desaparece del horario, permiso insuficiente, apertura de otra marca.
 
 ## Límites de esta primera versión
 

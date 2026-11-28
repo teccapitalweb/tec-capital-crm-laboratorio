@@ -362,7 +362,7 @@ const replies = createReplies({
 // Estado de la IA para administración (server/ai-status.mjs): proveedor, clave (sí/no), gasto del mes y qué falta por marca; sin secretos.
 const aiStatus = createAiStatus({ db, crm, provider: aiProvider, json });
 // WhatsApp real (server/whatsapp.mjs): entrantes de Meta -> cliente, conversacion y mensaje; salientes de conversaciones reales. Apagado sin CHANNEL_CONNECTOR=meta.
-const mcp = createMcp({ db, crm, catalogue, replies, integrations, body, json, audit, rate, version });
+const mcp = createMcp({ db, crm, catalogue, coordination, replies, integrations, body, json, audit, rate, version });
 const whatsapp = createWhatsApp({
   db,
   crm,

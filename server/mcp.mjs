@@ -178,6 +178,60 @@ const BASE_TOOLS = [
       ['aperturaId', 'revision'],
     ),
   },
+  // Sesiones de una apertura (Coordinación): el horario sesión por sesión que el asistente muestra como «Horario»
+  // (docs/PLAN_MENSAJES_VENDEDORA.md). Leerlas va con el permiso de aperturas; cambiarlas, con el de modificar el catálogo.
+  {
+    name: 'listar_sesiones',
+    scope: 'editions',
+    annotations: read('Sesiones de una apertura'),
+    description:
+      'Las sesiones (día y hora de cada clase) de una apertura, tal como las guarda Coordinación: número, título, inicio en la hora local de la apertura, duración, estado y la revisión que hace falta para cambiarlas. Son lo que el asistente muestra como «Horario» en la ficha y en las fechas del curso. Sin sesiones, el asistente no menciona horario.',
+    inputSchema: obj({ aperturaId: { type: 'string' } }, ['aperturaId']),
+  },
+  {
+    name: 'programar_sesion',
+    scope: 'catalog_write',
+    annotations: write('Programar una sesión', true),
+    description:
+      'Añade una sesión (una clase) a una apertura de la marca: inicio en la hora local de la apertura («2026-11-30 19:00»), duración en minutos (90 por omisión) y título opcional («Sesión N» si no mandas uno). Afecta lo que el asistente le dice a los clientes desde ese momento (el horario de la ficha y de las fechas): confirma las sesiones con la persona antes de llamarla. No crea enlaces de reunión ni avisa a nadie.',
+    inputSchema: obj(
+      {
+        aperturaId: { type: 'string' },
+        inicio: { type: 'string', description: 'Fecha y hora local de la apertura, «2026-11-30 19:00».' },
+        duracionMin: { type: 'integer', minimum: 15, maximum: 600 },
+        titulo: { type: 'string', maxLength: 120 },
+      },
+      ['aperturaId', 'inicio'],
+    ),
+  },
+  {
+    name: 'actualizar_sesion',
+    scope: 'catalog_write',
+    annotations: write('Modificar una sesión', true),
+    description:
+      'Cambia el inicio, la duración o el título de una sesión programada de la marca. Manda sólo lo que cambia, más `revision` tal como la devolvió listar_sesiones. Una sesión realizada o cancelada no cambia de fecha.',
+    inputSchema: obj(
+      {
+        sesionId: { type: 'string' },
+        revision: { type: 'integer', description: 'La revisión vigente de la sesión.' },
+        inicio: { type: 'string', description: 'Fecha y hora local de la apertura, «2026-11-30 19:00».' },
+        duracionMin: { type: 'integer', minimum: 15, maximum: 600 },
+        titulo: { type: 'string', maxLength: 120 },
+      },
+      ['sesionId', 'revision'],
+    ),
+  },
+  {
+    name: 'cancelar_sesion',
+    scope: 'catalog_write',
+    annotations: write('Cancelar una sesión', true),
+    description:
+      'Cancela una sesión programada de la marca con un motivo (queda en el historial de Coordinación; no se borra). Deja de salir en el horario que ve el cliente. Confirma la cancelación con la persona antes de llamarla.',
+    inputSchema: obj({ sesionId: { type: 'string' }, motivo: { type: 'string', minLength: 5, maxLength: 500 } }, [
+      'sesionId',
+      'motivo',
+    ]),
+  },
   {
     name: 'actualizar_curso',
     scope: 'catalog_write',
@@ -298,6 +352,7 @@ export function createMcp({
   db,
   crm,
   catalogue,
+  coordination = null, // sesiones de una apertura (server/coordination.mjs); sin él, esas herramientas responden 503
   replies,
   integrations,
   body,
@@ -410,7 +465,14 @@ export function createMcp({
   }
   const sourceActive = (kind, id, brandId) => Boolean(sourceKey(kind, id, brandId));
   // Ejecuta una ruta del catálogo en el mismo proceso: mismas validaciones, historial, revisiones y eventos que la pantalla.
-  async function dispatch(user, method, path, input) {
+  async function dispatch(
+    user,
+    method,
+    path,
+    input,
+    handler = catalogue.handle,
+    refused = 'El catálogo rechazó el cambio.',
+  ) {
     const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(input))]), { method, url: path, headers: {} });
     let status = 0,
       payload = null;
@@ -422,10 +484,51 @@ export function createMcp({
         payload = d ? JSON.parse(d) : null;
       },
     };
-    await catalogue.handle(req, res, path, user);
-    if (status >= 400) throw fail(status, payload?.error || 'El catálogo rechazó el cambio.');
-    return payload?.item;
+    await handler(req, res, path, user);
+    if (status >= 400) throw fail(status, payload?.error || refused);
+    return handler === catalogue.handle ? payload?.item : payload;
   }
+  // Sesiones de una apertura (Coordinación): la apertura es de la marca de la llave; la vista, sólo lo que el texto usa.
+  const editionOf = (key, id) => {
+    const e =
+      typeof id === 'string'
+        ? db.prepare('SELECT * FROM editions WHERE id=? AND brand_id=?').get(id, key.brand_id)
+        : null;
+    if (!e) throw fail(404, 'Esa apertura no existe en esta marca.');
+    return e;
+  };
+  const sessionOf = (key, id) => {
+    const s =
+      typeof id === 'string'
+        ? db.prepare('SELECT * FROM edition_sessions WHERE id=? AND brand_id=?').get(id, key.brand_id)
+        : null;
+    if (!s) throw fail(404, 'Esa sesión no existe en esta marca.');
+    return { s, e: editionOf(key, s.edition_id) };
+  };
+  const sessionView = (s, e) => ({
+    sesionId: s.id,
+    numero: s.number,
+    titulo: s.title,
+    inicio: local(s.starts_at, e.timezone),
+    duracionMin: s.duration_min,
+    estado: s.status,
+    estadoTexto: { scheduled: 'Programada', done: 'Realizada', cancelled: 'Cancelada' }[s.status] || s.status,
+    revision: s.revision,
+  });
+  const sessionsOf = (key, e) =>
+    db
+      .prepare('SELECT * FROM edition_sessions WHERE edition_id=? ORDER BY starts_at,number')
+      .all(e.id)
+      .map(s => sessionView(s, e));
+  const coordinationApi = () => {
+    if (!coordination) throw fail(503, 'Las sesiones no están disponibles en este servidor.');
+    return coordination;
+  };
+  const localStart = (v, e) => {
+    const t = zonedToUtc(String(v), e.timezone);
+    if (t === null) throw fail(400, 'El inicio debe verse como «2026-11-30 19:00» (hora local de la apertura).');
+    return t;
+  };
 
   const run = {
     resumen(key) {
@@ -437,7 +540,7 @@ export function createMcp({
           permisos: scopes,
           puedeModificar:
             [
-              ...(scopes.includes('catalog_write') ? ['cursos y aperturas'] : []),
+              ...(scopes.includes('catalog_write') ? ['cursos, aperturas y sesiones'] : []),
               ...(scopes.includes(DRAFT_SCOPE)
                 ? [
                     'borradores de recorridos y reglas, secuencias apagadas y textos de accesos (nunca publica, activa ni envía)',
@@ -760,6 +863,65 @@ export function createMcp({
       return {
         guardado: true,
         apertura: editionView(db.prepare('SELECT * FROM editions WHERE id=?').get(saved?.id || e.id)),
+      };
+    },
+    listar_sesiones(key, a) {
+      const e = editionOf(key, a.aperturaId);
+      return { aperturaId: e.id, zona: e.timezone, sesiones: sessionsOf(key, e) };
+    },
+    async programar_sesion(key, a) {
+      const actor = actorOf(key),
+        e = editionOf(key, a.aperturaId);
+      if (e.status === 'archived') throw fail(409, 'Esa apertura está archivada: no se le programan sesiones.');
+      const made = await coordinationApi().createSession(
+        e,
+        { startsAt: localStart(a.inicio, e), durationMin: a.duracionMin ?? 90, title: a.titulo || '' },
+        actor,
+      );
+      audit(actor, 'mcp.session.create', made.id);
+      return {
+        guardado: true,
+        sesion: sessionView(db.prepare('SELECT * FROM edition_sessions WHERE id=?').get(made.id), e),
+        nota: 'El asistente ya muestra esta sesión en el horario del curso.',
+      };
+    },
+    async actualizar_sesion(key, a) {
+      const actor = actorOf(key),
+        { s, e } = sessionOf(key, a.sesionId);
+      if (!Number.isInteger(a.revision)) throw fail(400, 'Manda «revision» tal como la devolvió listar_sesiones.');
+      const input = { expectedRevision: a.revision };
+      if (a.inicio !== undefined) input.startsAt = localStart(a.inicio, e);
+      if (a.duracionMin !== undefined) input.durationMin = a.duracionMin;
+      if (a.titulo !== undefined) input.title = a.titulo;
+      await dispatch(
+        actor,
+        'PATCH',
+        '/api/coordination/sessions/' + s.id,
+        input,
+        coordinationApi().handle,
+        'Coordinación rechazó el cambio.',
+      );
+      audit(actor, 'mcp.session.update', s.id);
+      return {
+        guardado: true,
+        sesion: sessionView(db.prepare('SELECT * FROM edition_sessions WHERE id=?').get(s.id), e),
+      };
+    },
+    async cancelar_sesion(key, a) {
+      const actor = actorOf(key),
+        { s, e } = sessionOf(key, a.sesionId);
+      await dispatch(
+        actor,
+        'POST',
+        '/api/coordination/sessions/' + s.id + '/cancel',
+        { reason: a.motivo },
+        coordinationApi().handle,
+        'Coordinación rechazó la cancelación.',
+      );
+      audit(actor, 'mcp.session.cancel', s.id);
+      return {
+        guardado: true,
+        sesion: sessionView(db.prepare('SELECT * FROM edition_sessions WHERE id=?').get(s.id), e),
       };
     },
     async actualizar_curso(key, a) {

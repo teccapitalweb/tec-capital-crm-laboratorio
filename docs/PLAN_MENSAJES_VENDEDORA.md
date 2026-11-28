@@ -51,5 +51,5 @@ Los mensajes serios (pago en revisión, queja, baja, pasar con una persona) sigu
 
 ## Qué sigue
 
-- Que el dueño cargue las **sesiones** de cada apertura en Coordinación: sin ellas no hay horario en los mensajes.
+- Que el dueño cargue las **sesiones** de cada apertura en Coordinación (o por el conector, con `programar_sesion`, desde el 28 nov 2026): sin ellas no hay horario en los mensajes.
 - Probar en WhatsApp real que el tachado (`~texto~`) y los números en emoji se ven bien en el teléfono.
