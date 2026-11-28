@@ -39,7 +39,7 @@
   margin: 0;
   appearance: none;
   border-radius: var(--radius-pill);
-  background: #cfd3dc;
+  background: var(--line);
   position: relative;
   cursor: pointer;
 }
