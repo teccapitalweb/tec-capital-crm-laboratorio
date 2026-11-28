@@ -1,6 +1,6 @@
 # Biblioteca por tarjetas: «¿Qué le mandamos a …?»
 
-**Estado:** en la rama `feat/mensajes-vendedora`, **sin publicar**. Sólo interfaz: sin esquema, rutas ni permisos nuevos (usa `/materials`, `/materials/preview` y `/materials/send` de siempre, con su `previewToken`).
+**Estado:** **publicado en `main` el 28 nov 2026** (commit `2ebb9f9`; comprobado sin sesión: los paquetes servidos traen la ventana y sus estilos, `/crm` 200). Sólo interfaz: sin esquema, rutas ni permisos nuevos (usa `/materials`, `/materials/preview` y `/materials/send` de siempre, con su `previewToken`).
 
 ## Por qué
 
