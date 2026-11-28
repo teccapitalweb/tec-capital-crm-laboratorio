@@ -193,7 +193,7 @@ const BASE_TOOLS = [
     scope: 'catalog_write',
     annotations: write('Programar una sesión', true),
     description:
-      'Añade una sesión (una clase) a una apertura de la marca: inicio en la hora local de la apertura («2026-11-30 19:00»), duración en minutos (90 por omisión) y título opcional («Sesión N» si no mandas uno). Afecta lo que el asistente le dice a los clientes desde ese momento (el horario de la ficha y de las fechas): confirma las sesiones con la persona antes de llamarla. No crea enlaces de reunión ni avisa a nadie.',
+      'Añade una sesión (una clase) a una apertura de la marca: inicio en la hora local de la apertura («2026-11-30 19:00»), duración en minutos (90 por omisión) y título opcional («Sesión N» si no mandas uno). Afecta lo que el asistente le dice a los clientes desde ese momento (el horario de la ficha y de las fechas): confirma las sesiones con la persona antes de llamarla. No crea enlaces de reunión. El recordatorio de Coordinación a los inscritos sale a su hora como siempre; por eso no se programa una sesión que empiece dentro de esa ventana (24 h o la de la marca): ésa la programa una persona.',
     inputSchema: obj(
       {
         aperturaId: { type: 'string' },
@@ -209,7 +209,7 @@ const BASE_TOOLS = [
     scope: 'catalog_write',
     annotations: write('Modificar una sesión', true),
     description:
-      'Cambia el inicio, la duración o el título de una sesión programada de la marca. Manda sólo lo que cambia, más `revision` tal como la devolvió listar_sesiones. Una sesión realizada o cancelada no cambia de fecha.',
+      'Cambia el inicio, la duración o el título de una sesión programada de la marca. Manda sólo lo que cambia, más `revision` tal como la devolvió listar_sesiones. Una sesión realizada o cancelada no cambia de fecha, y no se mueve a una hora dentro de la ventana del recordatorio a los inscritos.',
     inputSchema: obj(
       {
         sesionId: { type: 'string' },
@@ -226,7 +226,7 @@ const BASE_TOOLS = [
     scope: 'catalog_write',
     annotations: write('Cancelar una sesión', true),
     description:
-      'Cancela una sesión programada de la marca con un motivo (queda en el historial de Coordinación; no se borra). Deja de salir en el horario que ve el cliente. Confirma la cancelación con la persona antes de llamarla.',
+      'Cancela una sesión programada de la marca con un motivo (queda en el historial de Coordinación; no se borra) y los inscritos reciben el aviso de cancelación de Coordinación. Deja de salir en el horario que ve el cliente. Si la sesión tiene pagos por sesión o pedidos ligados, se rechaza: anular cobros lo decide una persona. Confirma la cancelación con la persona antes de llamarla.',
     inputSchema: obj({ sesionId: { type: 'string' }, motivo: { type: 'string', minLength: 5, maxLength: 500 } }, [
       'sesionId',
       'motivo',
@@ -527,7 +527,36 @@ export function createMcp({
   const localStart = (v, e) => {
     const t = zonedToUtc(String(v), e.timezone);
     if (t === null) throw fail(400, 'El inicio debe verse como «2026-11-30 19:00» (hora local de la apertura).');
+    // Una sesión que empieza dentro de la ventana del recordatorio (coordination_settings.reminder_hours, 24 h por
+    // omisión) dispararía al momento el aviso a los inscritos: ésa la programa o la mueve una persona en Coordinación.
+    const hours = Number(
+      db.prepare('SELECT reminder_hours h FROM coordination_settings WHERE brand_id=?').get(e.brand_id)?.h ?? 24,
+    );
+    const windowMs = Math.max(hours, 24) * 3600000;
+    if (t <= now() + windowMs)
+      throw fail(
+        409,
+        'Esa hora cae dentro de la ventana del recordatorio a los inscritos (' +
+          Math.max(hours, 24) +
+          ' h): una sesión tan próxima la programa una persona en Coordinación.',
+      );
     return t;
+  };
+  // Cancelar desde el conector sólo cuando no hay dinero de por medio: con pagos por sesión o pedidos ligados a la
+  // sesión, cancelarla anularía cobros, y eso lo decide una persona en Coordinación.
+  const refuseIfMoney = s => {
+    const paid = db.prepare('SELECT count(*) n FROM session_payments WHERE session_id=?').get(s.id).n;
+    let orders = 0;
+    try {
+      orders = db.prepare('SELECT count(*) n FROM orders WHERE session_id=?').get(s.id).n;
+    } catch {
+      orders = 0;
+    }
+    if (paid || orders)
+      throw fail(
+        409,
+        'Esa sesión tiene pagos o pedidos ligados: cancelarla anularía cobros, así que lo decide una persona en Coordinación.',
+      );
   };
 
   const run = {
@@ -910,6 +939,7 @@ export function createMcp({
     async cancelar_sesion(key, a) {
       const actor = actorOf(key),
         { s, e } = sessionOf(key, a.sesionId);
+      refuseIfMoney(s);
       await dispatch(
         actor,
         'POST',

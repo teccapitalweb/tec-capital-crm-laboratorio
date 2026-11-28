@@ -384,6 +384,44 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     'fecha mal escrita',
   );
   assert.match((await tool(full, 'cancelar_sesion', { sesionId: s2.sesion.sesionId, motivo: 'no' })).error, /5/);
+  // dentro de la ventana del recordatorio (24 h) no se programa ni se mueve: lo haría una persona
+  const soon = new Date(Date.now() + 2 * 3600000);
+  const soonLocal = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(soon)
+    .replace('T', ' ');
+  assert.match(
+    (await tool(full, 'programar_sesion', { aperturaId: ap.aperturaId, inicio: soonLocal })).error,
+    /ventana del recordatorio/,
+  );
+  assert.match(
+    (
+      await tool(full, 'actualizar_sesion', {
+        sesionId: s2.sesion.sesionId,
+        revision: moved.sesion.revision,
+        inicio: soonLocal,
+      })
+    ).error,
+    /ventana del recordatorio/,
+  );
+  // con un pago por sesión ligado no se cancela desde el conector (un pago de prueba sin inscripción real: sólo para la guarda)
+  db.exec('PRAGMA foreign_keys=OFF');
+  db.prepare(
+    'INSERT INTO session_payments(session_id,enrollment_id,brand_id,status,amount_cents,currency,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+  ).run(s2.sesion.sesionId, 'enr-prueba', 'globalvet', 'pending', 10000, 'MXN', Date.now(), Date.now());
+  db.exec('PRAGMA foreign_keys=ON');
+  assert.match(
+    (await tool(full, 'cancelar_sesion', { sesionId: s2.sesion.sesionId, motivo: 'Se movió de semana.' })).error,
+    /pagos o pedidos ligados/,
+  );
+  db.prepare("DELETE FROM session_payments WHERE enrollment_id='enr-prueba'").run();
   const gone = await tool(full, 'cancelar_sesion', { sesionId: s2.sesion.sesionId, motivo: 'Se movió de semana.' });
   assert.equal(gone.sesion.estado, 'cancelled');
   assert.doesNotMatch(
