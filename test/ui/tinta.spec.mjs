@@ -80,9 +80,9 @@ test('menú lateral: oscuro por omisión, claro a elección, recordado y medido 
   await expect(page.locator('.sidebar .brand-mark .tinta-mark-drop')).toHaveCSS('fill', INK);
   await expect(page.locator('.sidebar .brand-mark .tinta-mark-accent')).toHaveCSS('stroke', LIME);
   if (testInfo.project.name === 'escritorio') {
-    // El menú flota: separado del borde y con esquinas de 28 px
-    await expect(sidebar).toHaveCSS('border-top-left-radius', '28px');
-    expect((await sidebar.boundingBox()).x).toBeGreaterThanOrEqual(12);
+    // Toda la pantalla (docs/PLAN_TODA_LA_PANTALLA.md): el menú ya no flota; va pegado al borde, sin esquina
+    await expect(sidebar).toHaveCSS('border-top-left-radius', '0px');
+    expect((await sidebar.boundingBox()).x).toBe(0);
   }
   await expectMenu(page, 'menu-oscuro', testInfo);
 
