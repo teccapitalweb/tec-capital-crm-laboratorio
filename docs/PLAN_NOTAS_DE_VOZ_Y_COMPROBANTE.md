@@ -1,6 +1,6 @@
 # Notas de voz transcritas y comprobante leído por la IA
 
-**Estado:** en la rama `feat/notas-de-voz-y-comprobante`, **sin publicar**. Migraciones con nombre `messages/0003-transcript` y `receipts/0001-reading` (esquema `41+40.652a1af3`). Dos módulos nuevos: `server/modules/voice-notes/` y `server/modules/receipt-reading/`. Sin rutas nuevas para el cliente; nada cambia en la experiencia del cliente salvo lo que el asistente le contesta.
+**Estado:** **publicado en `main` el 28 nov 2026** (commit `ebfb81b`; comprobado sin sesión: `/api/health` con esquema `41+40.652a1af3`, `/crm` 200, `/api/voice-notes/status` y `/api/receipt-reading` 401, `/privacidad` con el texto nuevo, los paquetes servidos traen la nota de voz y la franja, `/mcp` 401). Migraciones con nombre `messages/0003-transcript` y `receipts/0001-reading` (esquema `41+40.652a1af3`). Dos módulos nuevos: `server/modules/voice-notes/` y `server/modules/receipt-reading/`. Sin rutas nuevas para el cliente; nada cambia en la experiencia del cliente salvo lo que el asistente le contesta.
 
 ## Por qué
 
