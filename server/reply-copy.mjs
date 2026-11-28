@@ -279,11 +279,15 @@ const includes = ctx => {
   const n = Array.isArray(ctx.sessions) ? ctx.sessions.length : 0,
     e = ctx.edition;
   if (!n) return '';
+  // El lugar tal como lo escribió la marca, sin repetir lo que ya dice la frase («En vivo por Google Meet» → «Google Meet»).
+  const where = String(e.location || '')
+    .replace(/^\s*(en\s+(vivo|l[ií]nea)\s*)?(por\s+|en\s+)?/i, '')
+    .trim();
   return (
     'Incluye ' +
     (n === 1 ? '1 sesión' : n + ' sesiones') +
     (e.modality === 'online' ? ' en vivo' : '') +
-    (e.location ? ' por ' + e.location : '') +
+    (where ? (e.modality === 'online' ? ' por ' : ' en ') + where : '') +
     '.'
   );
 };

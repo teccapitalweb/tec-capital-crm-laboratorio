@@ -274,6 +274,15 @@ test('tono vendedor: gancho, promoción tachada, horario por sesión, cupo y «p
     /^🔥 Promoción «Pronto pago»: \*\$379\.00 MXN\*\n~Antes: \$449\.00 MXN~\n⏳ Vigente hasta el 29 de noviembre\n\nIncluye 3 sesiones en vivo por Google Meet\.\n\n🎈 Cupo limitado/,
   );
   assert.match(p, /👉 Responde \*Quiero inscribirme\* para asegurar tu lugar y te mando tu enlace de pago\./);
+  // el lugar escrito como «En vivo por Google Meet» (así lo capturó una marca real) no se repite en la frase
+  const spelled = { ...seller, edition: { ...seller.edition, location: 'En vivo por Google Meet' } };
+  assert.match(copy.price(spelled), /Incluye 3 sesiones en vivo por Google Meet\./);
+  assert.doesNotMatch(copy.price(spelled), /en vivo por En vivo/);
+  const room = {
+    ...seller,
+    edition: { ...seller.edition, modality: 'in_person', location: 'Hotel Lucerna, Mexicali' },
+  };
+  assert.match(copy.price(room), /Incluye 3 sesiones en Hotel Lucerna, Mexicali\./);
   // temario numerado, fechas con el horario, «lo pienso» con cada dato en su renglón
   assert.match(copy.syllabus(seller), /\n\n1️⃣ Etapas de vida\n2️⃣ Evaluación nutricional\n- Casos de estudio\n/);
   assert.match(copy.schedule(seller), /\n\n🗓️ Horario:\n• Lunes 30 de noviembre/);
