@@ -1,0 +1,203 @@
+/* «Resumen diario» (docs/PLAN_RESUMEN_DIARIO.md): ajustes a la izquierda, «Así te llega» y los últimos envíos a la derecha. */
+.rd {
+  display: grid;
+  gap: var(--space-6);
+}
+.rd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.rd-col {
+  display: grid;
+  gap: var(--space-5);
+}
+.rd-block {
+  display: grid;
+  gap: var(--space-4);
+}
+.rd-block h3 {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.rd-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.rd-switch input {
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--radius-pill);
+  background: #cfd3dc;
+  position: relative;
+  cursor: pointer;
+}
+.rd-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left 0.15s;
+}
+.rd-switch input:checked {
+  background: var(--lime);
+}
+.rd-switch input:checked::after {
+  left: 21px;
+  background: var(--ink);
+}
+.rd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.rd-row small {
+  color: var(--text-3);
+  font-size: var(--font-sm);
+}
+.rd-label {
+  min-width: 110px;
+  font-weight: var(--weight-bold);
+}
+.rd-hour {
+  max-width: 160px;
+}
+.rd-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.rd-pill {
+  min-height: var(--touch);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.rd-pill.on {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.rd-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-2);
+}
+.rd-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.rd-check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.rd-warn {
+  line-height: 1.45;
+}
+.rd-warn code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: inherit;
+  font-weight: var(--weight-black);
+}
+.rd-tpl {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.rd-status {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.6;
+}
+.rd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.rd-actions .k-hint {
+  flex: 1 1 240px;
+}
+.rd-preview {
+  background: var(--sky);
+}
+.rd-bubble {
+  position: relative;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+  border-radius: 18px 18px 18px 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-md);
+  line-height: 1.5;
+}
+.rd-time {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  color: var(--text-3);
+  font-size: var(--font-min);
+}
+.rd-runs {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd-runs li {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  font-size: var(--font-sm);
+}
+.rd-runs li.bad {
+  background: var(--peach);
+}
+.rd-runs small {
+  color: var(--text-2);
+}
+@media (max-width: 900px) {
+  .rd-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
