@@ -1,6 +1,6 @@
 # «Qué toca ahora»: lo que vende primero, arriba de Conversaciones
 
-**Estado:** **publicado en `main` el 28 nov 2026** (commits `f5bf129` y `d2005eb`; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/api/que-toca` 401, el paquete servido trae el bloque y sus estilos, `/mcp` 401). Sin esquema nuevo. Módulo `server/modules/que-toca/` y guion `public/que-toca.js`. Nace encendido para todas las marcas; nada que configurar.
+**Estado:** **publicado en `main` el 28 nov 2026** (commits `f5bf129`, `d2005eb` y `7e83d3a`, el bloque en claro y plegable; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/api/que-toca` 401, el paquete servido trae el bloque y sus estilos, `/mcp` 401). Sin esquema nuevo. Módulo `server/modules/que-toca/` y guion `public/que-toca.js`. Nace encendido para todas las marcas; nada que configurar.
 
 ## Por qué
 
