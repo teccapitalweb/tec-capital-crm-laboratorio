@@ -3590,3 +3590,79 @@
     justify-content: center;
   }
 }
+
+/* ============ 16. Toda la pantalla (28 nov 2026, docs/PLAN_TODA_LA_PANTALLA.md) ============ */
+/* El dueño: «que realmente ocupe toda la pantalla». Se va el marco de tarjetas flotantes con márgenes: el menú, la lista y
+   el chat llegan a los bordes y se separan con una línea; las pestañas de canal se encogen a un selector en una línea; el
+   menú y la lista se estrechan para que el contenido crezca. Sólo estilos; ninguna opción cambia. Celular, aparte. */
+@media (min-width: 681px) {
+  .workspace:not(.customer-skin) {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .workspace:not(.customer-skin) > .sidebar {
+    margin: 0;
+    padding: 16px 10px;
+    border-radius: 0;
+  }
+  .workspace:not(.customer-skin).menu-compact {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .workspace:not(.customer-skin) .topbar {
+    height: 52px;
+    flex-basis: 52px;
+    padding: 0 22px;
+  }
+  .workspace:not(.customer-skin) .content-page {
+    padding: 6px 22px 22px;
+  }
+  .workspace:not(.customer-skin) .k-page {
+    padding: var(--space-3) 22px 22px;
+  }
+  /* pestañas de canal: un selector pequeño en una línea, con su color y su contador */
+  .workspace:not(.customer-skin) .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 22px var(--space-3);
+  }
+  .workspace:not(.customer-skin) .source-tab {
+    gap: var(--space-2);
+    min-height: var(--touch);
+    padding: 0 12px 0 6px;
+    font-size: var(--font-md);
+  }
+  .workspace:not(.customer-skin) .source-tab .provider {
+    width: 26px;
+    height: 26px;
+  }
+  .workspace:not(.customer-skin) .source-tab .source-count {
+    font-size: var(--font-md);
+  }
+  /* lista y chat a los bordes, separados por una línea */
+  .workspace:not(.customer-skin) .inbox {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+  .workspace:not(.customer-skin) .thread-panel {
+    padding: var(--space-5) var(--space-4) var(--space-4) var(--space-5);
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .workspace:not(.customer-skin) .chat {
+    padding: var(--space-4) var(--space-6) var(--space-4);
+    border-radius: 0;
+  }
+  .workspace:not(.customer-skin) .chat:has(> .empty-chat) {
+    border-radius: 0;
+  }
+}
+@media (min-width: 681px) and (max-width: 1100px) {
+  .workspace:not(.customer-skin) {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .workspace:not(.customer-skin) .inbox {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
