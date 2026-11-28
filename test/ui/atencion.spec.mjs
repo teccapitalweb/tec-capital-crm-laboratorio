@@ -146,28 +146,35 @@ test('Conversaciones: filtros, estado y herramientas del chat siguen todos a la 
     '[data-template="schedule"]',
     '[data-action="pay-new"]',
   ];
-  // A 1366 × 800 las once están a la vista a la vez, sin deslizar nada: los atajos del catálogo son los más usados.
+  // Más aire (docs/PLAN_MAS_AIRE.md): a 1366 × 800 las siete de uso diario están a la vista en una sola barra junto a
+  // quién atiende, sin deslizar nada; las otras cuatro viven en «Más» y aparecen al tocarlo.
+  const daily = tools.filter(s => !/ops-detail|tg-open|qr-remind|crm-insert-signature/.test(s));
+  for (const selector of tools.filter(s => !daily.includes(s)))
+    await expect(page.locator(`.quick-replies ${selector}`)).toBeHidden();
   if (testInfo.project.name === 'escritorio') {
     const shown = await page.evaluate(selectors => {
       const strip = document.querySelector('.quick-replies');
       const chat = document.querySelector('#chat').getBoundingClientRect();
+      const box = strip.getBoundingClientRect(); // la fila se desliza si hace falta: cada una de uso diario cabe sin deslizar
       return {
-        scrolls: strip.scrollWidth > strip.clientWidth + 1 || strip.scrollLeft > 0,
+        scrolls: strip.scrollLeft > 0,
         outside: selectors.filter(selector => {
           const r = strip.querySelector(selector).getBoundingClientRect();
           return !(
             r.width > 0 &&
-            r.left >= chat.left &&
-            r.right <= chat.right &&
+            r.left >= Math.max(chat.left, box.left) - 1 &&
+            r.right <= Math.min(chat.right, box.right) + 1 &&
             r.top >= 0 &&
             r.bottom <= Math.min(innerHeight, chat.bottom)
           );
         }),
       };
-    }, tools);
+    }, daily);
     expect(shown.scrolls, 'la fila de herramientas no se desliza a 1366 × 800').toBe(false);
     expect(shown.outside, 'herramientas fuera de la vista a 1366 × 800').toEqual([]);
   }
+  await page.locator('.quick-replies [data-action="tools-more"]').click();
+  await expect(page.locator('.quick-replies [data-action="tools-more"]')).toHaveAttribute('aria-expanded', 'true');
   for (const selector of tools) await reachable(page.locator(`.quick-replies ${selector}`));
   // Compositor: adjuntar, ampliar, Programar, Agendar cita y Enviar (lima).
   for (const selector of [

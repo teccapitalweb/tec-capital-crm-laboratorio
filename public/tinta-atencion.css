@@ -3003,3 +3003,229 @@
     justify-content: flex-end;
   }
 }
+
+/* ============ Más aire en el chat (docs/PLAN_MAS_AIRE.md, 28 nov 2026) ============
+   El dueño: «todo se ve muy junto». La conversación manda: una sola barra con quién atiende y las herramientas de uso
+   diario («Más» guarda el resto), la vista previa del material flota sobre el historial en vez de empujarlo, más
+   separación entre globos y tarjetas, y un ancho de lectura en pantallas grandes. Sólo estilos; ninguna opción cambia. */
+.workspace:not(.customer-skin) .chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) 0;
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row {
+  flex: 0 1 auto;
+  padding: 0;
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row .assist-label {
+  color: var(--text-3);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.workspace:not(.customer-skin) .chat-tools > .closed-notice {
+  flex: 1 1 auto;
+}
+.workspace:not(.customer-skin) .quick-replies:not(.open) [data-more] {
+  display: none;
+}
+.workspace:not(.customer-skin) .quick-replies [data-action='tools-more'],
+.workspace:not(.customer-skin) .quick-replies [data-action='tools-more']:hover {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.workspace:not(.customer-skin) .quick-replies.open [data-action='tools-more'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+/* la vista previa del material flota sobre la conversación */
+.workspace:not(.customer-skin) .chat-bottom > .conv-material:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  z-index: 3;
+  width: min(720px, 100%);
+  margin: 0 auto var(--space-2);
+}
+.workspace:not(.customer-skin) .chat-bottom > .conv-material .cm-card {
+  margin-bottom: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
+}
+/* más respiro en el historial y un ancho de lectura */
+.workspace:not(.customer-skin) .history {
+  gap: var(--space-5);
+  padding: var(--space-8) var(--space-8);
+}
+.workspace:not(.customer-skin) .message {
+  max-width: min(72%, 640px);
+}
+.workspace:not(.customer-skin) .message .bubble {
+  padding: 11px 16px;
+  line-height: 1.55;
+}
+.workspace:not(.customer-skin) .message-meta {
+  margin-top: 4px;
+}
+@media (min-width: 1500px) {
+  .workspace:not(.customer-skin) .history > * {
+    max-width: 1080px;
+  }
+  .workspace:not(.customer-skin) .history > .message.outgoing {
+    margin-left: auto;
+  }
+  .workspace:not(.customer-skin) .history {
+    padding-right: max(var(--space-8), calc((100% - 1080px) / 2));
+    padding-left: max(var(--space-8), calc((100% - 1080px) / 2));
+  }
+}
+/* el cuadro de escribir, más bajo cuando no se está escribiendo largo */
+.workspace:not(.customer-skin) .compose textarea {
+  min-height: 48px;
+}
+/* la lista de conversaciones, con más espacio entre tarjetas */
+.workspace:not(.customer-skin) .thread-list {
+  gap: var(--space-4);
+}
+@media (max-width: 680px) {
+  .workspace:not(.customer-skin) .chat-tools {
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) 0;
+  }
+  .workspace:not(.customer-skin) .history {
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-5);
+  }
+  .workspace:not(.customer-skin) .message {
+    max-width: 86%;
+  }
+  .workspace:not(.customer-skin) .chat-bottom > .conv-material:not(:empty) {
+    width: 100%;
+  }
+}
+/* la barra: primero las herramientas, quién atiende a la derecha; píldoras un poco más compactas */
+.workspace:not(.customer-skin) .chat-tools > .quick-replies {
+  order: 1;
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row,
+.workspace:not(.customer-skin) .chat-tools > .closed-notice {
+  order: 2;
+  margin-left: auto;
+}
+.workspace:not(.customer-skin) .chat-tools .quick-replies button,
+.workspace:not(.customer-skin) .chat-tools .quick-replies button:hover {
+  padding: 0 var(--space-5);
+}
+.workspace:not(.customer-skin) .chat-tools .assist-actions .btn {
+  padding: 0 var(--space-6);
+}
+/* la franja de «Qué toca ahora» en el chat, en una línea */
+.workspace:not(.customer-skin) .qt-next {
+  padding: var(--space-3) var(--space-5);
+}
+.workspace:not(.customer-skin) .qt-next small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+/* una sola línea de herramientas (se desliza de lado si no cabe), quién atiende debajo a la derecha */
+.workspace:not(.customer-skin) .chat-tools {
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies::-webkit-scrollbar {
+  display: none;
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies button {
+  flex: 0 0 auto;
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row {
+  min-height: var(--touch);
+}
+.workspace:not(.customer-skin) .qt-next {
+  padding: var(--space-2) var(--space-5);
+}
+.workspace:not(.customer-skin) .qt-next .btn {
+  min-height: var(--touch);
+  padding: 0 var(--space-5);
+}
+.workspace:not(.customer-skin) .compose textarea {
+  min-height: 40px;
+}
+/* ajuste fino: píldoras más compactas, la franja de «Qué toca ahora» en una sola línea, menos hueco sobre el historial */
+.workspace:not(.customer-skin) .chat-tools .quick-replies button,
+.workspace:not(.customer-skin) .chat-tools .quick-replies button:hover {
+  padding: 0 var(--space-4);
+}
+.workspace:not(.customer-skin) .history {
+  margin-top: var(--space-3);
+}
+@media (min-width: 901px) {
+  .workspace:not(.customer-skin) .qt-next > span {
+    min-width: 0;
+  }
+  .workspace:not(.customer-skin) .qt-next-actions {
+    flex-wrap: nowrap;
+  }
+  .workspace:not(.customer-skin) .qt-next-actions .btn {
+    white-space: nowrap;
+  }
+}
+/* la franja de «Qué toca ahora» cabe en una línea en computadora; el detalle largo sólo en pantallas muy anchas */
+@media (min-width: 901px) {
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next b {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 901px) and (max-width: 1499px) {
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next small {
+    display: none;
+  }
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies {
+  gap: 6px;
+}
+.workspace:not(.customer-skin) .chat-tools .quick-replies button,
+.workspace:not(.customer-skin) .chat-tools .quick-replies button:hover {
+  padding: 0 12px;
+}
+/* hasta 1500 px las píldoras van sin icono (salvo «Más»): así las siete de uso diario caben sin deslizar a 1366 px */
+@media (max-width: 1499px) {
+  .workspace:not(.customer-skin) .chat-tools .quick-replies button:not([data-action='tools-more']) svg {
+    display: none;
+  }
+}
+/* en celular, los dos botones de la franja van lado a lado */
+@media (max-width: 680px) {
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+  .workspace:not(.customer-skin) .chat-bottom > .conv-next .qt-next-actions .btn {
+    justify-content: center;
+  }
+}
