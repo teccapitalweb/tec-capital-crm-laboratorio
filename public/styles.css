@@ -1046,6 +1046,53 @@ input[type='file'] {
   background: #fff;
   border: 1px solid #e8e8ef;
 }
+.attachment-audio {
+  display: block;
+  width: 100%;
+  max-width: 310px;
+  height: 40px;
+  margin: 0 0 8px;
+}
+.msg-transcript {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-size: 11px;
+}
+.msg-transcript-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e8eefc;
+  color: #1f2a44;
+  font-weight: 700;
+}
+.msg-transcript-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.msg-transcript.unclear .msg-transcript-tag,
+.msg-transcript.failed .msg-transcript-tag,
+.msg-transcript.none .msg-transcript-tag {
+  background: #fff1c2;
+}
+.msg-transcript-edit {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .file-link {
   display: flex;
   align-items: center;

@@ -23,7 +23,21 @@ export const FORMATS = Object.freeze([
   { mime: 'image/webp', ext: 'webp', kind: 'image', test: b => ascii(b, 0, 'RIFF') && ascii(b, 8, 'WEBP') },
   { mime: 'image/gif', ext: 'gif', kind: 'image', test: b => ascii(b, 0, 'GIF87a') || ascii(b, 0, 'GIF89a') },
   { mime: 'application/pdf', ext: 'pdf', kind: 'document', test: b => ascii(b, 0, '%PDF-') },
+  // Notas de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): lo que manda WhatsApp (ogg/opus, y aac o mp4 desde iPhone)
+  // y lo que graba un navegador (webm/opus, mp3, wav). «RIFF» va antes de webp: ya lo distingue la segunda firma.
+  { mime: 'audio/ogg', ext: 'ogg', kind: 'audio', test: b => ascii(b, 0, 'OggS') },
+  { mime: 'audio/wav', ext: 'wav', kind: 'audio', test: b => ascii(b, 0, 'RIFF') && ascii(b, 8, 'WAVE') },
+  { mime: 'audio/amr', ext: 'amr', kind: 'audio', test: b => ascii(b, 0, '#!AMR') },
+  { mime: 'audio/mpeg', ext: 'mp3', kind: 'audio', test: b => ascii(b, 0, 'ID3') || mpegFrame(b) },
+  { mime: 'audio/mp4', ext: 'm4a', kind: 'audio', test: b => ascii(b, 4, 'ftyp') && m4a(b) },
+  { mime: 'audio/aac', ext: 'aac', kind: 'audio', test: b => b.length > 1 && b[0] === 0xff && (b[1] & 0xf6) === 0xf0 },
+  { mime: 'audio/webm', ext: 'weba', kind: 'audio', test: b => bytes(b, [0x1a, 0x45, 0xdf, 0xa3]) },
 ]);
+// Cabecera de cuadro MPEG-1/2 capa III (un mp3 sin etiqueta ID3): sincronía de 11 bits y versión/capa válidas.
+const mpegFrame = b => b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) === 0x02;
+// Un contenedor MP4 cuya marca es de audio («M4A », «M4B ») o la genérica de iPhone/WhatsApp («isom», «mp42») con
+// pista de sonido: no se puede saber sin leer las cajas, así que se admite y queda como audio/mp4.
+const m4a = b => ['M4A ', 'M4B ', 'isom', 'mp42', 'iso2', '3gp4', '3gp5'].some(brand => ascii(b, 8, brand));
 
 export function sniff(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) return null;

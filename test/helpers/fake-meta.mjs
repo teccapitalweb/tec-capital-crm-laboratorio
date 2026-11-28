@@ -36,6 +36,7 @@ export const numberHealth = (over = {}) => ({
 export async function startFakeMeta() {
   const sent = [];
   const downloads = [];
+  const media = new Map(); // id de archivo → {mime, buffer}: lo que devuelve la descarga en lugar del PNG de siempre
   const delays = { send: 0 };
   const refuse = new Map(); // destinatario (o '*') → {code, message, status}: Meta rechaza sus envíos
   const held = { send: [], download: [] };
@@ -177,10 +178,11 @@ export async function startFakeMeta() {
       }
       if ((match = url.pathname.match(/^\/download\/(\d+)$/))) {
         downloads.push(match[1]);
+        const file = media.get(match[1]); // un archivo distinto del PNG de siempre (p. ej. una nota de voz)
         return gate('download', () => {
           if (res.destroyed) return;
-          res.writeHead(200, { 'content-type': 'image/png' });
-          res.end(PNG);
+          res.writeHead(200, { 'content-type': file?.mime || 'image/png' });
+          res.end(file?.buffer || PNG);
         });
       }
       if ((match = url.pathname.match(/^\/v25\.0\/(\d+)\/messages$/)) && req.method === 'POST') {
@@ -224,10 +226,11 @@ export async function startFakeMeta() {
         if (match[1] === NUMBER)
           return send(200, { display_phone_number: '+1 555 010 0000', verified_name: 'Test Number', id: NUMBER });
         // cualquier otro identificador numérico es un archivo que la persona envió
+        const file = media.get(match[1]);
         return send(200, {
           url: 'http://127.0.0.1:' + server.address().port + '/download/' + match[1],
-          mime_type: 'image/png',
-          file_size: PNG.length,
+          mime_type: file?.mime || 'image/png',
+          file_size: (file?.buffer || PNG).length,
           id: match[1],
         });
       }
@@ -240,6 +243,7 @@ export async function startFakeMeta() {
     url,
     sent,
     downloads,
+    media,
     delays,
     refuse,
     hold(kind) {

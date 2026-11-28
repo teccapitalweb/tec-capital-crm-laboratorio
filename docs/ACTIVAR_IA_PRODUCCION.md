@@ -26,6 +26,8 @@ En Railway → el servicio del CRM → **Variables**:
 | `AI_PROVIDER` | `claude` | Cambia del motor simulado a Claude |
 | `AI_MONTHLY_CALL_LIMIT` | `200` (para empezar) | Tope de llamadas al mes. Al alcanzarlo, la IA deja de llamar y responde una persona |
 | `AI_MONTHLY_TOKEN_LIMIT` | opcional (por ejemplo `500000`) | Tope de tokens (entrada + salida) al mes. `0` = sin tope |
+| `AI_RECEIPT_MODEL` | opcional | Modelo con visión que lee los comprobantes de pago ([PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md](PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md)); vacío = el mismo `AI_MODEL`. Cuenta contra los mismos topes |
+| `AUDIO_PROVIDER` + `OPENAI_API_KEY` | `openai` + la clave de ese servicio | **Notas de voz:** Claude no acepta audio, así que la transcripción usa un servicio de voz a texto aparte. Sin estas dos, los audios se guardan para oírlos y el asistente pide el mensaje por escrito. La clave, sólo aquí |
 
 Deja los modelos por omisión (`AI_MODEL` = `claude-sonnet-5-5`; resúmenes con `claude-haiku-5-5`). Railway vuelve a desplegar solo.
 

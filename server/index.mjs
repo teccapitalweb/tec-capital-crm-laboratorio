@@ -31,6 +31,9 @@ import { createMfa } from './mfa.mjs';
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { createReplies } from './replies.mjs';
 import { createAiProvider } from './ai-provider.mjs';
+import { sniff } from './lib/media-sniff.mjs';
+import { transcriptionEnabled } from './lib/transcribe.mjs';
+import { unsupportedMedia } from './reply-copy.mjs';
 import { createRecipes } from './recipes.mjs';
 import { createBackups, backupRoutes } from './backup.mjs';
 import { createCatalogueImport } from './catalogue-import.mjs';
@@ -649,6 +652,7 @@ function messageList(id, before = Number.MAX_SAFE_INTEGER) {
       wa_gap_until: undefined, // margen tras un archivo (docs/PLAN_WHATSAPP_REAL.md): marca interna, no sale por la API
       buttons: m.buttons ? JSON.parse(m.buttons) : null,
       commercial_snapshot: m.commercial_snapshot ? JSON.parse(m.commercial_snapshot) : null,
+      transcript_meta: m.transcript_meta ? JSON.parse(m.transcript_meta) : null, // nota de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md)
       attachmentUrl: m.attachment_id
         ? '/api/files/' + m.attachment_id
         : m.flyer_course_id
@@ -898,7 +902,9 @@ function processJobs() {
 function attachmentData(input) {
   if (!input) return null;
   const filename = clean(input.name, 120).replace(/[\r\n\x00-\x1f]/g, '');
-  const mime = input.type;
+  const mime = String(input.type || '')
+    .split(';')[0]
+    .trim();
   const allowed = {
     'image/png': 'png',
     'image/jpeg': 'jpg',
@@ -906,10 +912,28 @@ function attachmentData(input) {
     'image/gif': 'gif',
     'application/pdf': 'pdf',
   };
-  if (!allowed[mime] || typeof input.base64 !== 'string' || input.base64.length > 5_600_000)
-    throw fail(400, 'Admite PNG, JPG, WEBP, GIF o PDF de hasta 4 MB.');
+  // Notas de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): lo que manda WhatsApp o graba un navegador, hasta 8 MB;
+  // el tipo real se lee de la firma del archivo (server/lib/media-sniff.mjs), nunca del nombre.
+  const isAudio = AUDIO_MIMES.has(mime);
+  const maxBytes = isAudio ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
+  if (
+    (!allowed[mime] && !isAudio) ||
+    typeof input.base64 !== 'string' ||
+    input.base64.length > Math.ceil((maxBytes * 4) / 3) + 8
+  )
+    throw fail(400, 'Admite PNG, JPG, WEBP, GIF o PDF de hasta 4 MB, o una nota de voz de hasta 8 MB.');
   const buffer = Buffer.from(input.base64, 'base64');
-  if (!buffer.length || buffer.length > 4 * 1024 * 1024) throw fail(413, 'Máximo 4 MB por archivo.');
+  if (!buffer.length || buffer.length > maxBytes) throw fail(413, 'Máximo ' + (isAudio ? 8 : 4) + ' MB por archivo.');
+  if (isAudio) {
+    const real = sniff(buffer);
+    if (!real || real.kind !== 'audio') throw fail(400, 'El contenido del archivo no coincide con su formato.');
+    return {
+      filename: filename || 'nota-de-voz.' + real.ext,
+      mime: real.mime,
+      buffer,
+      storageName: randomUUID() + '.' + real.ext,
+    };
+  }
   const valid =
     mime === 'image/png'
       ? buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -928,6 +952,15 @@ function attachmentData(input) {
     storageName: randomUUID() + '.' + allowed[mime],
   };
 }
+const AUDIO_MIMES = new Set([
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/amr',
+  'audio/wav',
+  'audio/webm',
+]);
 const xml = value =>
   String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
 async function serveFlyer(res, course, brand, artworkId) {
@@ -1324,9 +1357,29 @@ const server = http.createServer(async (req, res) => {
               if (isCustomer && !attachmentId) replies.resumeIfPausedByMode(current); // la marca ya responde sola y el chat solo esperaba por el nivel anterior
               messageId = insertMessage(c, user, text, isCustomer ? 'customer' : 'agent', ref, attachmentId);
               if (replyToId) db.prepare('UPDATE messages SET reply_to_id=? WHERE id=?').run(replyToId, messageId);
+              // una nota de voz nunca es un comprobante; con proveedor de voz a texto, el asistente espera la transcripción
+              // (módulo voice-notes); sin él, el audio queda para oírlo y se pide por escrito
+              const voiceNote = isCustomer && attachment && AUDIO_MIMES.has(attachment.mime);
+              if (voiceNote)
+                db.prepare(
+                  "UPDATE messages SET transcript_status=?,transcript_meta=?,text=CASE WHEN text='' THEN ? ELSE text END WHERE id=?",
+                ).run(
+                  transcriptionEnabled() ? 'pending' : 'none',
+                  JSON.stringify({ at: Date.now(), said: text || null }),
+                  transcriptionEnabled()
+                    ? '[Nota de voz · transcribiendo…]'
+                    : '[Nota de voz · sin transcripción: óyela aquí]',
+                  messageId,
+                );
               const receiptId =
-                isCustomer && attachmentId ? payments.attachReceipt(current, messageId, attachmentId) : null; // un adjunto con pedido vigente es un comprobante: cola humana, sin bot
-              if (isCustomer && !receiptId && current.bot_enabled && !current.assigned_to)
+                isCustomer && attachmentId && !voiceNote
+                  ? payments.attachReceipt(current, messageId, attachmentId)
+                  : null; // un adjunto con pedido vigente es un comprobante: cola humana, sin bot
+              if (voiceNote && transcriptionEnabled()) {
+                // nada que hacer todavía: el trabajo lo deja el módulo cuando el texto esté listo
+              } else if (voiceNote && !text && current.bot_enabled && !current.assigned_to)
+                insertMessage(current, null, unsupportedMedia('audios'), 'automation', 'wa-unsupported:' + messageId);
+              else if (isCustomer && !receiptId && current.bot_enabled && !current.assigned_to)
                 db.prepare('INSERT INTO jobs(id,conversation_id,message_id,due_at) VALUES(?,?,?,?)').run(
                   randomUUID(),
                   c.id,

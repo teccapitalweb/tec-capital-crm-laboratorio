@@ -1113,6 +1113,63 @@
 .workspace:not(.customer-skin) .message.outgoing[data-sender='automation'] .file-link {
   background: var(--surface);
 }
+/* Nota de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): el reproductor y, debajo del texto, de dónde salió. */
+.workspace:not(.customer-skin) .message .attachment-audio {
+  display: block;
+  width: min(100%, 320px);
+  height: 40px;
+  margin: 0 0 var(--space-3);
+}
+.workspace:not(.customer-skin) .msg-transcript {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--line);
+}
+.workspace:not(.customer-skin) .msg-transcript-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sky);
+  color: var(--ink);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .msg-transcript-tag svg {
+  width: 12px;
+  height: 12px;
+}
+.workspace:not(.customer-skin) .msg-transcript.unclear .msg-transcript-tag,
+.workspace:not(.customer-skin) .msg-transcript.failed .msg-transcript-tag,
+.workspace:not(.customer-skin) .msg-transcript.none .msg-transcript-tag {
+  background: var(--butter);
+}
+.workspace:not(.customer-skin) .msg-transcript.pending .msg-transcript-tag,
+.workspace:not(.customer-skin) .msg-transcript.working .msg-transcript-tag {
+  background: var(--soft);
+  color: var(--text-2);
+}
+.workspace:not(.customer-skin) .msg-transcript-edit {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-min);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .message.outgoing .msg-transcript-edit {
+  background: var(--ink-3);
+  color: var(--on-ink);
+}
 
 /* ============ 6. Quién atiende, herramientas y compositor ============ */
 
@@ -2256,6 +2313,104 @@
 .workspace:not(.customer-skin) .sale-strip .btn.primary {
   background: var(--ink);
   color: var(--on-ink);
+}
+/* Comprobante leído por la IA (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): cuadrícula bajo la franja, con cada dato en
+   verde si coincide con el pedido y en rojo si no. Con la lectura, el texto y los botones van en renglones propios. */
+.workspace:not(.customer-skin) .sale-strip:has(.sale-read) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace:not(.customer-skin) .sale-strip:has(.sale-read) .sale-actions {
+  justify-content: flex-start;
+}
+.workspace:not(.customer-skin) .sale-read {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+}
+.workspace:not(.customer-skin) .sale-read-wait {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .sale-read svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace:not(.customer-skin) .sale-read-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.workspace:not(.customer-skin) .sale-read-head b {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .sale-read.good .sale-read-head b {
+  color: var(--ok-text, #1f7a4d);
+}
+.workspace:not(.customer-skin) .sale-read.bad .sale-read-head b {
+  color: var(--danger-text, #b3261e);
+}
+.workspace:not(.customer-skin) .sale-read-ia {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--sky);
+  color: var(--ink);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .sale-read-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .sale-cell {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--soft);
+  color: var(--ink);
+}
+.workspace:not(.customer-skin) .sale-cell small {
+  color: var(--text-3);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.workspace:not(.customer-skin) .sale-cell b {
+  font-size: var(--font-lg);
+}
+.workspace:not(.customer-skin) .sale-cell span {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.workspace:not(.customer-skin) .sale-cell.good {
+  background: var(--ok-soft);
+}
+.workspace:not(.customer-skin) .sale-cell.good span {
+  color: var(--ok-text, #1f7a4d);
+  font-weight: var(--weight-bold);
+}
+.workspace:not(.customer-skin) .sale-cell.bad {
+  background: var(--danger-soft, var(--peach));
+}
+.workspace:not(.customer-skin) .sale-cell.bad span {
+  color: var(--danger-text, #b3261e);
+  font-weight: var(--weight-bold);
+}
+.workspace:not(.customer-skin) .sale-read-note {
+  color: var(--text-2);
+  font-size: var(--font-sm);
 }
 .workspace:not(.customer-skin) .sale-reason {
   display: grid;

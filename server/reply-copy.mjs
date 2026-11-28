@@ -594,6 +594,11 @@ export const unsupportedMedia = what =>
   'Por ahora no puedo abrir ' +
   what +
   ' por aquí. ¿Me lo escribes en un mensaje, por favor? Así te respondo enseguida.';
+// Nota de voz transcrita que no se entendió (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): se pide repetir o escribir, sin adivinar.
+export const audioUnclear = name =>
+  'Te escuché' +
+  hi(name) +
+  ', pero el audio se cortó o se oyó con ruido y no alcancé a entenderlo. ¿Me lo escribes o me lo repites, por favor? Así te contesto bien.';
 export const refund = name =>
   'Lamento mucho la molestia' +
   hi(name) +

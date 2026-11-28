@@ -8,6 +8,7 @@ import { brandCourses, matchCourse } from './course-match.mjs';
 import { findThread } from './lib/conversation-thread.mjs';
 import { createIdentity, peerOf } from './lib/identity.mjs';
 import { createListen } from './lib/wa-listen.mjs';
+import { transcriptionEnabled } from './lib/transcribe.mjs';
 
 // WhatsApp real (Meta · Cloud API). docs/PLAN_WHATSAPP_REAL.md
 // Convierte un mensaje que llega a un número real en cliente, conversación y mensaje del CRM —el mismo camino que sigue un
@@ -23,6 +24,10 @@ const text = (v, max) =>
         .slice(0, max)
     : '';
 const INBOUND_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
+// Notas de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): se descargan siempre, para que el equipo pueda oírlas; con un
+// proveedor de voz a texto (AUDIO_PROVIDER) se transcriben antes de que el asistente responda.
+const INBOUND_AUDIO = new Set(['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr', 'audio/webm']);
+const AUDIO_MAX = 8 * 1024 * 1024;
 const OUTBOUND_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf']);
 const MEDIA_LABEL = {
   audio: 'audios',
@@ -214,21 +219,37 @@ export function createWhatsApp({
       : null;
     let file = null,
       note = '',
-      unsupported = false;
+      unsupported = false,
+      voiceNote = false; // audio guardado: lo transcribe el módulo voice-notes antes de que el asistente responda
+    const mediaMime = String(d.media?.mime || '')
+      .split(';')[0]
+      .trim();
     if (d.media) {
-      if (INBOUND_MIME.has(d.media.mime)) {
+      if (INBOUND_MIME.has(mediaMime) || INBOUND_AUDIO.has(mediaMime)) {
+        const isAudio = INBOUND_AUDIO.has(mediaMime);
         try {
-          const got = await adapter.fetchMedia(d.media.id, { maxBytes: 4 * 1024 * 1024 });
+          const got = await adapter.fetchMedia(d.media.id, { maxBytes: isAudio ? AUDIO_MAX : 4 * 1024 * 1024 });
+          const gotMime = String(got.mime || '')
+            .split(';')[0]
+            .trim();
           file = attachmentData({
             name: text(d.media.filename, 120) || '',
-            type: got.mime && INBOUND_MIME.has(got.mime) ? got.mime : d.media.mime,
+            type: gotMime && (INBOUND_MIME.has(gotMime) || INBOUND_AUDIO.has(gotMime)) ? gotMime : mediaMime,
             base64: got.buffer.toString('base64'),
           });
+          if (isAudio) {
+            voiceNote = transcriptionEnabled(env);
+            if (!voiceNote) {
+              unsupported = true; // sin proveedor: el audio queda para oírlo y se pide por escrito, como hasta ahora
+              note = '[Nota de voz · sin transcripción: óyela aquí]';
+            }
+          }
         } catch {
           note =
             '[' +
             (MEDIA_NOTE[kind] || 'Archivo') +
             ' de WhatsApp que no se pudo descargar · pídele que lo envíe de nuevo]';
+          if (isAudio) unsupported = true; // un audio que no se pudo bajar tampoco se puede oír: se pide por escrito
         }
       } else {
         unsupported = true;
@@ -236,7 +257,7 @@ export function createWhatsApp({
       }
     }
     const said = text(d.text, 4000),
-      content = [said, note].filter(Boolean).join('\n');
+      content = voiceNote ? said || '[Nota de voz · transcribiendo…]' : [said, note].filter(Boolean).join('\n');
     if (!content && !file) return 'ignorado: mensaje vacío';
     if (file) await writeFile(resolve(dataDir, 'uploads', file.storageName), file.buffer, { flag: 'wx' });
     let out;
@@ -390,9 +411,21 @@ export function createWhatsApp({
         // ventana de 24 h por persona y número (conciliación, fila 41: channel.windowOf la lee)
         identity.touchPeer(number.phone_number_id, userId, t);
         const fresh = db.prepare('SELECT * FROM conversations WHERE id=?').get(c.id),
-          receiptId = attachmentId ? payments.attachReceipt(fresh, messageId, attachmentId) : null,
+          // un audio nunca es un comprobante: sólo imágenes y PDF entran a la cola de pagos
+          receiptId =
+            attachmentId && !INBOUND_AUDIO.has(file.mime)
+              ? payments.attachReceipt(fresh, messageId, attachmentId)
+              : null,
           botOn = Boolean(fresh.bot_enabled && !fresh.assigned_to && fresh.status === 'open');
-        if (!receiptId && botOn) {
+        if (voiceNote) {
+          // el asistente espera la transcripción: el módulo voice-notes deja el trabajo cuando el texto esté listo
+          db.prepare("UPDATE messages SET transcript_status='pending',transcript_meta=? WHERE id=?").run(
+            JSON.stringify({ at: t, said: said || null }),
+            messageId,
+          );
+        } else if (attachmentId && INBOUND_AUDIO.has(file.mime))
+          db.prepare("UPDATE messages SET transcript_status='none' WHERE id=?").run(messageId);
+        if (!receiptId && botOn && !voiceNote) {
           if (unsupported && !said)
             insertMessage(
               fresh,

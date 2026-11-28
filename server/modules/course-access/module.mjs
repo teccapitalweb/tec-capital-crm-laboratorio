@@ -399,7 +399,15 @@ export default {
           recent: o.status !== 'paid' || (o.paid_at || 0) > now() - RECENT_MS,
         },
         receipt: r
-          ? { id: r.id, filename: r.filename, mime: r.mime, url: '/api/files/' + r.attachment_id, at: r.created_at }
+          ? {
+              id: r.id,
+              filename: r.filename,
+              mime: r.mime,
+              url: '/api/files/' + r.attachment_id,
+              at: r.created_at,
+              // lo que la IA leyó del comprobante y su comparación con el pedido (módulo receipt-reading), o null
+              reading: host.module('receipt-reading')?.readingOf(r.id) || null,
+            }
           : null,
         enrollment: n ? { id: n.id, status: n.status, at: n.created_at } : null,
         // nombre que pidió por el chat para su constancia (propuesta; se confirma en Certificados)

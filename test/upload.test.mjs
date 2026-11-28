@@ -23,6 +23,45 @@ test('firma del archivo: el tipo real se lee de su contenido', () => {
   assert.deepEqual(sniff(PDF), { mime: 'application/pdf', ext: 'pdf', kind: 'document' });
   assert.equal(sniff(Buffer.from('<html><script>')), null);
   assert.equal(sniff(Buffer.alloc(0)), null);
+  // notas de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): lo que manda WhatsApp y lo que graba un navegador
+  assert.deepEqual(sniff(Buffer.concat([Buffer.from('OggS'), Buffer.alloc(32)])), {
+    mime: 'audio/ogg',
+    ext: 'ogg',
+    kind: 'audio',
+  });
+  assert.deepEqual(sniff(Buffer.concat([Buffer.from('ID3'), Buffer.alloc(32)])), {
+    mime: 'audio/mpeg',
+    ext: 'mp3',
+    kind: 'audio',
+  });
+  assert.deepEqual(sniff(Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x00]), Buffer.alloc(32)])), {
+    mime: 'audio/mpeg',
+    ext: 'mp3',
+    kind: 'audio',
+  });
+  assert.deepEqual(sniff(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypM4A '), Buffer.alloc(32)])), {
+    mime: 'audio/mp4',
+    ext: 'm4a',
+    kind: 'audio',
+  });
+  assert.deepEqual(sniff(Buffer.concat([Buffer.from('#!AMR\n'), Buffer.alloc(16)])), {
+    mime: 'audio/amr',
+    ext: 'amr',
+    kind: 'audio',
+  });
+  assert.deepEqual(
+    sniff(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE'), Buffer.alloc(16)])),
+    {
+      mime: 'audio/wav',
+      ext: 'wav',
+      kind: 'audio',
+    },
+  );
+  // un webp sigue siendo imagen aunque también empiece por RIFF
+  assert.equal(
+    sniff(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(16)])).kind,
+    'image',
+  );
 });
 
 test('recepción: tipo real, archivos falsos, límites y nombre seguro', () => {

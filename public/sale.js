@@ -17,16 +17,49 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
     d.certificateName?.name
       ? `<small>Nombre que pidió para su constancia: ${esc(d.certificateName.name)} · ${d.certificateName.status === 'confirmed' ? 'confirmado' : 'por confirmar en Certificados'}</small>`
       : '';
+  // Lo que la IA leyó del comprobante (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): monto, fecha, forma y referencia, cada uno
+  // en verde si coincide con el pedido y en rojo si no. Sólo lee: confirmar sigue siendo de la persona. Sin IA, no se pinta nada.
+  const VERDICT = {
+    match: ['Todo coincide con el pedido', 'good'],
+    mismatch: ['El monto no coincide', 'bad'],
+    check: ['Revisa la fecha antes de confirmar', 'warn'],
+    unreadable: ['No se alcanza a leer', 'warn'],
+  };
+  function readingBox(d) {
+    const r = d.receipt?.reading;
+    if (!r || r.status === 'off') return '';
+    if (r.status === 'working' || r.status === 'pending')
+      return `<div class="sale-read sale-read-wait">${icon('scan-eye')}<span>La IA está leyendo el comprobante…</span></div>`;
+    if (r.status === 'failed')
+      return `<div class="sale-read sale-read-wait">${icon('scan-eye')}<span>La IA no pudo leer el comprobante${r.reason ? ' (' + esc(r.reason) + ')' : ''}. Revísalo a mano.</span>${button('sale-read-retry', 'Reintentar')}</div>`;
+    const [title, tone] = VERDICT[r.verdict] || VERDICT.unreadable;
+    const cells = (r.checks || [])
+      .map(
+        c =>
+          `<div class="sale-cell ${c.ok === true ? 'good' : c.ok === false ? 'bad' : ''}"><small>${esc(c.label)}</small><b>${esc(c.value || '—')}</b><span>${c.ok === true ? '✓ ' : c.ok === false ? '✗ ' : ''}${esc(c.detail || '')}</span></div>`,
+      )
+      .join('');
+    return `<div class="sale-read ${tone}" data-verdict="${esc(r.verdict || '')}"><div class="sale-read-head"><span class="sale-read-ia">${icon('scan-eye')} Leído por la IA</span><b>${esc(title)}</b></div><div class="sale-read-grid">${cells}</div>${r.note ? `<small class="sale-read-note">${esc(r.note)}</small>` : ''}</div>`;
+  }
   function review(d) {
     const o = d.order,
-      r = d.receipt;
-    const access =
-      d.access?.state === 'ready'
-        ? 'Al validar, recibe su confirmación y sus accesos.'
-        : 'Al validar, recibe su confirmación. Este curso todavía no envía accesos solo.';
+      r = d.receipt,
+      ready = d.access?.state === 'ready',
+      verdict = r.reading?.status === 'done' ? r.reading.verdict : null;
+    const access = ready
+      ? 'Al confirmar, recibe su confirmación y sus accesos.'
+      : 'Al confirmar, recibe su confirmación. Este curso todavía no envía accesos solo.';
+    const hint =
+      verdict && verdict !== 'match'
+        ? 'La IA sólo leyó la imagen. Puedes pedirle el comprobante correcto con un mensaje listo, o confirmar de todos modos si ya lo revisaste en el banco.'
+        : verdict === 'match'
+          ? 'La IA sólo leyó la imagen: confirmar lo haces tú después de verlo en el banco.'
+          : access;
+    const ask = verdict && verdict !== 'match' ? button('sale-reject-prefill', 'Pedir comprobante correcto') : '';
     return `<div class="sale-strip sale-review" role="group" aria-label="Comprobante por revisar">
-      <div class="sale-what">${icon('receipt')}<span><b>Comprobante por revisar</b><small>${esc(o.reference)} · ${esc(o.amountLabel)} · ${esc(o.courseTitle)}</small><small>${esc(access)}</small>${certName(d)}</span></div>
-      <div class="sale-actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ver comprobante</a>${button('sale-accept', 'Validar pago', true)}${button('sale-reject', 'No es válido')}</div>
+      <div class="sale-what">${icon('receipt')}<span><b>Comprobante por revisar</b><small>${esc(o.reference)} · ${esc(o.amountLabel)} · ${esc(o.courseTitle)}</small><small>${esc(hint)}</small>${certName(d)}</span></div>
+      <div class="sale-actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ver comprobante</a>${ask}${button('sale-accept', verdict && verdict !== 'match' ? 'Confirmar de todos modos' : ready ? 'Confirmar pago y mandar accesos' : 'Confirmar pago', true)}${button('sale-reject', 'No es válido')}</div>
+      ${readingBox(d)}
       ${
         rejecting === d.id
           ? `<div class="sale-reason"><label for="sale-reason">¿Por qué no es válido? La persona recibe este motivo.</label><input id="sale-reason" type="text" maxlength="300" autocomplete="off" placeholder="Ej.: el importe no coincide con el pedido"><span>${button('sale-reject-send', 'Avisar a la persona', true)}${button('sale-reject-close', 'Cancelar')}</span></div>`
@@ -116,6 +149,24 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
       paint(id);
       return;
     }
+    if (name === 'sale-reject-prefill') {
+      // el motivo que sugiere la lectura de la IA (monto, fecha o imagen ilegible), listo para revisarlo y mandarlo
+      rejecting = id;
+      paint(id);
+      const input = $('#sale-reason');
+      if (input) {
+        input.value = d.receipt?.reading?.suggestedReason || '';
+        input.focus();
+      }
+      return;
+    }
+    if (name === 'sale-read-retry' && d.receipt) {
+      await run(id, async () => {
+        await api('/api/receipt-reading/receipts/' + d.receipt.id + '/retry', { method: 'POST', body: {} });
+        toast('La IA vuelve a leer el comprobante.');
+      });
+      return;
+    }
     if (name === 'sale-config') {
       setView('accesos');
       return;
@@ -123,7 +174,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
     if (name === 'sale-accept' && d.receipt) {
       if (
         !confirm(
-          '¿Validar el pago del pedido ' +
+          '¿Confirmar el pago del pedido ' +
             d.order.reference +
             ' por ' +
             d.order.amountLabel +

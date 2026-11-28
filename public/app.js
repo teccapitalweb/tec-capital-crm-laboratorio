@@ -840,6 +840,26 @@
     renderChat();
     $('#message-input')?.focus({ preventScroll: true });
   }
+  // Nota de voz (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): bajo el audio, de dónde salió el texto y «Corregir texto» para el equipo.
+  const TRANSCRIPT_LABEL = {
+    pending: 'Transcribiendo…',
+    working: 'Transcribiendo…',
+    done: 'Transcrito por la IA',
+    unclear: 'No se entendió bien',
+    failed: 'No se pudo transcribir',
+    none: 'Sin transcripción',
+  };
+  function transcriptOf(m) {
+    const s = m.transcript_status;
+    if (!s) return '';
+    const label =
+      s === 'done' && m.transcript_meta?.editedBy ? 'Texto corregido por el equipo' : TRANSCRIPT_LABEL[s] || s;
+    const edit =
+      agentMode() && ['done', 'unclear', 'failed', 'none'].includes(s)
+        ? `<button type="button" class="msg-transcript-edit" data-action="msg-transcript" data-id="${esc(m.id)}">Corregir texto</button>`
+        : '';
+    return `<div class="msg-transcript ${esc(s)}"><span class="msg-transcript-tag">${icon('mic')}${esc(label)}</span>${edit}</div>`;
+  }
   function renderButtons(m, outgoing) {
     if (!m.buttons?.length) return '';
     return `<div class="msg-buttons">${m.buttons.map(b => (outgoing || agentMode() ? `<span class="msg-button">${esc(b)}</span>` : `<button type="button" class="msg-button" data-quick="${esc(b)}">${esc(b)}</button>`)).join('')}</div>`;
@@ -859,12 +879,14 @@
             : m.sender_name || 'Equipo';
         let attachment = '';
         if (m.attachmentUrl) {
-          if (m.mime !== 'application/pdf' && (m.flyer_course_id || m.mime?.startsWith('image/')))
+          if (m.mime?.startsWith('audio/'))
+            attachment = `<audio class="attachment-audio" controls preload="none" src="${esc(m.attachmentUrl)}" aria-label="Nota de voz"></audio>`;
+          else if (m.mime !== 'application/pdf' && (m.flyer_course_id || m.mime?.startsWith('image/')))
             attachment = `<img src="${esc(m.attachmentUrl)}" alt="${esc(m.flyer_course_id ? 'Flyer del curso, versión enviada' : m.filename)}" class="attachment-image" data-image="${esc(m.attachmentUrl)}" loading="lazy">`;
           else
             attachment = `<a class="file-link" href="${esc(m.attachmentUrl)}" target="_blank" rel="noopener">${icon('file-text')}<span>${esc(m.filename)}</span>${icon('download')}</a>`;
         }
-        return `<article class="message ${outgoing ? 'outgoing' : ''}" data-sender="${esc(m.sender_kind)}" data-id="${esc(m.id)}"><div class="bubble">${quoteOf(m)}${attachment}${rich(m.text)}${renderButtons(m, outgoing)}${payLink(m, outgoing)}${surveyLink(m, outgoing)}</div><div class="message-meta">${m.sender_kind === 'automation' ? icon(m.ai_drafted ? 'sparkles' : 'workflow') : ''}<span>${esc(name)} · ${time(m.created_at)}</span>${agentMode() && c.status !== 'resolved' && m.sender_kind !== 'system' ? `<button type="button" class="msg-reply" data-action="msg-reply" data-id="${esc(m.id)}" aria-label="Responder a este mensaje" title="Responder">${icon('reply')}</button>` : ''}${outgoing ? deliveryMark(m, c) : ''}${agentMode() && String(m.client_ref || '').startsWith('campaign:') ? `<span class="msg-tag">${esc('Difusión')}</span>` : ''}${m.receipt_status ? `<span class="msg-tag">${{ pending: 'Comprobante en revisión', accepted: 'Comprobante aceptado', rejected: 'Comprobante rechazado' }[m.receipt_status]}</span>` : ''}</div></article>`;
+        return `<article class="message ${outgoing ? 'outgoing' : ''}" data-sender="${esc(m.sender_kind)}" data-id="${esc(m.id)}"><div class="bubble">${quoteOf(m)}${attachment}${rich(m.text)}${transcriptOf(m)}${renderButtons(m, outgoing)}${payLink(m, outgoing)}${surveyLink(m, outgoing)}</div><div class="message-meta">${m.sender_kind === 'automation' ? icon(m.ai_drafted ? 'sparkles' : 'workflow') : ''}<span>${esc(name)} · ${time(m.created_at)}</span>${agentMode() && c.status !== 'resolved' && m.sender_kind !== 'system' ? `<button type="button" class="msg-reply" data-action="msg-reply" data-id="${esc(m.id)}" aria-label="Responder a este mensaje" title="Responder">${icon('reply')}</button>` : ''}${outgoing ? deliveryMark(m, c) : ''}${agentMode() && String(m.client_ref || '').startsWith('campaign:') ? `<span class="msg-tag">${esc('Difusión')}</span>` : ''}${m.receipt_status ? `<span class="msg-tag">${{ pending: 'Comprobante en revisión', accepted: 'Comprobante aceptado', rejected: 'Comprobante rechazado' }[m.receipt_status]}</span>` : ''}</div></article>`;
       })
       .join(
         '',
@@ -1568,6 +1590,23 @@
       return;
     }
     if (name === 'msg-reply') return startReply(element.dataset.id);
+    if (name === 'msg-transcript') {
+      const m = state.messages.find(x => x.id === element.dataset.id);
+      if (!m) return;
+      const text = prompt(
+        '¿Qué dice la nota de voz? El texto queda como lo que dijo la persona (lo ve el equipo y lo usa el asistente).',
+        m.transcript_status === 'done' ? m.text : '',
+      );
+      if (text === null || text.trim().length < 2) return;
+      try {
+        await api('/api/voice-notes/messages/' + m.id, { method: 'PATCH', body: { text: text.trim() } });
+        toast('Texto de la nota de voz corregido.');
+        await loadMessages();
+      } catch (e) {
+        toast(e.message || 'No se pudo corregir.');
+      }
+      return;
+    }
     if (name === 'msg-reply-cancel') {
       delete replyDraft[state.selected];
       renderChat();
