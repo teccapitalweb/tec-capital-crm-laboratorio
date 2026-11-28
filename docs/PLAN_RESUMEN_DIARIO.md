@@ -1,6 +1,6 @@
 # Resumen diario: cómo le fue al día a cada marca, en tu teléfono
 
-**Estado:** en la rama `feat/resumen-diario`, **sin publicar**. Migración con nombre `resumen-diario/0001-digest`. Módulo `server/modules/resumen-diario/` y pantalla `public/screens/resumen-diario/` (Ajustes → Resumen diario). Nace apagado por persona.
+**Estado:** **publicado en `main` el 28 nov 2026** (commits `2f716bd`, `8621f08` y `9af053e`; comprobado sin sesión: `/api/health` con el esquema nuevo, `/crm` 200, `/api/resumen-diario` 401, la pantalla en `/screens/index.json`, el paquete servido con la barra y los estilos, `/mcp` 401). Migración con nombre `resumen-diario/0001-digest`. Módulo `server/modules/resumen-diario/` y pantalla `public/screens/resumen-diario/` (Ajustes → Resumen diario). Nace apagado por persona.
 
 ## Por qué
 

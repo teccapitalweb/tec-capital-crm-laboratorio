@@ -1,6 +1,6 @@
 # Más aire en el chat: la conversación manda
 
-**Estado:** en la rama `feat/mas-aire`, **sin publicar**. Sólo interfaz (`public/app.js`, sección «Más aire» de `public/tinta-atencion.css`); sin esquema ni rutas nuevas. Ninguna opción se quita ni se añade.
+**Estado:** **publicado en `main` el 28 nov 2026** (commit `b4c7088`; comprobado sin sesión: `/api/health` con el esquema nuevo, `/crm` 200, `/api/resumen-diario` 401, la pantalla en `/screens/index.json`, el paquete servido con la barra y los estilos, `/mcp` 401). Sólo interfaz (`public/app.js`, sección «Más aire» de `public/tinta-atencion.css`); sin esquema ni rutas nuevas. Ninguna opción se quita ni se añade.
 
 ## Por qué
 
