@@ -66,8 +66,8 @@ test('Conversaciones: filtros, estado y herramientas del chat siguen todos a la 
 
   // Pestañas de canal en píldora, con su contador; la activa en tinta.
   for (const id of ['all', 'whatsapp', 'instagram', 'facebook'])
-    await expect(page.locator(`.source-tab[data-source="${id}"] .source-count`)).toBeVisible();
-  await expect(page.locator('.source-tab.active')).toHaveCSS('background-color', INK);
+    await expect(page.locator(`.sources:visible .source-tab[data-source="${id}"] .source-count`)).toBeVisible();
+  await expect(page.locator('.sources:visible .source-tab.active')).toHaveCSS('background-color', INK);
   // Lista: buscador, los cuatro filtros y el de etiquetas.
   await expect(page.locator('#thread-search')).toBeVisible();
   for (const id of ['all', 'waiting', 'mine', 'resolved'])
@@ -81,6 +81,11 @@ test('Conversaciones: filtros, estado y herramientas del chat siguen todos a la 
   // Cabecera, interés y etapa, y estado de la conversación.
   await expect(page.locator('.chat-head [data-action="search-messages"]')).toBeVisible();
   await expect(page.locator('.chat-head [data-action="contact-details"]')).toBeVisible();
+  // la cabecera: chips con el curso, la etapa, el resumen y la ventana; «Ver más» despliega las tiras de siempre
+  await expect(page.locator('.chat-chips .chip.lilac')).toBeVisible();
+  await expect(page.locator('#conv-summary-chip')).toBeVisible();
+  await expect(page.locator('#conv-summary')).toBeHidden();
+  await page.locator('[data-action="chat-info"]').click();
   await expect(page.locator('#stage-picker')).toBeVisible();
   await expect(page.locator('.lc-bar .lc-chip')).toHaveText('Abierta');
   await expect(page.locator('.lc-bar [data-lc-to="pending"]')).toBeVisible();
@@ -89,6 +94,8 @@ test('Conversaciones: filtros, estado y herramientas del chat siguen todos a la 
   // compositor a la vista, el historial visible mide 300 px o más y «Enviar» está en pantalla sin desplazarse.
   if (testInfo.project.name === 'escritorio') {
     await expect(page.locator('#conv-summary :is(.sum-empty, .sum-card)')).toBeVisible();
+    await page.locator('[data-action="chat-info"]').click(); // de vuelta a la charla plegada, como nace
+    await expect(page.locator('#conv-summary')).toBeHidden();
     const seen = await page.evaluate(() => {
       const chat = document.querySelector('#chat').getBoundingClientRect();
       const hist = document.querySelector('#history').getBoundingClientRect();

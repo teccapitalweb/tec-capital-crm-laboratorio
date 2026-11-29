@@ -3869,3 +3869,284 @@
     justify-content: center;
   }
 }
+
+/* ============ 18. La charla manda (29 nov 2026, docs/PLAN_LA_CHARLA_MANDA.md) ============ */
+/* En Conversaciones la charla ocupa lo que sobra: una sola franja arriba (migas, canales y estado), las tres tiras del
+   chat plegadas en una línea de chips («Ver más» las despliega, y se recuerda), quién atiende a la derecha de las
+   herramientas y el cuadro de escribir de una línea que crece al escribir. Nada se quita: cambia de lugar. */
+.workspace:not(.customer-skin) .chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 0 var(--space-3);
+}
+.workspace:not(.customer-skin) .chat-chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.workspace:not(.customer-skin) .chat-chips .chip > strong {
+  overflow: hidden;
+  max-width: 320px;
+  text-overflow: ellipsis;
+  font-weight: var(--weight-black);
+}
+.workspace:not(.customer-skin) .chat-chips .chip svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.lilac {
+  background: var(--lilac);
+}
+.workspace:not(.customer-skin) .chat-chips .chip.butter {
+  background: var(--butter);
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.mint {
+  background: var(--mint);
+}
+.workspace:not(.customer-skin) .chat-chips .chip.peach {
+  background: var(--peach);
+}
+.workspace:not(.customer-skin) .chat-chips .chip.ghost {
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.ghost:hover,
+.workspace:not(.customer-skin) .chat-chips .chip.butter:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.workspace:not(.customer-skin) .chat-chips .chip-stage {
+  padding-right: 4px;
+}
+.workspace:not(.customer-skin) .chat-chips .chip-stage select {
+  min-height: 28px;
+  max-width: 190px;
+  padding: 0 var(--space-7) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+}
+/* plegado: las tres tiras no se pintan y la rejilla del chat deja sus filas */
+.workspace:not(.customer-skin) .chat.info-closed > .chat-context,
+.workspace:not(.customer-skin) .chat.info-closed > .conv-summary,
+.workspace:not(.customer-skin) .chat.info-closed > .chat-window {
+  display: none;
+}
+.workspace:not(.customer-skin) .chat,
+.workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-rows: max-content max-content max-content max-content minmax(120px, 1fr) max-content;
+  grid-template-areas:
+    'head head'
+    'chips lc'
+    'ctx sum'
+    'win win'
+    'hist hist'
+    'bottom bottom';
+}
+.workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
+  grid-template-rows: max-content max-content max-content max-content max-content minmax(120px, 1fr) max-content;
+  grid-template-areas:
+    'head head'
+    'chips lc'
+    'ctx ctx'
+    'sum sum'
+    'win win'
+    'hist hist'
+    'bottom bottom';
+}
+.workspace:not(.customer-skin) .chat > .chat-chips {
+  grid-area: chips;
+  min-width: 0;
+}
+/* el estado (Abierta · Dejar pendiente · Resolver) a la derecha de los chips, en la misma fila */
+.workspace:not(.customer-skin) .chat > .lc-bar {
+  align-self: start;
+  justify-self: end;
+  padding: 0 0 var(--space-3) var(--space-4);
+}
+.workspace:not(.customer-skin) .chat.info-closed {
+  grid-template-rows: max-content max-content minmax(120px, 1fr) max-content;
+  grid-template-areas:
+    'head head'
+    'chips lc'
+    'hist hist'
+    'bottom bottom';
+}
+/* quién atiende y «Reactivar reglas» a la derecha de las herramientas, en la misma fila (desde 1500 px: a 1366 las
+   siete de uso diario no caben junto a ellos y la fila sigue siendo suya) */
+@media (min-width: 1500px) {
+  .workspace:not(.customer-skin) .chat-tools {
+    flex-wrap: nowrap;
+  }
+  .workspace:not(.customer-skin) .chat-tools > .quick-replies {
+    flex: 1 1 auto;
+  }
+  .workspace:not(.customer-skin) .chat-tools > .assist-row {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+  }
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row .assist-actions .btn {
+  min-height: 36px;
+  padding: 0 var(--space-6);
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row .assist-actions .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+/* el cuadro de escribir: una sola línea (crece al escribir); adjuntar, ampliar, programar y agendar a la izquierda,
+   enviar a la derecha; la cita y el adjunto en su propio renglón arriba */
+.workspace:not(.customer-skin) .compose,
+.workspace:not(.customer-skin) .compose:focus-within {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+}
+.workspace:not(.customer-skin) .compose > .reply-bar,
+.workspace:not(.customer-skin) .compose > .attachment-preview {
+  flex: 1 1 100%;
+  order: 0;
+}
+.workspace:not(.customer-skin) .compose > textarea {
+  flex: 1 1 240px;
+  order: 2;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 8px 4px;
+  resize: none;
+}
+.workspace:not(.customer-skin) .compose-footer {
+  display: contents;
+}
+.workspace:not(.customer-skin) .compose-left {
+  flex: 0 0 auto;
+  order: 1;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+.workspace:not(.customer-skin) .compose-left .icon-btn,
+.workspace:not(.customer-skin) .compose-left .sch-open {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+.workspace:not(.customer-skin) .compose-left .sch-open span {
+  display: none;
+}
+.workspace:not(.customer-skin) .compose-left small {
+  display: none;
+}
+.workspace:not(.customer-skin) .compose-footer > #send-button {
+  flex: 0 0 auto;
+  order: 3;
+  min-height: 36px;
+}
+.workspace:not(.customer-skin) .compose.compose-tall > textarea {
+  flex-basis: 100%;
+  order: 0;
+}
+.workspace:not(.customer-skin) .compose.compose-tall > .compose-left {
+  margin-right: auto;
+}
+@media (min-width: 681px) {
+  /* el selector de canal vive en la franja superior; el de la página se esconde */
+  .workspace:not(.customer-skin) .topbar {
+    gap: var(--space-5);
+  }
+  .workspace:not(.customer-skin) .topbar .breadcrumb {
+    flex: 0 0 auto;
+  }
+  .workspace:not(.customer-skin) .topbar-slot {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .workspace:not(.customer-skin) .topbar-slot .sources {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  .workspace:not(.customer-skin) .topbar-slot .sources::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .topbar-slot .source-tab {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 10px 0 4px;
+  }
+  .workspace:not(.customer-skin) .topbar-slot .source-tab .provider {
+    width: 24px;
+    height: 24px;
+  }
+  .workspace:not(.customer-skin) .page-slot > .sources {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .inbox {
+    border-top: 0;
+  }
+  .workspace:not(.customer-skin) .topbar {
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 680px) {
+  .workspace:not(.customer-skin) .topbar-slot {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .chat-chips .chip,
+  .workspace:not(.customer-skin) .chat-chips .chip-stage select {
+    min-height: var(--touch);
+  }
+  .workspace:not(.customer-skin) .chat,
+  .workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'head' 'chips' 'lc' 'ctx' 'sum' 'win' 'hist' 'bottom';
+  }
+  .workspace:not(.customer-skin) .chat.info-closed {
+    grid-template-areas: 'head' 'chips' 'lc' 'hist' 'bottom';
+  }
+  .workspace:not(.customer-skin) .compose-left .icon-btn,
+  .workspace:not(.customer-skin) .compose-left .sch-open,
+  .workspace:not(.customer-skin) .compose-footer > #send-button,
+  .workspace:not(.customer-skin) .chat-tools > .assist-row .assist-actions .btn,
+  .workspace:not(.customer-skin) .chat-tools > .assist-row .assist-actions .icon-btn {
+    min-height: var(--touch);
+  }
+  .workspace:not(.customer-skin) .compose-left .icon-btn,
+  .workspace:not(.customer-skin) .compose-left .sch-open,
+  .workspace:not(.customer-skin) .chat-tools > .assist-row .assist-actions .icon-btn {
+    width: var(--touch);
+    height: var(--touch);
+  }
+}

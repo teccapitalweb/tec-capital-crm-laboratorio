@@ -14,7 +14,22 @@ window.createSummaryUI = function ({ state, api, esc, icon, toast }) {
           ? 'hace ' + Math.round(m / 60) + ' h'
           : 'hace ' + Math.round(m / 1440) + ' d';
   };
+  // El chip de la cabecera (docs/PLAN_LA_CHARLA_MANDA.md): lo mismo que dice la tarjeta plegada, en pocas palabras.
+  function chip(id, s) {
+    const el = $('#conv-summary-chip');
+    if (!el || $('#conv-summary')?.dataset.id !== id) return;
+    const text = !s
+      ? 'Resumen'
+      : s.newMessages
+        ? 'Resumen · ' + s.newMessages + ' nuevo' + (s.newMessages === 1 ? '' : 's')
+        : 'Resumen · ' + ago(s.updatedAt);
+    el.innerHTML = `${icon('sparkles')} ${esc(text)}`;
+    el.title = s
+      ? 'Resumen de la conversación (' + (s.source === 'ai' ? 'con IA' : 'por reglas') + ')'
+      : 'Generar el resumen de la conversación';
+  }
   function paint(id, s, busy = false) {
+    chip(id, s);
     const box = $('#conv-summary');
     if (!box || box.dataset.id !== id) return;
     const open = opened.has(id);
@@ -62,5 +77,7 @@ window.createSummaryUI = function ({ state, api, esc, icon, toast }) {
     }
     return true;
   }
-  return { mount, action };
+  // Deja la tarjeta abierta (la llama el chip de la cabecera antes de repintar el chat).
+  const open = id => opened.add(id);
+  return { mount, action, open };
 };
