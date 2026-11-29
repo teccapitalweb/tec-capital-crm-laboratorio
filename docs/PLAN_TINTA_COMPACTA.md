@@ -1,6 +1,6 @@
 # Tinta compacta: la misma identidad, otra distribución
 
-**Estado:** primera tanda construida en la rama `feat/tinta-compacta` el 29 nov 2026; **sin publicar**. Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. Tandas 2 (modo oscuro carbón) y 3 (fluidez) pendientes.
+**Estado:** primera tanda **publicada en `main` el 29 nov 2026** (commit `2e7d776`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 19 y el paquete va sin «Laboratorio ›», `/mcp` 401). Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. Tandas 2 (modo oscuro carbón) y 3 (fluidez) pendientes.
 
 ## Por qué
 
