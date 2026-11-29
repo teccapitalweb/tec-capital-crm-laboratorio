@@ -714,26 +714,31 @@
               : ['open', 'Abierta'];
     return `<span class="thread-state st-${key}">${label}</span>`;
   }
+  let threadsHtml = ''; // lo último pintado en la lista: si no cambió, no se vuelve a pintar (tanda 3 de Tinta compacta)
   function renderThreads() {
     const target = $('#thread-list');
     if (!target) return;
     const list = filteredConversations();
     $('#list-count').textContent = inboxLoading ? '…' : list.length + (inboxCursor ? '+' : '');
-    target.innerHTML = list.length
-      ? list
-          .map(
-            c =>
-              `<button class="thread ${c.id === state.selected ? 'active' : ''}" data-conversation="${c.id}" data-channel="${c.channel}" aria-pressed="${c.id === state.selected}">${avatar(agentMode() ? c.customer_name : c.brand_name, c.channel)}<div class="thread-copy"><div class="thread-name"><strong>${esc(agentMode() ? c.customer_name : c.brand_name)}</strong><time>${time(c.updated_at)}</time></div><div class="thread-brand">${esc(agentMode() ? c.brand_name + ' · ' + (c.wa_display || (c.wa_peer ? '+' + c.wa_peer : '#' + c.test_number)) : c.course_title)}</div>${agentMode() ? tagsUI.chips(c) : ''}<p class="thread-preview">${esc(unbold(c.match_text || c.last_text || 'Conversación lista para empezar'))}</p><div class="thread-meta"><span>${c.match_text ? 'Coincide en mensaje · ' : ''}${channels[c.channel].name}${c.customer_online && agentMode() ? ' · En línea' : ''}</span>${agentMode() && lcListed.has(c.state) ? lcChip(c) : ''}${unread(c) ? `<span class="unread">${unread(c)}</span>` : threadState(c)}</div></div></button>`,
-          )
-          .join('')
-      : `<div class="empty-list">${state.query ? 'No encontramos conversaciones con esa búsqueda.' : agentMode() ? 'Las conversaciones aparecerán aquí cuando los participantes escriban.' : 'Explora un curso para empezar tu primera conversación.'}</div>`;
-    if (inboxLoading)
-      target.insertAdjacentHTML('beforeend', '<p class="search-progress" role="status">Buscando conversaciones…</p>');
-    else if (inboxCursor)
-      target.insertAdjacentHTML(
-        'beforeend',
-        '<button class="load-more" data-action="more-threads">Cargar más conversaciones</button>',
-      );
+    const html =
+      (list.length
+        ? list
+            .map(
+              c =>
+                `<button class="thread ${c.id === state.selected ? 'active' : ''}" data-conversation="${c.id}" data-channel="${c.channel}" aria-pressed="${c.id === state.selected}">${avatar(agentMode() ? c.customer_name : c.brand_name, c.channel)}<div class="thread-copy"><div class="thread-name"><strong>${esc(agentMode() ? c.customer_name : c.brand_name)}</strong><time>${time(c.updated_at)}</time></div><div class="thread-brand">${esc(agentMode() ? c.brand_name + ' · ' + (c.wa_display || (c.wa_peer ? '+' + c.wa_peer : '#' + c.test_number)) : c.course_title)}</div>${agentMode() ? tagsUI.chips(c) : ''}<p class="thread-preview">${esc(unbold(c.match_text || c.last_text || 'Conversación lista para empezar'))}</p><div class="thread-meta"><span>${c.match_text ? 'Coincide en mensaje · ' : ''}${channels[c.channel].name}${c.customer_online && agentMode() ? ' · En línea' : ''}</span>${agentMode() && lcListed.has(c.state) ? lcChip(c) : ''}${unread(c) ? `<span class="unread">${unread(c)}</span>` : threadState(c)}</div></div></button>`,
+            )
+            .join('')
+        : `<div class="empty-list">${state.query ? 'No encontramos conversaciones con esa búsqueda.' : agentMode() ? 'Las conversaciones aparecerán aquí cuando los participantes escriban.' : 'Explora un curso para empezar tu primera conversación.'}</div>`) +
+      (inboxLoading
+        ? '<p class="search-progress" role="status">Buscando conversaciones…</p>'
+        : inboxCursor
+          ? '<button class="load-more" data-action="more-threads">Cargar más conversaciones</button>'
+          : '');
+    if (html === threadsHtml && target.childElementCount) return;
+    const top = target.scrollTop;
+    target.innerHTML = html;
+    threadsHtml = html;
+    target.scrollTop = top;
     icons();
   }
   // La bandeja nueva (public/screens/bandeja) abre aquí la conversación elegida: el hilo y el compositor de siempre.
@@ -741,19 +746,44 @@
     setView('inbox');
     return selectConversation(id).catch(error => toast(error.message));
   }
+  // Precarga (tanda 3 de Tinta compacta): al pasar el cursor por un hilo se piden su ficha y sus mensajes, y abrirlo es
+  // instantáneo; vale 15 s y después se reconcilia con el servidor como siempre.
+  const prefetched = new Map(); // id -> {at, detail, messages}
+  const PREFETCH_MS = 15000;
+  function prefetchConversation(id) {
+    if (!id || id === state.selected) return;
+    const hit = prefetched.get(id);
+    if (hit && Date.now() - hit.at < PREFETCH_MS) return;
+    const entry = { at: Date.now(), detail: null, messages: null };
+    prefetched.set(id, entry);
+    Promise.all([api('/api/conversations/' + id), api(`/api/conversations/${id}/messages`)])
+      .then(([detail, messages]) => {
+        entry.detail = detail;
+        entry.messages = messages;
+      })
+      .catch(() => prefetched.delete(id));
+    if (prefetched.size > 30) prefetched.delete(prefetched.keys().next().value);
+  }
+  document.addEventListener('mouseover', e => {
+    const row = e.target.closest?.('.thread[data-conversation]');
+    if (row && agentMode()) prefetchConversation(row.dataset.conversation);
+  });
   async function selectConversation(id) {
-    const detail = await api('/api/conversations/' + id);
+    const hit = prefetched.get(id),
+      fresh = hit?.detail && Date.now() - hit.at < PREFETCH_MS ? hit : null;
+    const detail = fresh ? fresh.detail : await api('/api/conversations/' + id);
     state.conversations = state.conversations.filter(c => c.id !== id);
     state.conversations.push(detail.conversation);
     state.selected = id;
-    state.messages = [];
-    state.hasMore = false;
+    state.messages = fresh?.messages ? [...fresh.messages.messages].sort((a, b) => a.seq - b.seq) : [];
+    state.hasMore = fresh?.messages ? fresh.messages.messages.length === 150 : false;
     state.attachment = null;
     state.retry = null;
     state.mobileChat = true;
     $('.workspace').classList.add('mobile-chat');
     renderThreads();
     renderChat();
+    if (fresh) prefetched.delete(id);
     await loadMessages();
     if (agentMode()) replyAssist.mountSuggestion(id, { force: true });
   }
@@ -773,6 +803,8 @@
     const team = agentMode();
     const title = team ? c.customer_name : c.brand_name;
     el.classList.toggle('info-closed', team && !state.chatInfoOpen);
+    el.dataset.conversation = c.id;
+    el.dataset.sig = chatSignature(c);
     el.innerHTML = `<div class="chat-head" data-channel="${c.channel}"><div class="chat-person"><button class="icon-btn back-button" data-action="back" aria-label="Volver a conversaciones">${icon('arrow-left')}</button>${avatar(title, c.channel)}<div><strong>${esc(title)}</strong><small><span class="channel-name">${channels[c.channel].name}</span> · ${esc(team ? (c.real || c.wa_peer ? (c.wa_display || '+' + c.wa_peer) + ' · número real' : '#' + c.test_number) + ' · ' + c.brand_name : 'Canal de prueba')}</small></div></div><div class="chat-head-tools"><button class="icon-btn" data-action="search-messages" aria-label="Buscar en este chat">${icon('search')}<span class="chat-head-label" aria-hidden="true">Buscar en este chat</span></button><button class="icon-btn" data-action="contact-details" aria-label="Ver ficha de la conversación">${icon('panel-right')}<span class="chat-head-label" aria-hidden="true">Ver ficha</span></button></div></div>${team ? chatChips(c) : ''}<div class="chat-context"><span>${c.course_pending ? '<strong>Curso por elegir</strong> · el asistente se lo está preguntando' : 'Interés en <strong>' + esc(c.course_title) + '</strong>' + (c.edition_name ? ' · ' + esc(c.edition_name) : '')}${team ? tagsUI.inline(c) : ''}</span>${
       team ? '' : `<span class="pill">${stages[c.stage]}</span>`
     }</div>${team ? lcBar(c) : ''}${team ? '<div id="conv-summary" class="conv-summary"></div>' : ''}${chatWindow(c, team)}<div class="history" id="history" role="log" aria-label="Mensajes de la conversación" aria-live="polite"></div><div class="chat-bottom"><div class="typing" id="typing"></div><div class="chat-tools"><div class="assist-row"><span class="assist-label">${icon(c.bot_enabled ? 'workflow' : c.status === 'waiting' ? 'clock-3' : 'user-round')}<span>${esc(c.status === 'resolved' ? 'Conversación cerrada' : c.bot_enabled ? 'Automatización por reglas' : c.agent_name ? 'Atiende ' + c.agent_name : 'Esperando a un asesor')}</span></span>${team && c.status !== 'resolved' ? `<div class="assist-actions"><button class="btn" data-chat-action="${c.bot_enabled || !c.assigned_to ? 'take' : 'automate'}">${c.bot_enabled || !c.assigned_to ? 'Tomar chat' : 'Reactivar reglas'}</button>${c.status !== 'resolved' ? '<button class="icon-btn" data-chat-action="resolve" aria-label="Cerrar conversación">' + icon('check-check') + '</button>' : ''}</div>` : ''}</div>${c.status === 'resolved' ? `<div class="closed-notice"><span>Esta conversación terminó.</span>${!team ? '<button class="btn" data-action="new-chat">Nueva prueba</button>' : ''}</div></div>` : `<div class="quick-replies${team && state.toolsOpen ? ' open' : ''}">${team ? `<button data-template="flyer">${icon('image')} Flyer</button><button data-template="syllabus">Temario</button><button data-template="price">Precio</button><button data-template="schedule">${icon('calendar')} Fechas</button><button data-action="cat-materials">${icon('library')} Biblioteca</button><button data-action="qr-open">${icon('zap')} Respuestas</button><button data-action="pay-new">${icon('credit-card')} Cobrar</button><button data-action="tools-more" aria-expanded="${state.toolsOpen ? 'true' : 'false'}" aria-label="Más herramientas">Más ${icon(state.toolsOpen ? 'chevron-up' : 'chevron-down')}</button><button data-action="ops-detail" data-more>${icon('users-round')} Equipo</button><button data-action="tg-open" data-more>${icon('tag')} Etiquetas</button><button data-action="qr-remind" data-more>${icon('alarm-clock')} Recordarme</button><button data-action="crm-insert-signature" data-more>Mi firma</button>` : ['Información', 'Precio', 'Temario', 'Hablar con asesor'].map(x => `<button data-quick="${x}">${x}</button>`).join('')}</div></div>${team ? '<div id="conv-next" class="conv-next"></div><div id="conv-material" class="conv-material"></div><div id="conv-sale" class="conv-sale"></div><div id="conv-appointments" class="conv-scheduled"></div><div id="conv-scheduled" class="conv-scheduled"></div>' : ''}<form class="compose" id="message-form">${replyBar(c)}${state.attachment ? `<div class="attachment-preview">${icon('paperclip')}<span>${esc(state.attachment.name)}</span><button type="button" class="icon-btn" data-action="remove-attachment" aria-label="Quitar archivo">${icon('x')}</button></div>` : ''}<textarea id="message-input" aria-label="Escribir mensaje" placeholder="${team ? 'Responder por ' + channels[c.channel].name + '…' : 'Escribe un mensaje'}" rows="1" maxlength="5000">${esc(state.drafts[c.id] || '')}</textarea><div class="compose-footer"><div class="compose-left"><button type="button" class="icon-btn" data-action="attach" aria-label="Adjuntar imagen o PDF">${icon('paperclip')}</button><button type="button" class="icon-btn compose-expand" data-action="compose-expand" aria-label="Ampliar el cuadro para escribir" aria-pressed="false" title="Ampliar o reducir el cuadro">${icon('maximize-2')}</button>${team ? `<button type="button" class="btn sch-open" data-action="sch-open" aria-label="Programar el envío de un mensaje" title="Programar">${icon('clock')}<span>Programar</span></button><button type="button" class="btn sch-open" data-action="apt-open" aria-label="Agendar una cita con esta persona" title="Agendar cita">${icon('calendar-plus')}<span>Agendar cita</span></button>` : ''}<small>${channels[c.channel].name} · ${c.real || c.wa_peer ? 'número real' : 'Laboratorio'}</small></div><button class="btn primary" id="send-button" type="submit" ${state.sending ? 'disabled' : ''}><span>${state.sending ? 'Enviando' : 'Enviar'}</span>${icon(state.sending ? 'loader-circle' : 'arrow-up')}</button></div><input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"></form>`}</div>`;
@@ -784,16 +816,45 @@
       $('#message-input').focus({ preventScroll: true });
       $('#message-input').setSelectionRange(selection, selection);
     }
-    if (agentMode() && state.selected) {
-      replyAssist.mountSuggestion(state.selected);
-      summaryUI.mount({ id: state.selected });
-      scheduledUI.mount({ id: state.selected });
-      appointmentsUI.mount({ id: state.selected });
-      saleUI.mount({ id: state.selected });
-      queTocaUI.mount(state.selected);
-      catalogueUI.renderQuick(state.selected);
-    }
+    if (agentMode() && state.selected) mountPanels(state.selected);
   }
+  // Los paneles del chat (sugerencia, resumen, programados, citas, venta, «Qué toca», materiales) se piden después de que el
+  // historial está pintado; un mensaje nuevo sólo refresca los que dependen de él (venta y «Qué toca»).
+  function mountPanels(id, { onlyLive = false } = {}) {
+    setTimeout(() => {
+      if (state.selected !== id || !$('#chat')) return;
+      if (!onlyLive) {
+        replyAssist.mountSuggestion(id);
+        summaryUI.mount({ id });
+        scheduledUI.mount({ id });
+        appointmentsUI.mount({ id });
+        catalogueUI.renderQuick(id);
+      }
+      saleUI.mount({ id });
+      queTocaUI.mount(id);
+    }, 0);
+  }
+  // Lo de la conversación que cambia la cabecera, los chips o las herramientas: si no cambió, un mensaje nuevo no repinta nada más.
+  const chatSignature = c =>
+    [
+      c.status,
+      c.state, // la revisión del estado sube con cada mensaje y no cambia nada visible: fuera de la firma
+      c.assigned_to,
+      c.agent_name,
+      c.bot_enabled,
+      c.stage,
+      c.course_id,
+      c.edition_id,
+      c.course_title,
+      c.edition_name,
+      c.customer_name,
+      c.channel,
+      c.real,
+      c.wa_peer,
+      JSON.stringify(c.window || null),
+      JSON.stringify(c.referral || null),
+      JSON.stringify(c.tags || null),
+    ].join('|');
   // Canal simulado: ventana de servicio y origen por anuncio en la cabecera; estados de entrega y botones en cada mensaje.
   // Ciclo de vida (server/modules/lifecycle; docs/PLAN_CICLO_DE_VIDA.md): el ESTADO de la conversación, aparte de
   // quién la atiende. Chip en la cabecera del chat (y en la lista, sólo los estados que piden atención) y sus acciones.
@@ -977,29 +1038,70 @@
     const h = $('#history'),
       c = current();
     if (!h || !c) return;
+    painted.clear();
     h.innerHTML = `${state.hasMore ? '<button class="load-more" data-action="older">Ver mensajes anteriores</button>' : ''}<div class="day">${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(new Date(c.created_at))} · Conversación de prueba</div>${state.messages
-      .map(m => {
-        const outgoing = agentMode() ? m.sender_kind !== 'customer' : m.sender_kind === 'customer';
-        const name =
-          m.sender_kind === 'automation'
-            ? m.ai_drafted
-              ? 'Automatización · IA'
-              : 'Automatización · Reglas'
-            : m.sender_name || 'Equipo';
-        let attachment = '';
-        if (m.attachmentUrl) {
-          if (m.mime?.startsWith('audio/'))
-            attachment = `<audio class="attachment-audio" controls preload="none" src="${esc(m.attachmentUrl)}" aria-label="Nota de voz"></audio>`;
-          else if (m.mime !== 'application/pdf' && (m.flyer_course_id || m.mime?.startsWith('image/')))
-            attachment = `<img src="${esc(m.attachmentUrl)}" alt="${esc(m.flyer_course_id ? 'Flyer del curso, versión enviada' : m.filename)}" class="attachment-image" data-image="${esc(m.attachmentUrl)}" loading="lazy">`;
-          else
-            attachment = `<a class="file-link" href="${esc(m.attachmentUrl)}" target="_blank" rel="noopener">${icon('file-text')}<span>${esc(m.filename)}</span>${icon('download')}</a>`;
-        }
-        return `<article class="message ${outgoing ? 'outgoing' : ''}" data-sender="${esc(m.sender_kind)}" data-id="${esc(m.id)}"><div class="bubble">${quoteOf(m)}${attachment}${rich(m.text)}${transcriptOf(m)}${renderButtons(m, outgoing)}${payLink(m, outgoing)}${surveyLink(m, outgoing)}</div><div class="message-meta">${m.sender_kind === 'automation' ? icon(m.ai_drafted ? 'sparkles' : 'workflow') : ''}<span>${esc(name)} · ${time(m.created_at)}</span>${agentMode() && c.status !== 'resolved' && m.sender_kind !== 'system' ? `<button type="button" class="msg-reply" data-action="msg-reply" data-id="${esc(m.id)}" aria-label="Responder a este mensaje" title="Responder">${icon('reply')}</button>` : ''}${outgoing ? deliveryMark(m, c) : ''}${agentMode() && String(m.client_ref || '').startsWith('campaign:') ? `<span class="msg-tag">${esc('Difusión')}</span>` : ''}${m.receipt_status ? `<span class="msg-tag">${{ pending: 'Comprobante en revisión', accepted: 'Comprobante aceptado', rejected: 'Comprobante rechazado' }[m.receipt_status]}</span>` : ''}</div></article>`;
-      })
+      .map(m => messageHtml(m, c))
       .join(
         '',
       )}${!state.messages.length ? `<div class="empty-list">${agentMode() ? 'El participante aún no ha enviado un mensaje.' : 'Envía “Hola” o elige una de las respuestas rápidas para comenzar.'}</div>` : ''}`;
+    afterMessages(h, c, atBottom, oldTop);
+  }
+  // Un mensaje del historial. Lo pintado se recuerda por id (docs/PLAN_TINTA_COMPACTA.md, tanda 3): al llegar algo nuevo
+  // se añade sólo ese globo y se cambia sólo el que varió (entregado, leído, transcrito), sin rehacer el chat.
+  const painted = new Map(); // id del mensaje -> html pintado
+  function messageHtml(m, c) {
+    const html = (() => {
+      const outgoing = agentMode() ? m.sender_kind !== 'customer' : m.sender_kind === 'customer';
+      const name =
+        m.sender_kind === 'automation'
+          ? m.ai_drafted
+            ? 'Automatización · IA'
+            : 'Automatización · Reglas'
+          : m.sender_name || 'Equipo';
+      let attachment = '';
+      if (m.attachmentUrl) {
+        if (m.mime?.startsWith('audio/'))
+          attachment = `<audio class="attachment-audio" controls preload="none" src="${esc(m.attachmentUrl)}" aria-label="Nota de voz"></audio>`;
+        else if (m.mime !== 'application/pdf' && (m.flyer_course_id || m.mime?.startsWith('image/')))
+          attachment = `<img src="${esc(m.attachmentUrl)}" alt="${esc(m.flyer_course_id ? 'Flyer del curso, versión enviada' : m.filename)}" class="attachment-image" data-image="${esc(m.attachmentUrl)}" loading="lazy">`;
+        else
+          attachment = `<a class="file-link" href="${esc(m.attachmentUrl)}" target="_blank" rel="noopener">${icon('file-text')}<span>${esc(m.filename)}</span>${icon('download')}</a>`;
+      }
+      return `<article class="message ${outgoing ? 'outgoing' : ''}" data-sender="${esc(m.sender_kind)}" data-id="${esc(m.id)}"><div class="bubble">${quoteOf(m)}${attachment}${rich(m.text)}${transcriptOf(m)}${renderButtons(m, outgoing)}${payLink(m, outgoing)}${surveyLink(m, outgoing)}</div><div class="message-meta">${m.sender_kind === 'automation' ? icon(m.ai_drafted ? 'sparkles' : 'workflow') : ''}<span>${esc(name)} · ${time(m.created_at)}</span>${agentMode() && c.status !== 'resolved' && m.sender_kind !== 'system' ? `<button type="button" class="msg-reply" data-action="msg-reply" data-id="${esc(m.id)}" aria-label="Responder a este mensaje" title="Responder">${icon('reply')}</button>` : ''}${outgoing ? deliveryMark(m, c) : ''}${agentMode() && String(m.client_ref || '').startsWith('campaign:') ? `<span class="msg-tag">${esc('Difusión')}</span>` : ''}${m.receipt_status ? `<span class="msg-tag">${{ pending: 'Comprobante en revisión', accepted: 'Comprobante aceptado', rejected: 'Comprobante rechazado' }[m.receipt_status]}</span>` : ''}</div></article>`;
+    })();
+    painted.set(m.id, html);
+    return html;
+  }
+  // Sólo lo que cambió: globos nuevos al final, globos distintos en su sitio. Devuelve false si hace falta pintar todo.
+  function patchMessages(atBottom) {
+    const h = $('#history'),
+      c = current();
+    if (!h || !c || $('#chat')?.dataset.conversation !== c.id) return false;
+    const seen = new Set();
+    let changed = false;
+    for (const m of state.messages) {
+      seen.add(m.id);
+      const before = painted.get(m.id),
+        html = messageHtml(m, c);
+      if (before === html) continue;
+      const node = h.querySelector(`.message[data-id="${m.id}"]`);
+      if (node) node.outerHTML = html;
+      else {
+        h.querySelector('.empty-list')?.remove();
+        h.insertAdjacentHTML('beforeend', html);
+      }
+      changed = true;
+    }
+    for (const node of h.querySelectorAll('.message[data-id]'))
+      if (!seen.has(node.dataset.id)) {
+        node.remove();
+        painted.delete(node.dataset.id);
+        changed = true;
+      }
+    if (changed) afterMessages(h, c, atBottom, h.scrollTop);
+    return true;
+  }
+  function afterMessages(h, c, atBottom, oldTop) {
     if (atBottom) h.scrollTop = h.scrollHeight;
     else h.scrollTop = oldTop;
     icons();
@@ -1042,7 +1144,13 @@
         state.messages = [...merged.values()].sort((a, b) => a.seq - b.seq);
         if (state.messages.length === data.messages.length) state.hasMore = data.messages.length === 150;
       }
-      renderChat();
+      if (older) renderChat();
+      else {
+        const h = $('#history'),
+          atBottom = !h || h.scrollHeight - h.scrollTop - h.clientHeight < 100;
+        if (!patchMessages(atBottom)) renderChat();
+        else updateTyping();
+      }
     } catch (error) {
       if (error.status === 401) return expired();
       toast(error.message);
@@ -1103,7 +1211,7 @@
             const detail = await api('/api/conversations/' + state.selected);
             state.conversations = state.conversations.filter(c => c.id !== state.selected);
             state.conversations.push(detail.conversation);
-            await loadMessages();
+            await syncChat(detail.conversation, { allPanels: true });
           } catch (e) {
             if (e.status === 404) {
               state.selected = null;
@@ -1132,6 +1240,60 @@
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refresh, 70);
+  }
+  // Pone el chat abierto al día con su ficha recién pedida: si la cabecera cambió (estado, quién atiende, curso, ventana)
+  // se repinta todo; si no, sólo los globos nuevos. Los paneles se remontan: todos tras una acción propia (refresh), sólo
+  // los que dependen de un mensaje nuevo (venta y «Qué toca») en la ruta rápida.
+  async function syncChat(conversation, { allPanels = false } = {}) {
+    const id = conversation.id,
+      el = $('#chat');
+    if (el && el.dataset.conversation === id && el.dataset.sig === chatSignature(conversation)) {
+      await loadMessages();
+      if (agentMode() && state.selected === id) mountPanels(id, { onlyLive: !allPanels });
+    } else {
+      renderChat();
+      await loadMessages();
+    }
+  }
+  // Ruta rápida (tanda 3 de Tinta compacta): un suceso de una conversación recarga la lista y, si es la abierta, su ficha
+  // y sus mensajes; no pide el arranque entero ni rehace el chat. Si la cabecera cambió (estado, quién atiende, curso,
+  // ventana) se repinta todo como antes; si no, sólo los globos nuevos. Varios sucesos seguidos se juntan.
+  const pendingConversations = new Set();
+  let conversationTimer = null;
+  function scheduleConversationRefresh(id) {
+    pendingConversations.add(id);
+    clearTimeout(conversationTimer);
+    conversationTimer = setTimeout(refreshConversations, 70);
+  }
+  async function refreshConversations() {
+    if (!state.user || state.view !== 'inbox') return;
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    const ids = [...pendingConversations];
+    pendingConversations.clear();
+    try {
+      await loadThreads(false, true);
+      for (const src of document.querySelectorAll('.sources')) {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = sources();
+        if (wrapper.firstElementChild.innerHTML !== src.innerHTML) src.replaceWith(wrapper.firstElementChild);
+      }
+      if (state.selected && ids.includes(state.selected)) {
+        const id = state.selected;
+        const detail = await api('/api/conversations/' + id);
+        if (state.selected !== id) return;
+        state.conversations = state.conversations.filter(c => c.id !== id);
+        state.conversations.push(detail.conversation);
+        prefetched.delete(id);
+        await syncChat(detail.conversation);
+      }
+      operationsUI.badge();
+    } catch (error) {
+      if (error.status === 401) return expired();
+      if (error.status === 404) scheduleRefresh();
+    }
   }
   function expired() {
     state.user = null;
@@ -1172,7 +1334,9 @@
             state.typing[event.conversationId] = { name: event.name, until: event.expiresAt };
             updateTyping();
           }
-        } else if (event.type !== 'connected') scheduleRefresh();
+        } else if (event.type === 'conversation' && event.conversationId && state.view === 'inbox')
+          scheduleConversationRefresh(event.conversationId);
+        else if (event.type !== 'connected') scheduleRefresh();
       } catch {}
     };
     thisSocket.onclose = () => {

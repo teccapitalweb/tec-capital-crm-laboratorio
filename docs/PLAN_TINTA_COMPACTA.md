@@ -1,6 +1,6 @@
 # Tinta compacta: la misma identidad, otra distribución
 
-**Estado:** primera tanda **publicada en `main` el 29 nov 2026** (commit `2e7d776`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 19 y el paquete va sin «Laboratorio ›», `/mcp` 401). Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. **Tanda 2 (modo oscuro carbón)** **publicada en `main` el 29 nov 2026** (commit `edd9b2a`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la paleta carbón y el paquete el estado `night`, `/mcp` 401); ver abajo. Tanda 3 (fluidez) pendiente.
+**Estado:** primera tanda **publicada en `main` el 29 nov 2026** (commit `2e7d776`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 19 y el paquete va sin «Laboratorio ›», `/mcp` 401). Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. **Tanda 2 (modo oscuro carbón)** **publicada en `main` el 29 nov 2026** (commit `edd9b2a`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la paleta carbón y el paquete el estado `night`, `/mcp` 401); ver abajo. **Tanda 3 (fluidez)** construida en la rama `feat/fluidez` el 29 nov 2026, sin publicar (ver abajo).
 
 ## Por qué
 
@@ -54,9 +54,20 @@ El mismo botón del menú (`data-menu-theme-toggle`) pasa a tener **tres estados
 - **Lo que en claro es tinta** (`--ink` como fondo con `--on-ink` encima) en noche se invierte solo: marfil con texto carbón. La sección 20 de `tinta-vistas.css` afina lo demás: la acción principal y lo seleccionado (botón principal, Enviar, filtros, pestañas, selector de canal, chips de «Qué toca ahora», acciones de las filas) pasan a **lima con texto carbón**; los bloques grandes (Por atender de Mi día, mosaicos activos, hoy en la Agenda, cabeceras del embudo) quedan en carbón claro con texto marfil; los globos del equipo en tinta profunda `#0f1114` con texto marfil y los del cliente en carbón con borde; el menú en `#1f2228` con la fila activa en lima; los títulos de las hojas de antes (que fijan su color) en marfil.
 - **Medido:** la prueba `test/ui/tinta.spec.mjs` recorre los tres estados, comprueba el fondo carbón y el menú, que se recuerda, y corre la misma auditoría de contraste AA sobre Conversaciones y Mi día en noche (`tinta-noche-inbox`, `tinta-noche-dia`) y sobre el menú (`menu-noche`), con cero fallos.
 
+## Tanda 3: fluidez
+
+Medido en el servidor local antes de tocar nada: un mensaje nuevo en el chat abierto disparaba **9 peticiones** (`/api/bootstrap`, la lista, «Qué toca», la ficha, los mensajes, programados, citas, la venta y los avisos) y **rehacía todo el chat** (cabecera, chips, historial, herramientas y cuadro de escribir), con lo que un borrador escrito sin guardar se perdía y el foco saltaba.
+
+- **Ruta rápida por conversación** (`scheduleConversationRefresh` → `refreshConversations` en `public/app.js`): un suceso `conversation` del WebSocket ya no pasa por `refresh()` (arranque entero): recarga la lista (una página, conservando las ya cargadas), repinta los contadores de canal sólo si cambiaron y, si la conversación es la abierta, pide su ficha y sus mensajes. Varios sucesos seguidos se juntan en 70 ms. Los demás sucesos (`crm`, pantallas nuevas) siguen como antes.
+- **Pintar sólo el mensaje nuevo** (`messageHtml`, `patchMessages`, `afterMessages`): cada globo se recuerda por id con su html; al llegar mensajes se añade sólo el nuevo y se cambia sólo el que varió (entregado, leído, transcrito, comprobante). La cabecera, los chips y las herramientas se repintan sólo si cambió la **firma** de la conversación (`chatSignature`: estado, quién atiende, automatización, etapa, curso, nombre, canal, ventana, anuncio, etiquetas; la revisión del estado queda fuera porque sube con cada mensaje sin cambiar nada visible).
+- **La lista no se repinta si no cambió** (`renderThreads` compara con lo último pintado y conserva el desplazamiento).
+- **Precarga al pasar el cursor** (`prefetchConversation`): al pasar por un hilo se piden su ficha y sus mensajes (vale 15 s, hasta 30 hilos); abrirlo pinta al instante con lo precargado y después se reconcilia con el servidor.
+- **Paneles después del historial** (`mountPanels`): sugerencia, resumen, programados, citas, venta, «Qué toca» y materiales se piden una vez pintado el chat; un mensaje nuevo sólo refresca los que dependen de él (venta y «Qué toca»).
+
+Medido después, en el mismo servidor local: un mensaje nuevo con la cabecera igual dispara **6 peticiones**, no toca el elemento del historial (sólo añade el globo), conserva el foco en el cuadro y el borrador; abrir un hilo precargado pinta la ficha y los mensajes en el mismo cuadro (unos 90 ms, sin esperar la red). Si cambia quién atiende o el estado, se repinta todo como siempre.
+
 ## Lo que sigue
 
-- **Tanda 3, fluidez:** pintar sólo el mensaje nuevo en vez de todo el chat, repintar sólo la fila que cambió, precargar el chat al pasar el cursor, pedir los paneles secundarios después del historial.
 - Los mosaicos de texto («Aprobada», «En revisión») de Salud siguen como mosaicos (ahora de 76 px); pasarlos a chips es un cambio de marcado de esa pantalla para otra tanda.
 
 ## Límites conocidos
