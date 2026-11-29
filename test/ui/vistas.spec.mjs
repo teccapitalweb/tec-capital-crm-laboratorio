@@ -44,7 +44,9 @@ test.describe('Vistas del equipo', () => {
     await page.goto('/crm');
     await go(page, 'operations');
     await expect(page.locator('#page h1')).toHaveText('Operación');
-    await expect(page.locator('#ops-brand')).toBeVisible();
+    // en computadora el selector de marca es el del menú (Tinta compacta); en celular sigue el de la página
+    if (testInfo.project.name === 'celular') await expect(page.locator('#ops-brand')).toBeVisible();
+    else await expect(page.locator('#ops-brand')).toBeHidden();
     // Cola: las cuatro cifras filtran; la encendida va en tinta con la cifra en lima
     await expect(page.locator('[data-action="ops-filter"]')).toHaveCount(4);
     const active = page.locator('[data-action="ops-filter"].active');
@@ -96,7 +98,10 @@ test.describe('Vistas del equipo', () => {
     await go(page, 'opportunities');
     await expect(page.locator('[data-action="crm-new-opportunity"]')).toBeVisible();
     await expect(page.locator('.pipeline-column')).toHaveCount(5);
-    await expect(page.locator('.pipeline-column').nth(1)).toHaveCSS('border-top-left-radius', '28px');
+    await expect(page.locator('.pipeline-column').nth(1)).toHaveCSS(
+      'border-top-left-radius',
+      testInfo.project.name === 'celular' ? '28px' : '16px',
+    );
     await expectNiebla(page, 'vistas-oportunidades', testInfo);
     await page.locator('.opportunity-card').first().click();
     await expect(page.locator('#modal')).toBeVisible();

@@ -22,10 +22,10 @@ test.describe('Mi día', () => {
       await expect(page.locator('.day-summary')).toContainText(label);
     await expect(stats.first()).toHaveCSS(
       'border-top-left-radius',
-      testInfo.project.name === 'celular' ? '22px' : '28px',
+      testInfo.project.name === 'celular' ? '22px' : '16px',
     );
     const figure = stats.first().locator('strong');
-    await expect(figure).toHaveCSS('font-size', testInfo.project.name === 'celular' ? '44px' : '56px');
+    await expect(figure).toHaveCSS('font-size', testInfo.project.name === 'celular' ? '44px' : '36px');
     await expect(page.locator('.day-attend')).toHaveCSS('background-color', INK);
     await expect(page.locator('.day-agenda .panel-title h2')).toHaveText('Tu agenda de hoy');
     await expect(page.locator('.day-agenda [data-view="tasks"]')).toBeVisible();

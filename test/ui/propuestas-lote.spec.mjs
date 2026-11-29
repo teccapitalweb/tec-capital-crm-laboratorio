@@ -297,7 +297,7 @@ test('propuestas: temario completo, archivar fuera de «Seleccionar todas» y av
   await expect(alta.locator('.pp-largo__todo', { hasText: 'FIN-DEL-TEMARIO' })).toBeHidden();
   await ver.scrollIntoViewIfNeeded();
   const box = await ver.boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(40);
+  expect(box.height).toBeGreaterThanOrEqual(testInfo.project.name === 'celular' ? 40 : 34); // Tinta compacta: 34 px con ratón
   await ver.focus();
   await page.keyboard.press('Enter');
   await expect(alta.locator('.pp-largo__todo', { hasText: 'FIN-DEL-TEMARIO' })).toBeVisible();

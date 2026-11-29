@@ -276,7 +276,7 @@ window.createOperationsUI = function ({
           .join('') || empty('Crea una macro para combinar plantilla, etapa, seguimiento y nota interna.')
       }</div>${note('Las macros se ejecutan por decisión del asesor desde el chat. Las recetas automáticas y la IA corresponden a la siguiente fase.')}`;
     swapPage(
-      `<div class="content-page ops-page"><div class="page-heading"><div><span class="eyebrow">Atención · por marca</span><h1>Operación</h1><p>La cola de atención, los cobros, las campañas y el sistema: elige un área y después su pestaña.</p></div></div><label class="crm-brand-filter">Marca<select id="ops-brand"><option value="all">Todas mis marcas</option>${opts(state.brands, state.brand)}</select></label>${opsTabs()}${content}</div>`,
+      `<div class="content-page ops-page"><div class="ops-bar"><div class="page-heading"><div><span class="eyebrow">Atención · por marca</span><h1>Operación</h1><p>La cola de atención, los cobros, las campañas y el sistema: elige un área y después su pestaña.</p></div></div><label class="crm-brand-filter">Marca<select id="ops-brand"><option value="all">Todas mis marcas</option>${opts(state.brands, state.brand)}</select></label>${opsTabs()}</div>${content}</div>`,
     );
     // Rastro en la cabecera: «Operación · Atención · Coordinación», para saber siempre dónde se está.
     const here = opsGroups().find(([, items]) => items.some(([id]) => id === tab)),

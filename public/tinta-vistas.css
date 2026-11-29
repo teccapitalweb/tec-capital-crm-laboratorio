@@ -4150,3 +4150,171 @@
     height: var(--touch);
   }
 }
+
+/* ============ 19. Tinta compacta (29 nov 2026, docs/PLAN_TINTA_COMPACTA.md) ============ */
+/* La misma identidad (colores, Manrope, píldoras, lima) con otra distribución: en computadora los tokens de espacio,
+   esquinas, controles y letra bajan de la escala «de presentación» a una de trabajo; una línea fina define cada pieza
+   para que nada se pierda sobre el fondo; y cinco arreglos de distribución. En celular los tokens no cambian. */
+@media (min-width: 681px) {
+  .workspace:not(.customer-skin),
+  #modal:not(.pay-page) {
+    --radius-card: 16px;
+    --radius-block-lg: 14px;
+    --radius-block: 12px;
+    --radius-control: 10px;
+    --radius-item: 10px;
+    --radius-dialog: 16px;
+    --space-5: 10px;
+    --space-6: 11px;
+    --space-7: 12px;
+    --space-8: 14px;
+    --pad-card: 14px;
+    --gap-page: 12px;
+    --font-md: 12.5px;
+    --font-lg: 13px;
+    --font-lead: 13px;
+    --font-section: 15px;
+    --font-2xl: 20px;
+    --font-title: 24px;
+    --font-display: 36px;
+    --touch: 34px;
+    --control: 34px;
+    --control-lg: 38px;
+  }
+}
+/* bordes: una línea fina que define cada pieza (no mueve nada: contorno por dentro) */
+.workspace:not(.customer-skin) {
+  --edge: #16181d1f;
+}
+.workspace:not(.customer-skin)
+  :is(
+    .k-card,
+    .crm-panel,
+    .ops-row,
+    .ops-stat,
+    .thread,
+    .day-summary,
+    .sum-card,
+    .sum-empty,
+    .chat-window,
+    .chat-context,
+    .sale-strip,
+    .qt-card,
+    .qt-block,
+    .conv-material,
+    .closed-notice,
+    .info-box,
+    .lc-chip,
+    .search,
+    .workspace-picker select,
+    .crm-brand-filter select,
+    .cat-tabs.ops-subtabs,
+    .source-tab,
+    .chat-chips .chip,
+    .co-existing
+  ):not(:focus-visible) {
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+}
+.workspace:not(.customer-skin)
+  :is(.quick-replies button, .filters button, .ops-groups button, .seg button, .lc-action, .btn:not(.primary)) {
+  border-color: var(--edge);
+}
+.workspace:not(.customer-skin) .compose,
+.workspace:not(.customer-skin) .compose:focus-within {
+  border: 1px solid var(--edge);
+}
+.workspace:not(.customer-skin) .thread.active,
+.workspace:not(.customer-skin) .thread[aria-current='true'] {
+  outline-color: #9ab000;
+}
+/* 1. la franja superior sin «Laboratorio ›» ya viene del marcado; el estado, más discreto */
+.workspace:not(.customer-skin) .lab-label {
+  padding: 3px 9px;
+  font-size: 10px;
+}
+@media (min-width: 681px) {
+  /* 2. un solo selector de marca: el del menú (los de Operación y CRM mueven el mismo estado) */
+  .workspace:not(.customer-skin) .crm-brand-filter:has(#ops-brand),
+  .workspace:not(.customer-skin) .crm-brand-filter:has(#crm-brand-picker) {
+    display: none;
+  }
+  /* 3. Operación en una barra: título, áreas como selector segmentado y pestañas a la derecha */
+  .workspace:not(.customer-skin) .ops-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-7);
+    margin-bottom: var(--gap-page);
+  }
+  .workspace:not(.customer-skin) .ops-bar .page-heading {
+    margin: 0;
+  }
+  .workspace:not(.customer-skin) .ops-bar .page-heading .eyebrow,
+  .workspace:not(.customer-skin) .ops-bar .page-heading p {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .ops-bar .ops-groups {
+    gap: 2px;
+    margin: 0;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--soft);
+  }
+  .workspace:not(.customer-skin) .ops-bar .ops-groups button {
+    min-height: 30px;
+    padding: 0 var(--space-6);
+    border: 0;
+    background: transparent;
+    font-size: var(--font-md);
+  }
+  .workspace:not(.customer-skin) .ops-bar .ops-groups button.active {
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  .workspace:not(.customer-skin) .ops-bar .cat-tabs.ops-subtabs {
+    margin: 0 0 0 auto;
+    padding: 3px;
+  }
+  .workspace:not(.customer-skin) .ops-bar .cat-tabs.ops-subtabs button {
+    min-height: 30px;
+    padding: 0 var(--space-5);
+    font-size: var(--font-md);
+  }
+  /* 4. cabeceras que no gritan: la bajada en una línea; tocarla la despliega */
+  .workspace:not(.customer-skin) .page-heading {
+    margin-bottom: var(--gap-page);
+  }
+  .workspace:not(.customer-skin) .page-heading p,
+  .workspace:not(.customer-skin) .k-lead {
+    display: -webkit-box;
+    overflow: hidden;
+    max-width: 90ch;
+    margin-top: 2px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    cursor: pointer;
+    font-size: var(--font-md);
+  }
+  .workspace:not(.customer-skin) .page-heading p.open,
+  .workspace:not(.customer-skin) .k-lead.open {
+    -webkit-line-clamp: unset;
+  }
+  .workspace:not(.customer-skin) .k-head {
+    margin-bottom: var(--gap-page);
+  }
+  /* 5. mosaicos a su tamaño; menú de 200 px sin el letrero decorativo */
+  .workspace:not(.customer-skin) .ops-stat {
+    gap: var(--space-2);
+    min-height: 76px;
+  }
+  .workspace:not(.customer-skin) {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .workspace:not(.customer-skin) .sidebar .lab-note {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .thread-panel {
+    padding: var(--space-5) var(--space-4) var(--space-4) var(--space-5);
+  }
+}

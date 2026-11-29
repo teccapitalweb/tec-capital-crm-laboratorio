@@ -32,9 +32,9 @@ test('Tinta: página gris, Manrope, botones en píldora y campos redondos', asyn
   await settled(page);
   await expect(page.locator('.workspace')).toHaveCSS('background-color', PAGE);
   expect(await styleOf(page.locator('body'), 'fontFamily')).toMatch(/^Manrope/);
-  // Título de la vista en la escala nueva: 40 px en computadora, 30 px en celular, siempre en negrita máxima.
+  // Título de la vista: 24 px en computadora (Tinta compacta, docs/PLAN_TINTA_COMPACTA.md), 30 px en celular, siempre en negrita máxima.
   const title = page.locator('#page .page-heading h1').first();
-  await expect(title).toHaveCSS('font-size', testInfo.project.name === 'celular' ? '30px' : '40px');
+  await expect(title).toHaveCSS('font-size', testInfo.project.name === 'celular' ? '30px' : '24px');
   expect(Number(await styleOf(title, 'fontWeight'))).toBeGreaterThanOrEqual(800);
 
   await page.locator('.nav [data-view="settings"]').click();
@@ -44,14 +44,14 @@ test('Tinta: página gris, Manrope, botones en píldora y campos redondos', asyn
   await expect(primary).toHaveCSS('background-color', INK);
   await expect(primary).toHaveCSS('color', WHITE);
   await expect(primary).toHaveCSS('border-radius', '999px');
-  expect((await primary.boundingBox()).height).toBeGreaterThanOrEqual(40);
+  expect((await primary.boundingBox()).height).toBeGreaterThanOrEqual(testInfo.project.name === 'celular' ? 40 : 34);
   const secondary = page.locator('#page .btn:not(.primary)').first();
   await expect(secondary).toHaveCSS('border-radius', '999px');
   const input = page.locator('#page .field input:not([type="checkbox"])').first();
-  await expect(input).toHaveCSS('border-radius', '16px');
+  await expect(input).toHaveCSS('border-radius', testInfo.project.name === 'celular' ? '16px' : '10px');
   await expect(input).toHaveCSS('border-top-width', '2px');
   const panel = page.locator('#page .crm-panel').first();
-  await expect(panel).toHaveCSS('border-top-left-radius', '28px');
+  await expect(panel).toHaveCSS('border-top-left-radius', testInfo.project.name === 'celular' ? '28px' : '16px');
   await expect(panel).toHaveCSS('background-color', WHITE);
   await expectNiebla(page, 'tinta-ajustes', testInfo);
   watcher.done();
