@@ -1,6 +1,6 @@
 # La charla manda: Conversaciones con el historial a la vista
 
-**Estado:** construido en la rama `feat/la-charla-manda` el 29 nov 2026; **sin publicar**. Sólo interfaz: sección 18 de `public/tinta-vistas.css`, la fila de chips en `public/app.js` (`chatChips`) y el chip del resumen en `public/summary.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar o se pliega.
+**Estado:** **publicado en `main` el 29 nov 2026** (commit `4bdeb4d`; comprobado sin sesión: `/api/health` ok, `/crm` 200, el paquete servido trae los chips y la franja, `/mcp` 401). Sólo interfaz: sección 18 de `public/tinta-vistas.css`, la fila de chips en `public/app.js` (`chatChips`) y el chip del resumen en `public/summary.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar o se pliega.
 
 ## Por qué
 
