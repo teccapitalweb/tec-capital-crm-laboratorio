@@ -1,6 +1,6 @@
 # Cobrar desde el chat: una ventana que se lee como un cobro y el pedido a la vista
 
-**Estado:** construido en la rama `feat/cobrar-desde-el-chat` el 28 nov 2026; **sin publicar**. Sin esquema, rutas ni permisos nuevos: la vista previa del cobro gana datos, el envío acepta la imagen, y la tarjeta del chat lee lo que ya existía en Operación → Pagos.
+**Estado:** **publicado en `main` el 28 nov 2026** (commit `8448808`; comprobado sin sesión: `/api/health` ok, `/crm` 200, el paquete servido trae la ventana y la tarjeta, `/mcp` 401). Sin esquema, rutas ni permisos nuevos: la vista previa del cobro gana datos, el envío acepta la imagen, y la tarjeta del chat lee lo que ya existía en Operación → Pagos.
 
 ## Por qué
 
