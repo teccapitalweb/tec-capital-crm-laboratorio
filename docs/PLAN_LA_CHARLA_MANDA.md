@@ -24,6 +24,10 @@ Medido en el servidor local a 1916 × 900: el historial pasa de unos 370 px a **
 | Estilos: franja, chips, rejilla del chat plegada, herramientas en una fila desde 1500 px, cuadro de una línea | `public/tinta-vistas.css`, sección 18 |
 | Pruebas | `test/ui/atencion.spec.mjs` (chips, «Ver más», selector visible, herramientas a la vista a 1366 × 800; el selector de canal se busca en el `.sources` visible) |
 
+## Ajuste del 29 nov 2026
+
+Al verlo el dueño en producción con las tiras desplegadas («Ver menos»), los chips repetían lo mismo que las tiras y la fila se partía en dos. Desde el commit `1618d44` (publicado en `main` el mismo día): con las tiras desplegadas sólo quedan la etapa y «Ver menos»; el chip del curso se limita a 300 px con puntos suspensivos.
+
 ## Límites conocidos
 
 - En celular las tiras también nacen plegadas tras los chips; «Ver más» las muestra.
