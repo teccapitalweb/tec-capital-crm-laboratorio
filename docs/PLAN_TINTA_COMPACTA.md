@@ -1,6 +1,6 @@
 # Tinta compacta: la misma identidad, otra distribución
 
-**Estado:** primera tanda **publicada en `main` el 29 nov 2026** (commit `2e7d776`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 19 y el paquete va sin «Laboratorio ›», `/mcp` 401). Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. Tandas 2 (modo oscuro carbón) y 3 (fluidez) pendientes.
+**Estado:** primera tanda **publicada en `main` el 29 nov 2026** (commit `2e7d776`; comprobado sin sesión: `/api/health` ok, `/crm` 200, la hoja servida trae la sección 19 y el paquete va sin «Laboratorio ›», `/mcp` 401). Sólo interfaz: sección 19 de `public/tinta-vistas.css`, la bajada plegable en `public/app.js`, la barra de Operación en `public/operations.js`. Sin esquema, rutas ni permisos nuevos. Ninguna opción se quita: cambia de lugar, de tamaño o se pliega. **Tanda 2 (modo oscuro carbón)** construida en la rama `feat/modo-oscuro-carbon` el 29 nov 2026, sin publicar (ver abajo). Tanda 3 (fluidez) pendiente.
 
 ## Por qué
 
@@ -46,9 +46,16 @@ Medido en el servidor local a 1916 × 900: Conversaciones con 537 px de historia
 | `.ops-bar` | `public/operations.js` |
 | Pruebas ajustadas a la escala compacta en computadora (celular igual) | `test/ui/tinta.spec.mjs`, `test/ui/atencion.spec.mjs`, `test/ui/vistas.spec.mjs` |
 
+## Tanda 2: modo oscuro «carbón»
+
+El mismo botón del menú (`data-menu-theme-toggle`) pasa a tener **tres estados** que se recuerdan en `tc-menu-theme`: **menú oscuro** (como siempre: `dark`), **menú claro** (`light`) y **noche** (`night`): el marco lleva `data-theme="dark"`, la ventana `#modal` la clase `night`, la raíz `data-night` (sólo para el fondo del cuerpo) y el icono pasa a una luna. Sólo para el equipo: la experiencia del cliente no cambia.
+
+- **La paleta** vive en `public/tokens.css` (apartado 9), con el mismo nombre de cada token: fondo `#1b1d22` y tarjetas `#24272e` (gris carbón, nunca negro puro), piezas hundidas `#2c3038`, líneas `#3a3f49`, texto marfil `#eef0f4` con secundarios `#c3c8d2` / `#9aa1ad`; los pasteles son tintes oscuros del mismo color (lila `#3b3660`, menta `#1f4a3a`, cielo `#223d58`, mantequilla `#4d4320`, durazno `#5a3328`, rosa `#4d2a42`) y significan lo mismo; los textos de estado (`--ok`, `--warn`, `--bad`) suben de luz; la lima no cambia; `color-scheme: dark` para los campos del navegador.
+- **Lo que en claro es tinta** (`--ink` como fondo con `--on-ink` encima) en noche se invierte solo: marfil con texto carbón. La sección 20 de `tinta-vistas.css` afina lo demás: la acción principal y lo seleccionado (botón principal, Enviar, filtros, pestañas, selector de canal, chips de «Qué toca ahora», acciones de las filas) pasan a **lima con texto carbón**; los bloques grandes (Por atender de Mi día, mosaicos activos, hoy en la Agenda, cabeceras del embudo) quedan en carbón claro con texto marfil; los globos del equipo en tinta profunda `#0f1114` con texto marfil y los del cliente en carbón con borde; el menú en `#1f2228` con la fila activa en lima; los títulos de las hojas de antes (que fijan su color) en marfil.
+- **Medido:** la prueba `test/ui/tinta.spec.mjs` recorre los tres estados, comprueba el fondo carbón y el menú, que se recuerda, y corre la misma auditoría de contraste AA sobre Conversaciones y Mi día en noche (`tinta-noche-inbox`, `tinta-noche-dia`) y sobre el menú (`menu-noche`), con cero fallos.
+
 ## Lo que sigue
 
-- **Tanda 2, modo oscuro «carbón»:** fondo `#1b1d22`, tarjetas `#24272e`, texto marfil, pasteles como tintes oscuros del mismo color, la lima como acento y color de lo seleccionado; se elige en el interruptor del menú (hoy sólo cambia el menú) y se recuerda.
 - **Tanda 3, fluidez:** pintar sólo el mensaje nuevo en vez de todo el chat, repintar sólo la fila que cambió, precargar el chat al pasar el cursor, pedir los paneles secundarios después del historial.
 - Los mosaicos de texto («Aprobada», «En revisión») de Salud siguen como mosaicos (ahora de 76 px); pasarlos a chips es un cambio de marcado de esa pantalla para otra tanda.
 

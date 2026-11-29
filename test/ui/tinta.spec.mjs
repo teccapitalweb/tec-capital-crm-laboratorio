@@ -103,9 +103,27 @@ test('menú lateral: oscuro por omisión, claro a elección, recordado y medido 
   await expect(page.locator('#breadcrumb-title')).toHaveText('Conversaciones');
   await expect(page.locator('.workspace')).toHaveAttribute('data-menu', 'light');
 
+  // Tercer estado, «noche» (docs/PLAN_TINTA_COMPACTA.md, tanda 2): modo oscuro carbón de toda la pantalla, nunca negro
+  // puro; el menú vuelve a ser oscuro; se recuerda; y cumple las mismas reglas de contraste que el claro.
+  await page.locator('.sidebar [data-menu-theme-toggle]').click();
+  await expect(page.locator('.workspace')).toHaveAttribute('data-menu', 'dark');
+  await expect(page.locator('.workspace')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.workspace')).toHaveCSS('background-color', 'rgb(27, 29, 34)');
+  await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(31, 34, 40)');
+  await expect(page.locator('#modal')).toHaveClass(/night/);
+  expect(await page.evaluate(() => localStorage.getItem('tc-menu-theme'))).toBe('night');
+  await settled(page);
+  await expectNiebla(page, 'tinta-noche-inbox', testInfo);
+  await expectMenu(page, 'menu-noche', testInfo);
+  await page.locator('.nav [data-view="day"]').click();
+  await expect(page.locator('#breadcrumb-title')).toHaveText('Mi día');
+  await settled(page);
+  await expectNiebla(page, 'tinta-noche-dia', testInfo);
+
   // De vuelta a oscuro, para no cambiar las demás pruebas
   await page.locator('.sidebar [data-menu-theme-toggle]').click();
   await expect(page.locator('.workspace')).toHaveAttribute('data-menu', 'dark');
+  await expect(page.locator('.workspace')).not.toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => localStorage.getItem('tc-menu-theme'))).toBe('dark');
   watcher.done();
 });

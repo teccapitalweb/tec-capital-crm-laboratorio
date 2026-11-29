@@ -193,3 +193,47 @@
     --pad-card: 18px;
   }
 }
+
+/*
+ * 9. Modo oscuro «carbón» (29 nov 2026, docs/PLAN_TINTA_COMPACTA.md, tanda 2). Sólo para el equipo (el marco con
+ *    data-theme="dark" y las ventanas con .night); la experiencia del cliente no lo tiene. Nunca negro puro: fondo
+ *    carbón, tarjetas un paso más claras, texto marfil; los pasteles son tintes oscuros del mismo color y significan lo
+ *    mismo; la lima sigue siendo el acento. Lo que en claro es «tinta» (bloque oscuro con texto blanco) aquí es marfil
+ *    con texto carbón, salvo los bloques grandes y los globos del equipo, que llevan su regla en tinta-vistas.css.
+ */
+.workspace:not(.customer-skin)[data-theme='dark'],
+#modal.night:not(.pay-page) {
+  --ink: #eef0f4;
+  --ink-2: #2c3038;
+  --ink-3: #3a3f49;
+  --on-ink: #16181d;
+  --on-ink-text: #1b1d22;
+  --on-ink-soft: #2a2d35;
+  --on-ink-muted: #3a3f4a;
+  --page: #1b1d22;
+  --surface: #24272e;
+  --soft: #2c3038;
+  --line: #3a3f49;
+  --text-2: #c3c8d2;
+  --text-3: #9aa1ad;
+  --lilac: #3b3660;
+  --mint: #1f4a3a;
+  --sky: #223d58;
+  --butter: #4d4320;
+  --peach: #5a3328;
+  --rose: #4d2a42;
+  --glass: #24272ee0;
+  --accent-line: #ffffff2e;
+  --ok: #8fe0b5;
+  --ok-line: #2f6b50;
+  --warn: #f0d27a;
+  --warn-line: #6b5a1e;
+  --bad: #ff9d8a;
+  --bad-line: #7a3a2e;
+  --shadow-2: 0 12px 32px -16px #00000080;
+  --shadow-lift: 0 16px 36px -22px #000000a6;
+  --shadow-dialog: 0 40px 90px -30px #000000cc;
+  --backdrop: #00000099;
+  --edge: #ffffff1f;
+  color-scheme: dark;
+}

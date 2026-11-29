@@ -416,14 +416,36 @@
   }
   // Menú lateral oscuro (por omisión) o claro, a elección de cada persona y recordado en este navegador
   // (docs/DISENO_Y_AUDITORIA.md). Sólo cambia el aspecto del menú del equipo.
+  // Tema (docs/PLAN_TINTA_COMPACTA.md, tanda 2): tres estados con el mismo botón: menú oscuro (como siempre), menú claro,
+  // y «noche», el modo oscuro carbón de toda la pantalla (data-theme="dark" en el marco y en las ventanas). Se recuerda.
   const MENU_THEME_KEY = 'tc-menu-theme';
   let menuTheme = 'dark';
   try {
-    if (localStorage.getItem(MENU_THEME_KEY) === 'light') menuTheme = 'light';
+    const saved = localStorage.getItem(MENU_THEME_KEY);
+    if (saved === 'light' || saved === 'night') menuTheme = saved;
   } catch {
     // sin almacenamiento: el menú oscuro
   }
-  const menuThemeLabel = () => (menuTheme === 'dark' ? 'Usar el menú claro' : 'Usar el menú oscuro');
+  const THEME_LABELS = {
+    dark: 'Usar el menú claro',
+    light: 'Usar el modo oscuro carbón',
+    night: 'Volver al menú oscuro con la página clara',
+  };
+  const menuThemeLabel = () => THEME_LABELS[menuTheme];
+  const menuAttr = () => (menuTheme === 'night' ? 'dark' : menuTheme);
+  function applyTheme(workspace) {
+    const night = menuTheme === 'night';
+    workspace?.setAttribute('data-menu', menuAttr());
+    if (night) workspace?.setAttribute('data-theme', 'dark');
+    else workspace?.removeAttribute('data-theme');
+    document.documentElement.toggleAttribute(
+      'data-night',
+      night && workspace?.classList.contains('customer-skin') === false,
+    );
+    document
+      .getElementById('modal')
+      ?.classList.toggle('night', night && workspace?.classList.contains('customer-skin') === false);
+  }
   // Menú plegable (docs/PLAN_ATENDER_COMO_WHATSAPP.md): sólo iconos, con el nombre al pasar el cursor; se recuerda.
   const MENU_COMPACT_KEY = 'tc-menu-compact';
   let menuCompact = false;
@@ -448,15 +470,18 @@
     icons();
   }
   function toggleMenuTheme(button) {
-    menuTheme = menuTheme === 'dark' ? 'light' : 'dark';
+    menuTheme = menuTheme === 'dark' ? 'light' : menuTheme === 'light' ? 'night' : 'dark';
     try {
       localStorage.setItem(MENU_THEME_KEY, menuTheme);
     } catch {
       // sin almacenamiento: vale para esta visita
     }
-    button.closest('.workspace')?.setAttribute('data-menu', menuTheme);
+    applyTheme(button.closest('.workspace'));
     button.setAttribute('aria-pressed', String(menuTheme === 'light'));
     button.title = menuThemeLabel();
+    button.setAttribute('aria-label', menuThemeLabel());
+    button.innerHTML = icon(menuTheme === 'night' ? 'moon' : 'sun-moon');
+    icons();
   }
   const navOpen = (title, ids) =>
     ids.includes(state.view) || (Object.hasOwn(navGroups, title) ? navGroups[title] === true : title === 'Atención');
@@ -527,9 +552,10 @@
     const scrollOf = el => (el ? [el.scrollTop, el.scrollLeft] : [0, 0]);
     const navScroll = [scrollOf(navNow()), scrollOf(navNow()?.parentElement)];
     const themeSwitch = team
-      ? `<button type="button" class="icon-btn menu-theme" data-menu-theme-toggle aria-label="Menú claro" aria-pressed="${menuTheme === 'light'}" title="${menuThemeLabel()}">${icon('sun-moon')}</button><button type="button" class="icon-btn menu-theme menu-compact-toggle" data-menu-compact-toggle aria-label="${menuCompactLabel()}" aria-pressed="${menuCompact}" title="${menuCompactLabel()}">${icon(menuCompact ? 'panel-left-open' : 'panel-left-close')}</button>`
+      ? `<button type="button" class="icon-btn menu-theme" data-menu-theme-toggle aria-label="${menuThemeLabel()}" aria-pressed="${menuTheme === 'light'}" title="${menuThemeLabel()}">${icon(menuTheme === 'night' ? 'moon' : 'sun-moon')}</button><button type="button" class="icon-btn menu-theme menu-compact-toggle" data-menu-compact-toggle aria-label="${menuCompactLabel()}" aria-pressed="${menuCompact}" title="${menuCompactLabel()}">${icon(menuCompact ? 'panel-left-open' : 'panel-left-close')}</button>`
       : '';
-    app.innerHTML = `<div class="workspace ${state.mobileChat ? 'mobile-chat' : ''} ${team ? '' : 'customer-skin'}${team && menuCompact ? ' menu-compact' : ''}" data-menu="${menuTheme}"><aside class="sidebar"><div class="brand">${brandBlock(team, 'Laboratorio CRM')}</div><div class="workspace-picker">${icon('building-2')}<select aria-label="Filtrar por marca" id="brand-picker">${brandOptions}</select></div><div>${team ? '' : '<div class="nav-label">Tu espacio</div>'}<nav class="nav ${team ? 'nav-grouped' : ''}" aria-label="Navegación principal">${sideNav(team)}</nav></div><div class="sidebar-bottom">${!isStaff() ? '<a class="customer-team-link" href="/crm">Entrar al CRM</a>' : ''}${isStaff() ? `<div class="sidebar-switches"><div class="mode-picker" aria-label="Cambiar experiencia"><button data-mode="customer" class="${!team ? 'active' : ''}">Cliente</button><button data-mode="agent" class="${team ? 'active' : ''}">Equipo</button></div>${themeSwitch}</div>` : ''}<div class="lab-note"><strong>${team ? 'Un equipo. Un espacio.' : 'Tu número de prueba: ' + state.user.testNumber}</strong>${team ? 'Mensajes, cursos y atención en tiempo real.' : 'Este perfil identifica tus mensajes. No es un número de WhatsApp.'}</div><div class="user-card"><button data-action="profile" aria-label="Mi perfil"><span class="avatar">${esc(initials(state.user.name))}</span><span class="user-copy"><strong title="${esc(state.user.name)}">${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrador' : state.user.role === 'agent' ? 'Asesor' : 'Cliente de prueba'}</small></span></button><button class="icon-btn" data-action="logout" aria-label="Cerrar sesión">${icon('log-out')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><strong id="breadcrumb-title">${pageTitle()}</strong></div><div class="topbar-slot" id="topbar-slot"></div><div class="top-status"><span id="connection" class="connection">Conectando</span><span class="lab-label">DATOS Y PAGOS DE PRUEBA</span>${!team ? `<button class="btn" data-action="new-chat">${icon('plus')}<span>Nueva conversación</span></button>` : ''}<button class="icon-btn mobile-profile" data-action="profile" aria-label="Mi perfil">${icon('user-round')}</button></div></header><div class="notice" id="notice"></div><div class="page-slot" id="page"></div></main></div>`;
+    app.innerHTML = `<div class="workspace ${state.mobileChat ? 'mobile-chat' : ''} ${team ? '' : 'customer-skin'}${team && menuCompact ? ' menu-compact' : ''}" data-menu="${menuAttr()}"${team && menuTheme === 'night' ? ' data-theme="dark"' : ''}><aside class="sidebar"><div class="brand">${brandBlock(team, 'Laboratorio CRM')}</div><div class="workspace-picker">${icon('building-2')}<select aria-label="Filtrar por marca" id="brand-picker">${brandOptions}</select></div><div>${team ? '' : '<div class="nav-label">Tu espacio</div>'}<nav class="nav ${team ? 'nav-grouped' : ''}" aria-label="Navegación principal">${sideNav(team)}</nav></div><div class="sidebar-bottom">${!isStaff() ? '<a class="customer-team-link" href="/crm">Entrar al CRM</a>' : ''}${isStaff() ? `<div class="sidebar-switches"><div class="mode-picker" aria-label="Cambiar experiencia"><button data-mode="customer" class="${!team ? 'active' : ''}">Cliente</button><button data-mode="agent" class="${team ? 'active' : ''}">Equipo</button></div>${themeSwitch}</div>` : ''}<div class="lab-note"><strong>${team ? 'Un equipo. Un espacio.' : 'Tu número de prueba: ' + state.user.testNumber}</strong>${team ? 'Mensajes, cursos y atención en tiempo real.' : 'Este perfil identifica tus mensajes. No es un número de WhatsApp.'}</div><div class="user-card"><button data-action="profile" aria-label="Mi perfil"><span class="avatar">${esc(initials(state.user.name))}</span><span class="user-copy"><strong title="${esc(state.user.name)}">${esc(state.user.name)}</strong><small>${state.user.role === 'admin' ? 'Administrador' : state.user.role === 'agent' ? 'Asesor' : 'Cliente de prueba'}</small></span></button><button class="icon-btn" data-action="logout" aria-label="Cerrar sesión">${icon('log-out')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><strong id="breadcrumb-title">${pageTitle()}</strong></div><div class="topbar-slot" id="topbar-slot"></div><div class="top-status"><span id="connection" class="connection">Conectando</span><span class="lab-label">DATOS Y PAGOS DE PRUEBA</span>${!team ? `<button class="btn" data-action="new-chat">${icon('plus')}<span>Nueva conversación</span></button>` : ''}<button class="icon-btn mobile-profile" data-action="profile" aria-label="Mi perfil">${icon('user-round')}</button></div></header><div class="notice" id="notice"></div><div class="page-slot" id="page"></div></main></div>`;
+    applyTheme($('.workspace'));
     for (const [el, [top, left]] of [
       [navNow(), navScroll[0]],
       [navNow()?.parentElement, navScroll[1]],

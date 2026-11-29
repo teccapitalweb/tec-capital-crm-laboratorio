@@ -4334,3 +4334,152 @@
   max-width: 100%;
   white-space: nowrap;
 }
+
+/* ============ 20. Modo oscuro «carbón» (29 nov 2026, docs/PLAN_TINTA_COMPACTA.md, tanda 2) ============ */
+/* La paleta vive en tokens.css. Aquí, lo que en claro es un bloque de tinta: lo seleccionado y la acción principal pasan
+   a lima con texto carbón; los bloques grandes y los globos del equipo se quedan oscuros con texto marfil. */
+.workspace:not(.customer-skin)[data-theme='dark'] > .sidebar {
+  --m-bg: #1f2228;
+  --m-text: #e6e8ee;
+  --m-strong: #fff;
+  --m-muted: #aab0bc;
+  --m-surface: #2a2e36;
+  --m-hover: #2a2e36;
+  --m-line: #343841;
+  --m-active-bg: var(--lime);
+  --m-active-fg: #16181d;
+  --m-mode-bg: #2a2e36;
+  --m-mode-fg: #c5c9d3;
+  --m-mode-active-bg: #eef0f4;
+  --m-mode-active-fg: #16181d;
+  --m-mark-bg: var(--lime);
+  --m-mark-fg: #16181d;
+  --ring: var(--lime);
+  border-right-color: #343841;
+}
+/* lo seleccionado y la acción principal: lima con texto carbón */
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(
+    .btn.primary,
+    .compose #send-button,
+    .assist-actions .btn,
+    .filters button.active,
+    .list-head .filters button.active,
+    .ops-groups button.active,
+    .ops-bar .ops-groups button.active,
+    .pg-tabs button[aria-selected='true'],
+    .source-tab.active,
+    .source-tab.active:hover,
+    .qt-chip.on,
+    .qt-do,
+    .qt-next .btn.primary,
+    .sale-strip .btn.primary,
+    .thread .unread,
+    .quick-replies.open [data-action='tools-more'],
+    .chat-window .wa-template-open,
+    .message-meta .meta-action,
+    .agenda-page .agd-scope button.active,
+    .ads-chips button.active,
+    .crm-page .qr-filters button.active,
+    .ops-row .actions .btn:first-child,
+    .catalogue-page .cat-edition > .actions .btn:first-child,
+    .catalogue-page :is(.cat-course, .cat-flyer) .actions .btn:first-child
+  ),
+#modal.night:not(.pay-page) :is(.btn.primary, .lib-tag.on, .lib-tag.ink, .wz-steps li.on) {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #16181d;
+}
+.workspace:not(.customer-skin)[data-theme='dark'] :is(.btn.primary, .compose #send-button) svg,
+.workspace:not(.customer-skin)[data-theme='dark'] .compose #send-button {
+  color: #16181d;
+}
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(.btn.primary, .assist-actions .btn, .filters button.active):hover {
+  background: #e4fb6a;
+  border-color: #e4fb6a;
+}
+/* bloques grandes de tinta: carbón un paso más claro, con el texto marfil y la lima dentro como siempre */
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(
+    .day-attend,
+    button.ops-stat.active[data-tone],
+    button.ops-stat.active:hover,
+    .aly-tile.active,
+    .aly-tile.active:hover,
+    .agenda-page .agd-day.agd-today,
+    .pipeline-heading > span,
+    .ais-bar span,
+    .fl-phone-top
+  ),
+.workspace:not(.customer-skin)[data-theme='dark'] .message.outgoing .bubble {
+  --on-ink: #fff;
+  --on-ink-text: #e6e8ee;
+  --on-ink-soft: #c5c9d3;
+  --on-ink-muted: #aab0bc;
+  background: #2c3038;
+  color: var(--ink);
+}
+/* los globos del equipo: tinta profunda con texto marfil; los del cliente, carbón con borde */
+.workspace:not(.customer-skin)[data-theme='dark'] .message.outgoing .bubble {
+  background: #0f1114;
+  color: #eef0f4;
+}
+.workspace:not(.customer-skin)[data-theme='dark'] .message:not(.outgoing) .bubble {
+  border: 1px solid #3a3f49;
+}
+.workspace:not(.customer-skin)[data-theme='dark'] #toast {
+  background: #eef0f4;
+  color: #16181d;
+}
+/* la raíz y los textos de las hojas de antes (styles.css fija el color de los títulos): en noche, todo en marfil */
+html[data-night] body {
+  background: #1b1d22;
+}
+.workspace:not(.customer-skin)[data-theme='dark'],
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(h1, h2, h3, h4, strong, .list-title h1, .page-heading h1, .k-head h1),
+#modal.night:not(.pay-page),
+#modal.night:not(.pay-page) :is(h1, h2, h3, h4) {
+  color: var(--ink);
+}
+/* todo lo que lleva fondo lima conserva el texto carbón en noche (la tinta del tema es marfil y no se vería) */
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(
+    .qt-head .qt-n,
+    .qt-empty span,
+    .ops-stat[data-tone='lime'],
+    .agenda-page .agd-day header small,
+    .ais-mark.ok,
+    .cat-tabs.ops-subtabs button.active,
+    .cat-tabs.ops-subtabs button.active:hover,
+    .day-agenda .crm-task.done .task-check,
+    .fl-flyer,
+    .fl-step-n,
+    .message .msg-reply:hover,
+    .ops-notification.unread .ops-notification-icon,
+    .pipeline-column:nth-child(3),
+    .rdy-step.next,
+    .slash-item:hover,
+    .thread.active,
+    .thread.active:hover,
+    .btn.accent,
+    .k-btn--accent,
+    .k-chip--accent,
+    .k-tile--lime,
+    .k-step.is-current .k-step__n
+  ),
+.workspace:not(.customer-skin)[data-theme='dark']
+  :is(.thread.active, .ops-stat[data-tone='lime'], .k-tile--lime, .pipeline-column:nth-child(3))
+  :is(strong, small, span, b, p),
+#modal.night:not(.pay-page)
+  :is(
+    .ops-chip.lime,
+    .checkbox-field:has(input:checked),
+    .wz-steps li.on span,
+    .co-foot .btn.primary b,
+    .lib-foot .btn.primary b,
+    .lib-card.sel:hover
+  ) {
+  color: #16181d;
+}
