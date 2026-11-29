@@ -115,6 +115,10 @@ const TEXTS = {
   refund: () => copy.refund('Ana'),
   unavailable: () => copy.unavailable('Sin cupo'),
   orderLink: () => copy.orderLink(ORDER) + '\n' + copy.orderLink({ ...ORDER, coupon: ' Incluye tu cupón X.' }),
+  realOrderLink: () =>
+    copy.realOrderLink(ORDER) +
+    '\n' +
+    copy.realOrderLink({ ...ORDER, withImage: true, coupon: ' Incluye tu cupón X.' }, { style: { emojis: false } }),
   paymentConfirmed: () =>
     copy.paymentConfirmed({ name: 'Ana', ...ORDER }) +
     copy.paymentConfirmed({ name: 'Ana', ...ORDER, perSession: true }),
@@ -414,7 +418,12 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
   for (const m of auto()) clean(m, 'mensaje del sistema en la conversación real');
   const order = db.prepare('SELECT * FROM orders WHERE conversation_id=?').get(conv.id);
   assert.equal(order.status, 'pending');
-  assert.match(auto().at(-1), /Cómo pagar: .*\/\?pay=/);
+  // en una marca real el cobro habla de depósito y comprobante, no de «Paga aquí» (docs/PLAN_COBRAR_DESDE_EL_CHAT.md)
+  assert.match(
+    auto().at(-1),
+    /Deposita o transfiere con los datos de pago de la marca[\s\S]*Detalle de tu pedido: .*\/\?pay=/,
+  );
+  assert.doesNotMatch(auto().at(-1), /Paga aquí|Cómo pagar:|tarjeta/i);
 
   // ---- página de pago: sin métodos simulados; sin instrucciones dice que un asesor dará los datos
   let view = (await call(origin, '/api/payments/orders/' + order.id + '/customer', { cookie: ana })).order;
@@ -506,6 +515,64 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
   ).result;
   assert.match(simPaypal.reply, /aceptamos PayPal/, 'contesta con la respuesta aprobada de pagos');
   assert.equal(simPaypal.paymentImageFileId, img.id, 'y la acompaña con la imagen «Datos de pago»');
+  // ---- «Cobrar» desde el chat (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): la vista previa trae la imagen y el texto exacto; al
+  // reenviar con la imagen, el mensaje la lleva adjunta por su id (como el asistente) y el texto remite a ella; la tarjeta
+  // del pedido en el chat trae lo que antes sólo se veía en Pagos, con los permisos de quien mira.
+  {
+    const pv = await call(origin, '/api/conversations/' + conv.id + '/orders/preview', { cookie: admin });
+    assert.equal(pv.realMode, true);
+    assert.equal(pv.paymentImage.url, '/api/library/files/' + img.id, 'la ventana sabe que hay imagen «Datos de pago»');
+    assert.equal(pv.existing.reference, order.reference, 'con pedido vivo, se reenvía el mismo');
+    assert.equal(pv.contactName, 'Ana');
+    assert.match(pv.message, /Deposita o transfiere con los datos de la imagen/, 'texto con la imagen');
+    assert.match(pv.messageWithoutImage, /datos de pago de la marca/, 'texto sin la imagen');
+    assert.match(pv.message, new RegExp('Pedido ' + order.reference), 'el texto es el del pedido vivo');
+    clean(pv.message, 'vista previa del cobro en modo real');
+    const n = db.prepare('SELECT count(*) n FROM messages WHERE conversation_id=?').get(conv.id).n;
+    const resent = await call(origin, '/api/conversations/' + conv.id + '/orders', {
+      cookie: admin,
+      body: { resend: true, attachImage: true },
+    });
+    assert.equal(resent.created, false);
+    assert.equal(db.prepare('SELECT count(*) n FROM messages WHERE conversation_id=?').get(conv.id).n, n + 1);
+    const sent = db
+      .prepare(
+        "SELECT text,flyer_course_id,flyer_snapshot FROM messages WHERE conversation_id=? AND sender_kind='agent' ORDER BY seq DESC LIMIT 1",
+      )
+      .get(conv.id);
+    assert.deepEqual(
+      JSON.parse(sent.flyer_snapshot),
+      { libraryFileId: img.id, file: true },
+      'el cobro lleva la imagen',
+    );
+    assert.equal(sent.flyer_course_id, 'aves');
+    assert.match(sent.text, /datos de la imagen/);
+    assert.doesNotMatch(sent.text, /0000/, 'ningún dato de cuenta pasa al texto');
+    clean(sent.text, 'cobro enviado en modo real');
+    const card = (await call(origin, '/api/course-access/conversations/' + conv.id, { cookie: admin })).order;
+    assert.equal(card.reference, order.reference);
+    assert.equal(card.status, 'pending');
+    assert.equal(card.planLabel, 'Curso completo');
+    assert.equal(card.source, 'bot');
+    assert.ok(card.expiresAt > Date.now(), 'la tarjeta dice hasta cuándo vence');
+    assert.equal(card.link, '/?pay=' + order.id);
+    assert.equal(card.canMarkPaid, true, 'administración puede registrar el pago desde el chat');
+    assert.equal(card.canCancel, true);
+    const agentCard = (await call(origin, '/api/course-access/conversations/' + conv.id, { cookie: agent })).order;
+    assert.equal(agentCard.canMarkPaid, false, 'una persona asesora no registra pagos');
+    // sin la imagen (aunque la marca la tenga) el texto no remite a ella
+    await call(origin, '/api/conversations/' + conv.id + '/orders', {
+      cookie: admin,
+      body: { resend: true, attachImage: false },
+    });
+    const plain = db
+      .prepare(
+        "SELECT text,flyer_snapshot FROM messages WHERE conversation_id=? AND sender_kind='agent' ORDER BY seq DESC LIMIT 1",
+      )
+      .get(conv.id);
+    assert.equal(plain.flyer_snapshot, 'null');
+    assert.match(plain.text, /datos de pago de la marca/);
+  }
   assert.equal((await patch(admin, { paymentImageFileId: null, expectedRevision: 3 })).brand.paymentImageFileId, null);
   assert.equal(
     (

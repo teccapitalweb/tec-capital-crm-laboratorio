@@ -123,7 +123,16 @@
   const quickUI = window.createQuickRepliesUI({ state, api, esc, icon, showModal, toast });
   const summaryUI = window.createSummaryUI({ state, api, esc, icon, toast });
   const scheduledUI = window.createScheduledUI({ state, api, esc, icon, toast });
-  const saleUI = window.createSaleUI({ api, esc, icon, toast, setView: view => setView(view) });
+  const saleUI = window.createSaleUI({
+    api,
+    esc,
+    icon,
+    toast,
+    setView: view => setView(view),
+    showModal,
+    closeModal: () => modal.close(),
+    refresh: () => refresh(),
+  });
   const queTocaUI = window.createQueTocaUI({ state, api, esc, icon, toast, open: id => openConversation(id) });
   const appointmentsUI = window.createAppointmentsUI({ state, api, esc, icon, toast });
   const tagsUI = window.createInboxTagsUI({
@@ -305,6 +314,56 @@
       }
     }
   }
+  // ---- Ventana «Cobrar» (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): el importe grande con el «antes» tachado y la promoción, el
+  // plan como tarjetas, el cupón plegado, la vista previa «Así le llega» con el texto exacto y un solo «Enviar cobro».
+  // Con un pedido vivo, la ventana lo muestra y «Reenviar» manda el mismo enlace (no crea otro), como siempre.
+  function cobrarBody(p) {
+    const ex = p.existing,
+      amount = p.plan === 'per_session' && p.sessionPriceLabel ? p.sessionPriceLabel : p.amountLabel,
+      total = p.coupon && p.plan !== 'per_session' ? p.coupon.finalLabel : amount;
+    const head = `<div class="co-ctx"><span class="pill lilac">${esc(p.course)} · ${esc(p.edition)}</span>${p.realMode ? '' : '<span class="pill">Pago de prueba</span>'}</div>
+      <div class="co-amount"><b id="co-amount">${esc(ex ? ex.amountLabel : total)}</b>${!ex && p.regularPriceLabel && p.plan !== 'per_session' ? `<s>${esc(p.regularPriceLabel)}</s>` : ''}${!ex && p.coupon && p.plan !== 'per_session' ? `<small>antes del cupón ${esc(amount)}</small>` : ''}</div>
+      ${p.promotion && !ex ? `<span class="co-tag">🔥 ${esc(p.promotion)}${p.promotionUntil ? ' · hasta el ' + esc(p.promotionUntil) : ''}</span>` : ''}`;
+    const existing = ex
+      ? `<div class="co-existing">${icon('receipt')}<span><b>Ya tiene el pedido ${esc(ex.reference)}</b> (${esc(ex.statusLabel.toLowerCase())}, ${esc(ex.planLabel)}). Se le reenvía el mismo enlace; no se crea otro.</span></div>`
+      : '';
+    const plans =
+      !ex && p.sessionPriceCents
+        ? `<div class="co-sec"><h3>Plan</h3><div class="co-plans"><label class="co-plan${p.plan !== 'per_session' ? ' on' : ''}"><input type="radio" name="plan" value="full" ${p.plan !== 'per_session' ? 'checked' : ''}><b>${esc(p.amountLabel)}</b><span>Curso completo</span><small>Un solo pago</small></label><label class="co-plan${p.plan === 'per_session' ? ' on' : ''}"><input type="radio" name="plan" value="per_session" ${p.plan === 'per_session' ? 'checked' : ''}><b>${esc(p.sessionPriceLabel)} ahora</b><span>Por sesión</span><small>Primera sesión hoy; las demás antes de cada clase</small></label></div></div>`
+        : '<input type="hidden" name="plan" value="full">';
+    const coupon = ex
+      ? ''
+      : `<details class="co-coupon"${p.coupon || p.couponError ? ' open' : ''}><summary>¿Tiene cupón?</summary><label class="field"><span class="co-coupon-row"><input name="coupon" maxlength="24" autocomplete="off" placeholder="Escribe el código" aria-describedby="order-coupon-result" value="${esc(p.coupon ? p.coupon.code : '')}"><button type="button" class="btn" data-action="pay-coupon-check">Aplicar</button></span></label><p class="crm-hint${p.coupon ? ' coupon-ok' : p.couponError ? ' coupon-bad' : ''}" id="order-coupon-result" aria-live="polite">${esc(p.coupon ? `Cupón ${p.coupon.code}: −${p.coupon.discountLabel}. Total para el cliente: ${p.coupon.finalLabel}.` : p.couponError || 'Aplica al curso completo. Se comprueba al crear el pedido.')}</p></details>`;
+    const image = p.paymentImage,
+      withImage = image && state.cobrarImage !== false,
+      text = withImage ? p.message : p.messageWithoutImage || p.message;
+    const preview = text
+      ? `<div class="co-sec"><h3>Así le llega</h3><div class="co-preview"><div class="co-bubble">${withImage ? `<img src="${esc(image.url)}" alt="Imagen «Datos de pago» de la marca" loading="lazy">` : ''}<p>${rich(text)}</p></div>${image ? `<label class="checkbox-field co-image"><input type="checkbox" name="attachImage" ${withImage ? 'checked' : ''}> Adjuntar la imagen «Datos de pago» de la marca</label>` : ''}</div></div>`
+      : '';
+    return `<input type="hidden" name="resend" value="${ex ? '1' : '0'}">${head}${existing}${plans}${coupon}${preview}<div class="co-foot"><p class="crm-hint">${ex ? 'Le llega otra vez por este chat.' : 'Tomas la conversación. El enlace vence en ' + p.linkHours + ' h.'}</p><button class="btn primary" type="submit">${ex ? 'Reenviar cobro' : 'Enviar cobro'} <b>${esc(ex ? ex.amountLabel : total)}</b></button></div>`;
+  }
+  // Vuelve a pedir la vista previa con lo elegido (plan, cupón, imagen) y repinta la ventana sin cerrarla.
+  async function cobrarRefresh() {
+    const form = $('#order-link-form');
+    if (!form || !state.selected) return;
+    const input = Object.fromEntries(new FormData(form)),
+      q = new URLSearchParams();
+    if (input.plan === 'per_session') q.set('plan', 'per_session');
+    if ((input.coupon || '').trim()) q.set('coupon', input.coupon.trim());
+    state.cobrarImage = $('#order-link-form [name="attachImage"]') ? input.attachImage === 'on' : state.cobrarImage;
+    try {
+      const p = await api('/api/conversations/' + state.selected + '/orders/preview?' + q.toString());
+      const open = $('#order-link-form details.co-coupon')?.open;
+      form.innerHTML = cobrarBody(p);
+      if (open && $('#order-link-form details.co-coupon')) $('#order-link-form details.co-coupon').open = true;
+      icons();
+    } catch (e) {
+      toast(e.message || 'No se pudo actualizar la vista previa.');
+    }
+  }
+  document.addEventListener('change', e => {
+    if (e.target.closest?.('#order-link-form') && ['plan', 'attachImage'].includes(e.target.name)) cobrarRefresh();
+  });
   function showModal(title, content) {
     $('#modal-content').innerHTML =
       `<div class="modal-inner"><div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Cerrar">${icon('x')}</button></div>${content}</div>`;
@@ -1568,32 +1627,13 @@
       if (!p.enabled) return toast('La venta con pago está apagada para esta marca. Actívala en Operación → Pagos.');
       if (p.reason) return toast(p.reason + '.');
       showModal(
-        p.realMode ? 'Cobrar · enlace de pago' : 'Cobrar · enlace de pago de prueba',
-        `<dl class="summary-grid"><div><dt>Curso</dt><dd>${esc(p.course)} · ${esc(p.edition)}</dd></div><div><dt>Importe vigente</dt><dd>${esc(p.amountLabel)}${p.promotion ? ' · ' + esc(p.promotion) : ''}</dd></div><div><dt>Vigencia del enlace</dt><dd>${p.linkHours} h</dd></div></dl>${p.existing ? `<div class="info-box">Ya existe el pedido <strong>${esc(p.existing.reference)}</strong> (${esc(p.existing.statusLabel.toLowerCase())}). Se reenvía su enlace; no se crea otro.</div>` : '<div class="info-box">Se crea el pedido con el precio del catálogo de este momento y se envía el enlace al cliente por este chat. Tomas la conversación, como al enviar una plantilla.</div>'}<form id="order-link-form" class="form-grid"><input type="hidden" name="resend" value="${p.existing ? '1' : '0'}">${!p.existing && p.sessionPriceCents ? `<fieldset class="survey-form"><legend>Plan de pago</legend><div class="co-radios"><label><input type="radio" name="plan" value="full" checked> Curso completo · ${esc(p.amountLabel)}</label><label><input type="radio" name="plan" value="per_session"> Por sesión · ${esc(p.sessionPriceLabel)} ahora (primera sesión) y cada sesión antes de la clase</label></div></fieldset>` : ''}${p.existing ? '' : `<label class="field">Cupón de descuento (opcional)<span class="co-coupon"><input name="coupon" maxlength="24" autocomplete="off" placeholder="Por ejemplo VERANO10" aria-describedby="order-coupon-result"><button type="button" class="btn" data-action="pay-coupon-check">Aplicar</button></span></label><p class="crm-hint" id="order-coupon-result" aria-live="polite">Aplica al curso completo. Se comprueba al crear el pedido.</p>`}<button class="btn primary" type="submit">${p.existing ? 'Reenviar enlace' : 'Crear pedido y enviar enlace'}</button></form>`,
+        'Cobrar' + (p.contactName ? ' a ' + p.contactName : ''),
+        `<form id="order-link-form" class="co">${cobrarBody(p)}</form>`,
       );
       return;
     }
     if (name === 'pay-coupon-check') {
-      const code = document.querySelector('#modal [name="coupon"]')?.value || '',
-        out = document.querySelector('#order-coupon-result');
-      if (!out) return;
-      if (!code.trim()) {
-        out.textContent = 'Aplica al curso completo. Se comprueba al crear el pedido.';
-        out.className = 'crm-hint';
-        return;
-      }
-      try {
-        const q = await api(
-          '/api/conversations/' + state.selected + '/orders/preview?coupon=' + encodeURIComponent(code),
-        );
-        out.textContent = q.coupon
-          ? `Cupón ${q.coupon.code}: −${q.coupon.discountLabel}. Total para el cliente: ${q.coupon.finalLabel}.`
-          : q.couponError || 'No se pudo aplicar el cupón.';
-        out.className = 'crm-hint ' + (q.coupon ? 'coupon-ok' : 'coupon-bad');
-      } catch (e) {
-        out.textContent = e.message;
-        out.className = 'crm-hint coupon-bad';
-      }
+      await cobrarRefresh();
       return;
     }
     if (name === 'msg-reply') return startReply(element.dataset.id);
@@ -1961,6 +2001,7 @@
         return;
       }
       if (await tagsUI.submit(form)) return;
+      if (await saleUI.submit(form, input)) return;
       if (await quickUI.submit(form)) return;
       if (await operationsUI.submit(form, input)) return;
       if (await catalogueUI.submit(form, input)) return;
@@ -2034,15 +2075,20 @@
             resend: input.resend === '1',
             plan: input.plan || 'full',
             coupon: (input.coupon || '').trim() || undefined,
+            attachImage: input.attachImage === 'on',
           },
         });
         modal.close();
-        await refresh();
-        const link = location.origin + r.order.link;
-        showModal(
-          r.created ? 'Pedido creado y enlace enviado' : 'Enlace reenviado',
-          `<span class="pill">${esc(r.order.reference)}</span><dl class="summary-grid"><div><dt>Importe</dt><dd>${esc(r.order.amountLabel)}</dd></div><div><dt>Enlace de pago</dt><dd><code>${esc(link)}</code></dd></div></dl><div class="info-box">El cliente ya lo recibió en este chat. Si lo necesitas por otro medio, cópialo. ${r.order.realMode ? 'Al abrirlo verá su pedido y cómo pagar. Cuando pague, registra el pago en el detalle del pedido (Operación → Pagos).' : 'Al abrirlo verá la pantalla de pago (tarjeta u OXXO simulados) y, al pagar, la venta entra sola a Finanzas.'}</div><div class="actions"><button type="button" class="btn primary" data-action="order-copy-link" data-link="${esc(link)}">${icon('link')} Copiar enlace</button><button type="button" class="btn" data-action="close-modal">Listo</button></div>`,
+        // Sin segunda ventana (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): el pedido queda como tarjeta sobre el cuadro de texto, con
+        // Copiar enlace, Reenviar, Registrar pago y Cancelar.
+        toast(
+          (r.created ? 'Cobro enviado: pedido ' : 'Cobro reenviado: pedido ') +
+            r.order.reference +
+            ' · ' +
+            r.order.amountLabel +
+            '.',
         );
+        await refresh();
         return true;
       }
       if (form.getAttribute('id') === 'message-form') return await sendMessage();

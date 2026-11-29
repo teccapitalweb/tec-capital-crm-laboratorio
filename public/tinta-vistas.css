@@ -3666,3 +3666,206 @@
     grid-template-columns: 300px minmax(0, 1fr);
   }
 }
+
+/* ============ 17. Cobrar desde el chat (28 nov 2026, docs/PLAN_COBRAR_DESDE_EL_CHAT.md) ============ */
+/* «Cobrar a Paola»: el importe grande con el «antes» tachado y la promoción, el plan como tarjetas, el cupón plegado, la
+   vista previa «Así le llega» y un solo «Enviar cobro» con el importe. Misma ventana del equipo de siempre (sección 12). */
+#modal .co {
+  display: grid;
+  gap: var(--space-5);
+}
+#modal .co-ctx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+#modal .co-ctx .pill {
+  margin: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+}
+#modal .co-ctx .pill.lilac {
+  background: var(--lilac);
+}
+#modal .co-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+#modal .co-amount b {
+  font-size: var(--font-display);
+  font-weight: var(--weight-black);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+#modal .co-amount s,
+#modal .co-amount small {
+  color: var(--text-2);
+  font-size: var(--font-lg);
+  font-weight: var(--weight-bold);
+}
+#modal .co-tag {
+  justify-self: start;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--butter);
+  color: var(--ink);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+}
+#modal .co-existing {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-block);
+  background: var(--sky);
+  color: var(--ink);
+  line-height: 1.45;
+}
+#modal .co-existing svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+#modal .co-sec {
+  display: grid;
+  gap: var(--space-3);
+}
+#modal .co-sec h3 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#modal .co-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+#modal .co-plan {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-height: var(--touch);
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+#modal .co-plan.on {
+  border-color: var(--ink);
+  background: var(--soft);
+}
+#modal .co-plan input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#modal .co-plan:focus-within {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+#modal .co-plan b {
+  font-size: var(--font-xl);
+  font-weight: var(--weight-black);
+}
+#modal .co-plan span {
+  font-weight: var(--weight-bold);
+}
+#modal .co-plan small {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+#modal details.co-coupon {
+  padding: var(--space-3) var(--space-5);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-block);
+}
+#modal details.co-coupon summary {
+  cursor: pointer;
+  font-weight: var(--weight-bold);
+}
+#modal details.co-coupon .field {
+  margin-top: var(--space-3);
+}
+#modal .co-coupon-row {
+  display: flex;
+  gap: var(--space-2);
+}
+#modal .co-coupon-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#modal .co-preview {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-block);
+  background: var(--page);
+}
+#modal .co-bubble {
+  max-width: 100%;
+  padding: var(--space-5) var(--space-6);
+  border-radius: 18px 18px 18px var(--radius-1);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-lg);
+  line-height: 1.45;
+}
+#modal .co-bubble img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-4);
+  object-fit: cover;
+}
+#modal .co-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#modal .co-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+#modal .co-foot .crm-hint {
+  flex: 1 1 220px;
+  margin: 0;
+}
+#modal .co-foot .btn.primary b {
+  margin-left: var(--space-2);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  #modal .co-plans {
+    grid-template-columns: 1fr;
+  }
+  #modal .co-amount b {
+    font-size: var(--font-2xl);
+  }
+  #modal .co-foot .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}

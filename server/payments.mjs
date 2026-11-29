@@ -23,7 +23,7 @@ export const METHODS = {
   oxxo: 'OXXO (simulado)',
   transfer: 'Transferencia con comprobante',
 };
-import { orderLink, paymentConfirmed } from './reply-copy.mjs';
+import { orderLink, paymentConfirmed, realOrderLink } from './reply-copy.mjs';
 import { forBrand, isRealBrand, realModeOf } from './lib/real-mode.mjs';
 // Métodos que el cliente puede «pagar» él mismo en el laboratorio. Una marca en modo real (docs/PLAN_MODO_REAL.md) no los
 // ofrece ni los acepta: su pedido lo marca pagado una persona del equipo o, cuando exista, una pasarela real.
@@ -140,8 +140,19 @@ export function createPayments({
     o.session_id ? db.prepare('SELECT * FROM edition_sessions WHERE id=?').get(o.session_id) : null;
   const planLabel = o => (o.plan === 'per_session' ? 'Por sesión' : 'Curso completo');
 
-  // Texto del enlace de pago que recibe el cliente (lo envía el equipo o el motor de respuestas).
-  function linkMessage(o) {
+  // La imagen «Datos de pago» de la marca (Modo real), o null: el cobro la puede llevar adjunta como archivo de la biblioteca.
+  const paymentImageOf = brandId => {
+    try {
+      return isRealBrand(db, brandId)
+        ? db.prepare('SELECT payment_image_file_id f FROM brand_real_mode WHERE brand_id=?').get(brandId)?.f || null
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  // Texto del enlace de pago que recibe el cliente (lo envía el equipo o el motor de respuestas). En una marca real
+  // (docs/PLAN_COBRAR_DESDE_EL_CHAT.md) habla de depósito y comprobante; `withImage` si va la imagen «Datos de pago».
+  function linkMessage(o, { withImage = false } = {}) {
     const n = names(o),
       promo =
         o.coupon_code && o.discount_cents > 0
@@ -160,26 +171,31 @@ export function createPayments({
       },
     });
     if (t) return t.text + promo;
-    return forBrand(
-      db,
-      o.brand_id,
-      orderLink({
-        reference: o.reference,
-        course: n.course,
-        edition: n.edition,
-        amount: money(o.amount_cents, o.currency),
-        note:
-          o.plan === 'per_session'
-            ? ' (plan por sesión: este pago cubre tu primera sesión; las siguientes se cobran antes de cada clase)'
-            : n.promotion
-              ? ' (' + n.promotion + ')'
-              : '',
-        coupon: promo,
-        link: linkFor(o),
-        until: stamp(o.expires_at),
-      }),
-    );
+    const parts = {
+      reference: o.reference,
+      course: n.course,
+      edition: n.edition,
+      amount: money(o.amount_cents, o.currency),
+      note:
+        o.plan === 'per_session'
+          ? ' (plan por sesión: este pago cubre tu primera sesión; las siguientes se cobran antes de cada clase)'
+          : n.promotion
+            ? ' (' + n.promotion + ')'
+            : '',
+      coupon: promo,
+      link: linkFor(o),
+      until: stamp(o.expires_at),
+    };
+    if (isRealBrand(db, o.brand_id)) return realOrderLink({ ...parts, withImage }, styleCtx(o.brand_id));
+    return forBrand(db, o.brand_id, orderLink(parts));
   }
+  const styleCtx = brandId => {
+    try {
+      return { style: catalogue.styleOf?.(brandId) };
+    } catch {
+      return null;
+    }
+  };
   // Enlace de pago de una sesión (plan por sesión): mismo recorrido de cobro, un pedido por sesión e inscripción.
   function sessionLinkMessage(o) {
     const n = names(o),
@@ -852,25 +868,34 @@ export function createPayments({
     return 'aplicado: pago rechazado registrado para ' + o.reference;
   }
   // Cobro desde el chat por el equipo: pedido (nuevo o vigente) + mensaje con el enlace; el equipo toma la conversación como con una plantilla.
-  function sendLink(c, user, { resend = false, plan = 'full', coupon = null } = {}) {
+  function sendLink(c, user, { resend = false, plan = 'full', coupon = null, attachImage = false } = {}) {
     crm.requireBrand(user, c.brand_id);
     if (c.status === 'resolved') throw fail(409, 'La conversación está cerrada.');
+    // La imagen «Datos de pago» sólo existe en una marca real que la subió; si la piden y no hay, el cobro sale sin ella.
+    const image = attachImage ? paymentImageOf(c.brand_id) : null;
     let made;
     transaction(db, () => {
       made = createOrder(c, { user, source: 'agent', plan, coupon });
       if (made.created || resend) {
         crm.assignConversation(c, user.id);
-        insertMessage(
+        const messageId = insertMessage(
           c,
           user,
-          linkMessage(made.order),
+          linkMessage(made.order, { withImage: Boolean(image) }),
           'agent',
           'order:' + made.order.id + ':link:' + randomUUID().slice(0, 8),
           null,
-          null,
+          image ? c.course_id : null,
           null,
           { category: 'utility' },
         );
+        // Misma vía que el asistente (server/replies.mjs): la imagen viaja como archivo de la biblioteca de la marca por su
+        // libraryFileId; ningún dato de cuenta se copia al texto.
+        if (image)
+          db.prepare('UPDATE messages SET flyer_snapshot=? WHERE id=?').run(
+            JSON.stringify({ libraryFileId: image, file: true }),
+            messageId,
+          );
         db.prepare("UPDATE conversations SET bot_enabled=0,assigned_to=?,status='open' WHERE id=?").run(user.id, c.id);
         db.prepare("UPDATE jobs SET state='cancelled' WHERE conversation_id=? AND state='pending'").run(c.id);
         cancelConversationSteps(db, c.id, 'human_takeover');
@@ -1024,11 +1049,12 @@ export function createPayments({
     }
     return rows.length;
   }
-  function preview(c, user, couponCode = '') {
+  function preview(c, user, couponCode = '', plan = 'full') {
     crm.requireBrand(user, c.brand_id);
     const s = settings(c.brand_id),
       ctx = catalogue.info(c.course_id, c.edition_id),
       existing = openOrder(c.id);
+    const perSession = plan === 'per_session' && ctx.edition?.session_price_cents > 0;
     // Si ya no se puede cobrar (conversación o venta cerradas), se avisa antes de abrir la ventana en lugar de fallar al enviarla.
     const stage = db
       .prepare(
@@ -1073,22 +1099,66 @@ export function createPayments({
         couponError = e.message;
       }
     }
+    const real = isRealBrand(db, c.brand_id),
+      image = paymentImageOf(c.brand_id),
+      contactId = db
+        .prepare(
+          'SELECT o.contact_id FROM conversation_opportunities co JOIN opportunities o ON o.id=co.opportunity_id WHERE co.conversation_id=?',
+        )
+        .get(c.id)?.contact_id,
+      contact = contactId ? db.prepare('SELECT name FROM contacts WHERE id=?').get(contactId)?.name : null;
+    // «Así le llega» (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): el mismo texto que saldría al enviar, armado sobre un pedido de
+    // muestra con el plan y el cupón elegidos. La referencia real se asigna al crear el pedido.
+    const message = (withImage, forOrder = existing) => {
+      if (ctx.reason || closed) return null;
+      const amount = perSession ? ctx.edition.session_price_cents : ctx.priceCents,
+        sample = forOrder || {
+          id: 'vista-previa',
+          reference: 'TC-······',
+          brand_id: c.brand_id,
+          contact_id: contactId || null,
+          course_id: c.course_id,
+          edition_id: ctx.edition.id,
+          promotion_id: perSession ? null : ctx.promotion?.id || null,
+          amount_cents: amount - (coupon && !perSession ? coupon.discountCents : 0),
+          currency: ctx.currency,
+          expires_at: now() + s.link_hours * 3600000,
+          plan: perSession ? 'per_session' : 'full',
+          coupon_code: coupon && !perSession ? coupon.code : null,
+          discount_cents: coupon && !perSession ? coupon.discountCents : 0,
+        };
+      try {
+        return linkMessage(sample, { withImage });
+      } catch {
+        return null;
+      }
+    };
     return {
       coupon,
       couponError,
       enabled: Boolean(s.enabled),
-      realMode: isRealBrand(db, c.brand_id), // la ventana «Cobrar» del equipo no dice «de prueba» en una marca real
+      realMode: real, // la ventana «Cobrar» del equipo no dice «de prueba» en una marca real
       reason: ctx.reason || closed || null,
       course: ctx.course.title,
       edition: ctx.edition.name,
       promotion: ctx.promotion?.name || null,
+      promotionUntil: ctx.promotion ? stamp(ctx.promotion.ends_at) : null,
       amountCents: ctx.priceCents,
       amountLabel: money(ctx.priceCents, ctx.currency),
+      // el precio sin promoción («antes», tachado) sólo cuando hay una vigente más barata
+      regularPriceLabel:
+        ctx.promotion && ctx.regularPriceCents > ctx.priceCents ? money(ctx.regularPriceCents, ctx.currency) : null,
       currency: ctx.currency,
       linkHours: s.link_hours,
       sessionPriceCents: ctx.edition.session_price_cents > 0 ? ctx.edition.session_price_cents : null,
       sessionPriceLabel:
         ctx.edition.session_price_cents > 0 ? money(ctx.edition.session_price_cents, ctx.currency) : null,
+      contactName: contact ? contact.split(' ')[0] : null,
+      plan: perSession ? 'per_session' : 'full',
+      // la imagen «Datos de pago» de la marca (Modo real): si existe, el cobro la puede llevar adjunta
+      paymentImage: image ? { url: '/api/library/files/' + image } : null,
+      message: message(Boolean(image)),
+      messageWithoutImage: image ? message(false) : null,
       existing: existing ? view(existing) : null,
     };
   }
@@ -1293,7 +1363,16 @@ export function createPayments({
       requireStaff(user);
       const c = accessConversation(x[1], user);
       if (x[2] === 'preview' && req.method === 'GET') {
-        json(res, 200, preview(c, user, coupons?.normalizeCode(url.searchParams.get('coupon') || '') || ''));
+        json(
+          res,
+          200,
+          preview(
+            c,
+            user,
+            coupons?.normalizeCode(url.searchParams.get('coupon') || '') || '',
+            url.searchParams.get('plan') === 'per_session' ? 'per_session' : 'full',
+          ),
+        );
         return true;
       }
       if (!x[2] && req.method === 'POST') {
@@ -1302,6 +1381,7 @@ export function createPayments({
             resend: Boolean(input.resend),
             plan: input.plan === 'per_session' ? 'per_session' : 'full',
             coupon: coupons?.normalizeCode(input.coupon || '') || null,
+            attachImage: input.attachImage === true,
           });
         json(res, made.created ? 201 : 200, { order: view(made.order), created: made.created });
         return true;

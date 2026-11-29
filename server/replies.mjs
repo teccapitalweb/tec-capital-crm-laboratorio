@@ -2050,7 +2050,13 @@ export function createReplies({
       db.exec('SAVEPOINT reply_order');
       try {
         const made = payments.createOrder(c, { user: null, source: 'bot' });
-        reply = reply.replace('{{pedido}}', payments.linkMessage(made.order));
+        // En una marca real con imagen «Datos de pago», el pedido del asistente la lleva adjunta (como el cobro del equipo)
+        if (isRealBrand(db, c.brand_id) && !p.prepared?.flyerSnapshot && !p.paymentImageFileId)
+          p.paymentImageFileId = paymentImageOf(c.brand_id);
+        reply = reply.replace(
+          '{{pedido}}',
+          payments.linkMessage(made.order, { withImage: Boolean(p.paymentImageFileId) }),
+        );
         db.exec('RELEASE reply_order');
       } catch (error) {
         db.exec('ROLLBACK TO reply_order');

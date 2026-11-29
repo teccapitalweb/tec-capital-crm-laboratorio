@@ -79,5 +79,5 @@ GET  /paquete/estilos.<hash>.css       las hojas de estilo de la portada, igual
 
 ## Qué sigue
 
-- **Cobrar:** preguntar a la vendedora qué le costó o qué querían cambiar antes de tocarlo.
+- **Cobrar:** rediseñado el 28 nov 2026 a partir del inventario de la ventana ([PLAN_COBRAR_DESDE_EL_CHAT.md](PLAN_COBRAR_DESDE_EL_CHAT.md)); si la vendedora cuenta qué le costó, se ajusta.
 - Repintar sólo el mensaje nuevo en Conversaciones en lugar de todo el chat cuando llega algo (hoy `renderChat` repinta el historial conservando desplazamiento y foco).

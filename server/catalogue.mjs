@@ -1049,6 +1049,7 @@ export function createCatalogue({
   return {
     handle,
     info,
+    styleOf, // emojis y tono de la marca, para textos armados fuera del catálogo (p. ej. el cobro)
     prepare,
     serveFile,
     flyerState,

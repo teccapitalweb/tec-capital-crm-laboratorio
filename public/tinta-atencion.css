@@ -3229,3 +3229,25 @@
     justify-content: center;
   }
 }
+
+/* ---- Tarjeta del pedido vivo en el chat (28 nov 2026, docs/PLAN_COBRAR_DESDE_EL_CHAT.md) --------------------------------
+   Misma franja de la venta (sale-strip), en tono neutro: el pedido que espera pago, con su estado, y sus acciones. */
+.workspace:not(.customer-skin) .sale-strip.sale-order {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.workspace:not(.customer-skin) .sale-order .sale-chip {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--butter);
+  color: var(--ink);
+  font-size: var(--font-sm);
+  font-style: normal;
+  font-weight: var(--weight-bold);
+  vertical-align: middle;
+}
+.workspace:not(.customer-skin) .sale-order .sale-what svg {
+  color: var(--text-2);
+}

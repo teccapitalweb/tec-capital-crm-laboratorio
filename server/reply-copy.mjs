@@ -637,6 +637,46 @@ export function orderLink({ reference, course, edition, amount, note = '', coupo
     '\n\nSi prefieres transferencia, envía tu comprobante por este chat y una persona lo valida.\n\nPago de prueba: no se cobra nada real.'
   );
 }
+// Cobro para una marca real (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): las consultoras cobran por depósito o transferencia con
+// su imagen «Datos de pago» y validan el comprobante a mano, así que el mensaje no dice «Paga aquí» ni habla de tarjeta.
+// `withImage`: la imagen va adjunta en el mismo mensaje; si no, se remite a lo que la marca ya le mandó o al detalle.
+export function realOrderLink(
+  { reference, course, edition, amount, note = '', coupon = '', link, until, withImage },
+  ctx = null,
+) {
+  const e = s => (on(ctx) ? s + ' ' : '');
+  return (
+    e('🧾') +
+    '*Pedido ' +
+    reference +
+    '*\n' +
+    course +
+    ' · ' +
+    edition +
+    ' — *' +
+    amount +
+    '*' +
+    note +
+    '.' +
+    coupon +
+    '\n\n' +
+    e('💳') +
+    (withImage
+      ? 'Deposita o transfiere con los datos de la imagen y escribe tu nombre en el concepto.'
+      : 'Deposita o transfiere con los datos de pago de la marca y escribe tu nombre en el concepto.') +
+    '\n' +
+    e('📎') +
+    'Mándanos aquí la foto de tu comprobante y una persona lo valida.' +
+    '\n\n' +
+    e('👉') +
+    'Detalle de tu pedido: ' +
+    link +
+    ' (vigente hasta el ' +
+    until +
+    (String(until).endsWith('.') ? '' : '.') +
+    ')'
+  );
+}
 // `accessSoon`: la apertura entrega sus accesos sola al confirmar (server/modules/course-access); si no, llegan después.
 export function paymentConfirmed({ name, reference, course, edition, perSession = false, accessSoon = false }) {
   return (

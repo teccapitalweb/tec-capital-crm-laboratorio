@@ -23,6 +23,7 @@ import { createRepo } from './repo.mjs';
 
 const MANAGE = 'sales.access.manage';
 const SEND = 'sales.charge';
+const CONFIRM_PAID = 'sales.payments.confirm'; // registrar un pago a mano (módulo real-mode)
 const REF = /^[A-Za-z0-9_:-]{1,120}$/;
 const UUID = '([a-f0-9-]{36})';
 const EDITION = '([a-zA-Z0-9_-]{1,80})';
@@ -397,6 +398,20 @@ export default {
           realMode: v.realMode,
           paidAt: o.paid_at,
           recent: o.status !== 'paid' || (o.paid_at || 0) > now() - RECENT_MS,
+          // La tarjeta del pedido en el chat (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): lo que hoy sólo se veía en Operación → Pagos.
+          expiresAt: o.expires_at,
+          createdAt: o.created_at,
+          createdByName: o.created_by ? repo.userName(o.created_by) : null,
+          source: o.source,
+          planLabel: v.planLabel,
+          promotionName: v.promotionName,
+          couponCode: v.couponCode,
+          discountLabel: v.discountLabel,
+          link: v.link,
+          pendingReceipts: v.pendingReceipts,
+          canCancel: ['pending', 'review'].includes(o.status) && host.access.can(user, SEND, c.brand_id),
+          canMarkPaid:
+            v.realMode && ['pending', 'review'].includes(o.status) && host.access.can(user, CONFIRM_PAID, c.brand_id),
         },
         receipt: r
           ? {

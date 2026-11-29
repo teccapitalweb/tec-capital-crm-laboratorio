@@ -2,7 +2,7 @@
 // algo que hacer o que saber. Con un comprobante por revisar: verlo, validar el pago o avisar que no es válido. Con el
 // pago ya confirmado: si los accesos del curso salieron, y el botón para enviarlos o reenviarlos. Sólo para el equipo.
 // Validar usa las rutas de pagos de siempre; aquí no se confirma nada por cuenta propia. Acciones con el prefijo «sale-».
-window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
+window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, closeModal, refresh }) {
   const $ = s => document.querySelector(s);
   const cache = new Map(); // conversationId -> lo que respondió /api/course-access/conversations/:id
   let rejecting = null; // conversationId con el motivo abierto
@@ -67,6 +67,36 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
       }
     </div>`;
   }
+  // Pedido vivo (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): lo que antes sólo se veía en Operación → Pagos, como tarjeta sobre
+  // el cuadro de texto: importe, plan, promoción, hasta cuándo vence y quién lo creó; Copiar enlace, Reenviar (el mismo
+  // enlace, no otro pedido), Registrar pago (el formulario de Pagos, sólo administración y marca real) y Cancelar.
+  const HOW = {
+    transfer: 'Transferencia',
+    deposit: 'Depósito bancario',
+    cash: 'Efectivo en oficina',
+    terminal: 'Terminal de la marca',
+    other: 'Otro',
+  };
+  function pending(d) {
+    const o = d.order,
+      bits = [
+        o.planLabel,
+        o.promotionName,
+        o.couponCode ? 'cupón ' + o.couponCode + (o.discountLabel ? ' (−' + o.discountLabel + ')' : '') : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      who = o.source === 'bot' ? 'lo generó el asistente' : o.createdByName ? 'lo creó ' + o.createdByName : null,
+      when2 = o.expiresAt
+        ? o.expiresAt > Date.now()
+          ? 'vence el ' + when(o.expiresAt)
+          : 'venció el ' + when(o.expiresAt)
+        : null;
+    return `<div class="sale-strip sale-order" role="group" aria-label="Pedido en espera de pago">
+      <div class="sale-what">${icon('receipt')}<span><b>Pedido ${esc(o.reference)} · ${esc(o.amountLabel)} <em class="sale-chip">${esc(o.statusLabel)}</em></b><small>${esc([bits, when2, who].filter(Boolean).join(' · '))}</small>${certName(d)}</span></div>
+      <div class="sale-actions">${button('sale-copy', 'Copiar enlace')}${button('sale-resend', 'Reenviar')}${o.canMarkPaid ? button('sale-markpaid', 'Registrar pago') : ''}${o.canCancel ? button('sale-cancel', 'Cancelar') : ''}</div>
+    </div>`;
+  }
   function paid(d) {
     const a = d.access || {},
       o = d.order;
@@ -99,6 +129,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
     let out = '';
     if (d?.order?.status === 'review' && d.receipt) out = review({ ...d, id });
     else if (d?.order?.status === 'paid' && d.order.recent && d.enrollment?.status === 'enrolled') out = paid(d);
+    else if (d?.order && (d.order.status === 'pending' || d.order.status === 'review')) out = pending(d);
     if (box.innerHTML === '' && out === '') return;
     const reason = $('#sale-reason')?.value;
     box.innerHTML = out;
@@ -171,6 +202,56 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
       setView('accesos');
       return;
     }
+    if (name === 'sale-copy') {
+      const link = location.origin + (d.order.link || '');
+      try {
+        await navigator.clipboard.writeText(link);
+        toast('Enlace copiado.');
+      } catch {
+        prompt('Copia el enlace del pedido:', link);
+      }
+      return;
+    }
+    if (name === 'sale-resend') {
+      if (!confirm('¿Reenviar el cobro del pedido ' + d.order.reference + '? Le llega otra vez por este chat.')) return;
+      await run(id, async () => {
+        await api('/api/conversations/' + id + '/orders', { method: 'POST', body: { resend: true } });
+        toast('Cobro reenviado.');
+        await refresh?.();
+      });
+      return;
+    }
+    if (name === 'sale-cancel') {
+      const reason = prompt(
+        '¿Por qué se cancela el pedido ' + d.order.reference + '? La persona recibe este motivo por el chat.',
+        '',
+      );
+      if (reason === null) return;
+      if (reason.trim().length < 5) return toast('Escribe el motivo (mínimo 5 letras).');
+      await run(id, async () => {
+        await api('/api/payments/orders/' + d.order.id + '/cancel', {
+          method: 'POST',
+          body: { reason: reason.trim() },
+        });
+        toast('Pedido cancelado.');
+        await refresh?.();
+      });
+      return;
+    }
+    if (name === 'sale-markpaid' && showModal) {
+      // el mismo formulario de Operación → Pagos (módulo real-mode): cómo pagó, referencia y nota; queda quién y cuándo
+      showModal(
+        'Registrar pago · ' + d.order.reference,
+        `<form id="sale-markpaid-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(d.order.id)}"><input type="hidden" name="revision" value="${esc(String(d.order.revision))}"><p class="crm-hint">Pedido ${esc(d.order.reference)} · ${esc(d.order.amountLabel)} · ${esc(d.order.courseTitle)}. Márcalo pagado sólo cuando el dinero ya está en la cuenta de la marca; queda registrado quién, cuándo, cómo y con qué referencia.</p><label class="field">Cómo pagó<select name="how" required>${Object.entries(
+          HOW,
+        )
+          .map(([k, v]) => `<option value="${k}">${v}</option>`)
+          .join(
+            '',
+          )}</select></label><label class="field">Referencia del pago<input name="reference" required minlength="3" maxlength="80" placeholder="Folio, número de operación o recibo" autocomplete="off"></label><label class="field">Nota (opcional)<input name="note" maxlength="300"></label><button type="submit" class="btn primary">Marcar como pagado</button></form>`,
+      );
+      return;
+    }
     if (name === 'sale-accept' && d.receipt) {
       if (
         !confirm(
@@ -216,5 +297,25 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView }) {
       });
     }
   }
-  return { mount, action };
+  // Envío del formulario «Registrar pago» abierto desde la tarjeta (lo llama el despachador de formularios de app.js).
+  async function submit(form, input) {
+    if (form.id !== 'sale-markpaid-form') return false;
+    await api('/api/real-mode/orders/' + input.orderId + '/paid', {
+      method: 'POST',
+      body: {
+        how: input.how,
+        reference: (input.reference || '').trim(),
+        note: (input.note || '').trim(),
+        expectedRevision: Number(input.revision),
+        clientRef: crypto.randomUUID(),
+      },
+    });
+    closeModal?.();
+    toast('Pago registrado: la persona recibe su confirmación.');
+    const id = $('#conv-sale')?.dataset.id;
+    if (id) await load(id);
+    await refresh?.();
+    return true;
+  }
+  return { mount, action, submit };
 };
