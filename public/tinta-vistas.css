@@ -4318,3 +4318,19 @@
     padding: var(--space-5) var(--space-4) var(--space-4) var(--space-5);
   }
 }
+
+/* ---- La charla manda, ajuste (29 nov 2026): con las tiras desplegadas, los chips que las repiten se esconden (quedan la
+   etapa y «Ver menos»); el chip del curso se acorta para que la fila no se parta en dos. */
+.workspace:not(.customer-skin) .chat:not(.info-closed) .chat-chips .chip:not(.chip-stage):not(.ghost) {
+  display: none;
+}
+.workspace:not(.customer-skin) .chat-chips .chip > strong {
+  max-width: 220px;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.lilac {
+  max-width: 300px;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.lilac > strong {
+  max-width: 100%;
+  white-space: nowrap;
+}
