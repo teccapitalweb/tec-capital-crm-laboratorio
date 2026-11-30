@@ -1,6 +1,6 @@
 # Reactivación: los que no compraron, retomados solos
 
-**Estado:** **construido en el árbol de trabajo, sin publicar** (rama por crear al aprobar; `npm run check` limpio, `test/reactivacion.test.mjs` y `test/ui/reactivacion.spec.mjs` en verde, comprobado a mano en un servidor local con fríos sembrados). Módulo `server/modules/reactivacion/`, pantalla `public/screens/reactivacion/`, migración con nombre `reactivacion/0001-auto`. Nada se manda sin que el equipo lo encienda.
+**Estado:** **publicado en `main` el 30 nov 2026** (commit `9cc57e7`; migración con nombre `reactivacion/0001-auto`, esquema `41+43.e83ae3a0`; comprobado sin sesión: `/api/health` con el esquema nuevo, `/crm` 200, `reactivacion` en `/screens/index.json`, `/api/reactivacion` 401; `npm run check` limpio, `test/reactivacion.test.mjs` y `test/ui/reactivacion.spec.mjs` en verde, comprobado a mano en un servidor local con fríos sembrados). Módulo `server/modules/reactivacion/`, pantalla `public/screens/reactivacion/`, migración con nombre `reactivacion/0001-auto`. Nada se manda sin que el equipo lo encienda.
 
 ## Por qué
 
