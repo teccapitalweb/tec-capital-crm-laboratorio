@@ -1,0 +1,9 @@
+{
+  "id": "reactivacion",
+  "title": "Reactivación",
+  "visibility": "live",
+  "nav": { "group": "Ventas", "icon": "refresh-cw", "label": "Reactivación", "order": 62 },
+  "roles": ["admin", "agent"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}

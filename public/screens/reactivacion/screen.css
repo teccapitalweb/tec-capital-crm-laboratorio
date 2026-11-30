@@ -1,0 +1,340 @@
+/*
+ * «Reactivación» (docs/PLAN_REACTIVACION.md). Identidad Tinta con los tokens de siempre (hereda el modo oscuro); el hero
+ * es un bloque tinta, las barras de «lo que se recupera» usan la rampa de gráfica. Los anchos van por data-w.
+ */
+.ra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-page);
+}
+
+/* ---- hero ---- */
+.ra-hero {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-radius: var(--radius-card);
+  padding: 22px 24px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 22px;
+  align-items: center;
+}
+.ra-cap {
+  font-size: var(--font-min);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-ink-muted);
+  margin-bottom: 6px;
+}
+.ra-big {
+  font-size: var(--font-display);
+  font-weight: var(--weight-black);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.ra-sub {
+  color: var(--on-ink-soft);
+  font-weight: var(--weight-bold);
+  font-size: var(--font-md);
+}
+.ra-auto {
+  background: var(--ink-3);
+  border-radius: var(--radius-block);
+  padding: 12px 16px;
+  min-width: 230px;
+}
+.ra-auto-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ra-auto-head b {
+  font-size: var(--font-md);
+}
+.ra-auto-head small {
+  display: block;
+  color: var(--on-ink-soft);
+  font-size: var(--font-min);
+  font-weight: 600;
+  margin-top: 1px;
+}
+.ra-switch {
+  margin-left: auto;
+  width: 46px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--on-ink-muted);
+  border: 0;
+  position: relative;
+  cursor: pointer;
+  flex: none;
+}
+.ra-auto.on .ra-switch {
+  background: var(--lime);
+}
+.ra-switch > i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--on-ink);
+  transition: left 0.15s var(--ease);
+}
+.ra-auto.on .ra-switch > i {
+  left: 23px;
+  background: var(--ink);
+}
+.ra-auto-cfg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  margin-top: 12px;
+}
+.ra-auto-cfg label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-min);
+  color: var(--on-ink-soft);
+  font-weight: 600;
+}
+.ra-auto-cfg .k-input {
+  width: 100%;
+  max-width: 180px;
+}
+.ra-auto-cfg input[type='number'] {
+  max-width: 90px;
+}
+
+/* ---- rejilla ---- */
+.ra-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--gap-page);
+  align-items: start;
+}
+.ra-block h2 {
+  font-size: var(--font-section);
+  font-weight: var(--weight-black);
+  margin: 0;
+}
+.ra-note {
+  color: var(--text-3);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  margin: 4px 0 14px;
+}
+
+/* ---- a quién retomar ---- */
+.ra-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: 12px;
+}
+.ra-chips .k-chip > i {
+  font-style: normal;
+  margin-left: 6px;
+  opacity: 0.8;
+}
+.ra-link {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-sm);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.ra-rows {
+  display: flex;
+  flex-direction: column;
+}
+.ra-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-item);
+}
+.ra-row:first-child {
+  border-top: 0;
+}
+.ra-row:hover {
+  background: var(--soft);
+}
+.ra-row.on {
+  background: var(--soft);
+}
+.ra-ck {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-1);
+  border: 2px solid var(--line);
+  flex: none;
+  position: relative;
+}
+.ra-row.on .ra-ck {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.ra-row.on .ra-ck::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-ink);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+}
+.ra-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--lilac);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-weight: var(--weight-black);
+  font-size: var(--font-sm);
+  flex: none;
+}
+.ra-who {
+  min-width: 0;
+}
+.ra-who b {
+  display: block;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-md);
+}
+.ra-who small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ra-when {
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  color: var(--warn);
+  white-space: nowrap;
+}
+.ra-when.cold {
+  color: var(--bad);
+}
+.ra-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.ra-with {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  color: var(--text-3);
+  font-weight: 600;
+}
+.ra-bar-sp {
+  flex: 1;
+}
+
+/* ---- lo que se recupera ---- */
+.ra-big2 {
+  font-size: var(--font-title);
+  font-weight: var(--weight-black);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.ra-rec .ra-cap {
+  color: var(--text-3);
+}
+.ra-fun {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: 14px;
+}
+.ra-step-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.ra-step-row span {
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+}
+.ra-step-row b {
+  font-size: var(--font-lg);
+  font-weight: var(--weight-black);
+}
+.ra-fbar {
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  overflow: hidden;
+  margin-top: 5px;
+}
+.ra-fbar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--tone, var(--ink));
+}
+.ra-seq4 {
+  --tone: var(--ch-seq-4);
+}
+.ra-seq5 {
+  --tone: var(--ch-seq-5);
+}
+.ra-wa {
+  --tone: var(--wa);
+}
+.ra-money {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-radius: var(--radius-block);
+  padding: 12px 15px;
+  margin-top: 14px;
+  font-weight: var(--weight-black);
+  font-size: var(--font-lead);
+}
+
+@media (max-width: 880px) {
+  .ra-hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .ra-grid {
+    grid-template-columns: 1fr;
+  }
+  .ra-who small {
+    white-space: normal;
+  }
+}
