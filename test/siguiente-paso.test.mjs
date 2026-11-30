@@ -8,7 +8,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { factsBlock, buildSystem, buildUser, KINDS, looksLikeJson } from '../server/modules/siguiente-paso/module.mjs';
+import {
+  factsBlock,
+  buildSystem,
+  buildUser,
+  KINDS,
+  looksLikeJson,
+  upcomingDate,
+} from '../server/modules/siguiente-paso/module.mjs';
 import { assertSchemaCurrent } from './helpers/schema.mjs';
 import { startServer } from './helpers/server.mjs';
 import { PASSWORD, call, openDb, registerAdmin, until } from './helpers/crm.mjs';
@@ -75,6 +82,14 @@ test('ficha, sistema y turno de la IA (funciones puras)', () => {
   assert.ok(looksLikeJson('{"answer":null,"used_ids":[],"confidence":0}'));
   assert.ok(!looksLikeJson('Hola Paola 👋 ¿Pudiste ver la info del curso?'));
   assert.ok(!looksLikeJson('Te espero el {viernes} con gusto')); // llaves sueltas, no JSON
+
+  // no citar una fecha de inicio que ya pasó (ni inventar): sólo si está en el futuro
+  const t = Date.UTC(2026, 10, 30, 18, 0);
+  assert.equal(upcomingDate('3 de diciembre', Date.UTC(2026, 11, 3, 1, 0), t), '3 de diciembre');
+  assert.equal(upcomingDate('19 de noviembre', Date.UTC(2026, 10, 19, 1, 0), t), '', 'ya pasó → se oculta');
+  assert.equal(upcomingDate('por confirmar', null, t), '', 'sin fecha → se oculta');
+  // la ficha omite el renglón de fechas cuando viene vacío
+  assert.doesNotMatch(factsBlock({ ...FACTS, fecha: '' }), /Fechas:/);
 });
 
 test('en el servidor: apta por precio, redactar con el motor simulado, descartar y alcance', async t => {

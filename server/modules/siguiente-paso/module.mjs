@@ -24,6 +24,9 @@ const firstName = name =>
   String(name || '')
     .trim()
     .split(/\s+/)[0] || '';
+// La fecha de inicio sólo se da a la IA si está en el futuro: un seguimiento no debe citar una fecha de inicio que ya
+// pasó (ni inventar otra). Si ya pasó o no hay, se deja vacío y la ficha no incluye el renglón de fechas.
+export const upcomingDate = (fecha, startsAt, now = Date.now()) => (startsAt && Number(startsAt) > now ? fecha : '');
 
 // La ficha de datos ciertos para la IA, sólo con lo que el catálogo confirma (sin renglones vacíos ni «Por confirmar»).
 export function factsBlock(facts) {
@@ -153,6 +156,7 @@ export default {
         return { draft: null, detail: 'No pude leer la ficha del curso para fundamentar el mensaje.' };
       }
       const facts = templateValues(ctx, firstName(item.customerName));
+      facts.fecha = upcomingDate(facts.fecha, ctx.edition.starts_at); // no citar una fecha de inicio ya pasada
       const system = buildSystem({ brandName: ctx.brand.name, tone: brandTone(conv.brand_id), facts });
       const user2 = buildUser({ history: history(id), customerName: item.customerName, kind: item.kind });
       // Llamada de red FUERA de cualquier transacción (regla del proyecto). act() respeta el tope mensual y lo registra.
