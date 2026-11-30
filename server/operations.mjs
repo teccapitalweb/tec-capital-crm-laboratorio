@@ -3,6 +3,9 @@ import { randomUUID, createHash } from 'node:crypto';
 import { transaction } from './database.mjs';
 import { defaultHours, validateHours, validateHolidays, isOpen, serviceDeadline } from './service-hours.mjs';
 const fail = (status, message) => Object.assign(new Error(message), { status });
+// Tope de chats abiertos por persona cuando no tiene uno propio (Operación → Equipo lo cambia por persona, hasta 100).
+// 30 para que un vendedor atienda varias consultoras sin chocar con el tope; el reparto automático sigue equilibrando.
+const DEFAULT_MAX_OPEN = 30;
 const text = (v, n = 500) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 const hash = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const closed = s => ['ganada', 'perdida'].includes(s);
@@ -111,7 +114,7 @@ export function createOperations({
   const allStaff = () =>
     db
       .prepare(
-        "SELECT u.id,u.name,u.role,u.disabled,COALESCE(p.availability,'available') availability,COALESCE(l.max_open,8) max_open,COALESCE(l.revision,0) revision FROM users u LEFT JOIN preferences p ON p.user_id=u.id LEFT JOIN routing_limits l ON l.user_id=u.id WHERE u.role IN ('admin','agent')",
+        `SELECT u.id,u.name,u.role,u.disabled,COALESCE(p.availability,'available') availability,COALESCE(l.max_open,${DEFAULT_MAX_OPEN}) max_open,COALESCE(l.revision,0) revision FROM users u LEFT JOIN preferences p ON p.user_id=u.id LEFT JOIN routing_limits l ON l.user_id=u.id WHERE u.role IN ('admin','agent')`,
       )
       .all();
   const load = id =>
@@ -136,7 +139,8 @@ export function createOperations({
     if (c.assigned_to && c.assigned_to !== u.id && u.role !== 'admin') throw fail(409, 'Otro asesor está atendiendo.');
   }
   function capacity(c, target) {
-    const limit = db.prepare('SELECT max_open FROM routing_limits WHERE user_id=?').get(target)?.max_open || 8,
+    const limit =
+        db.prepare('SELECT max_open FROM routing_limits WHERE user_id=?').get(target)?.max_open || DEFAULT_MAX_OPEN,
       extra = group(c).filter(g => g.assigned_to !== target).length;
     return extra === 0 || load(target) + extra <= limit;
   }

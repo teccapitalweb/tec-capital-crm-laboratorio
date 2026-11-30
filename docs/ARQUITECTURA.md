@@ -207,7 +207,7 @@ Variables de plantilla implementadas: `nombre`, `marca`, `curso`, `edicion`, `fe
 | Tabla | Datos centrales |
 | --- | --- |
 | `operation_settings` | Una política por marca: reparto/SLA habilitados, zona, semana de horarios, miembros, objetivos 30/60 minutos iniciales, revisión |
-| `routing_limits` | Capacidad global por usuario, inicialmente ocho chats abiertos; revisión |
+| `routing_limits` | Capacidad global por usuario, por omisión **30** chats abiertos (`DEFAULT_MAX_OPEN` en `server/operations.mjs`), configurable por persona en Operación → Equipo hasta 100; revisión |
 | `service_state` | Una fila por chat: prioridad, comienzo de espera, primera respuesta humana, vencimiento, snapshot de política, revisión y último responsable |
 | `operation_events` | Historial de operación/configuración con marca, conversación opcional, autor y secuencia |
 | `transfers` | Origen/destino/contexto, solicitante, estado, decisión y vencimiento; sólo una pendiente por chat |
