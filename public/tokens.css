@@ -235,5 +235,9 @@
   --shadow-dialog: 0 40px 90px -30px #000000cc;
   --backdrop: #00000099;
   --edge: #ffffff1f;
+  /* los colores de canal, un paso más claros para leerse sobre carbón (el distintivo sigue reconociéndose) */
+  --wa: #35d08f;
+  --ig: #ef6fcc;
+  --fb: #6ea8ff;
   color-scheme: dark;
 }

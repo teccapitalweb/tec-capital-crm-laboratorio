@@ -114,6 +114,14 @@ test('menú lateral: oscuro por omisión, claro a elección, recordado y medido 
   expect(await page.evaluate(() => localStorage.getItem('tc-menu-theme'))).toBe('night');
   await settled(page);
   await expectNiebla(page, 'tinta-noche-inbox', testInfo);
+  // el hilo seleccionado (lima) lleva todo su texto en carbón, también en noche
+  if (await page.locator('.thread[data-conversation]').count()) {
+    await page.locator('.thread[data-conversation]').first().click();
+    await expect(page.locator('.thread.active .thread-brand').first()).toHaveCSS('color', INK);
+    await expect(page.locator('.thread.active .thread-preview').first()).toHaveCSS('color', INK);
+    await settled(page);
+    await expectNiebla(page, 'tinta-noche-chat', testInfo);
+  }
   await expectMenu(page, 'menu-noche', testInfo);
   await page.locator('.nav [data-view="day"]').click();
   await expect(page.locator('#breadcrumb-title')).toHaveText('Mi día');

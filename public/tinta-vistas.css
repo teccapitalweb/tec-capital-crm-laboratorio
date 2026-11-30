@@ -4483,3 +4483,28 @@ html[data-night] body {
   ) {
   color: #16181d;
 }
+/* el hilo seleccionado (lima) en noche: todo su texto en carbón, también nombre, marca, adelanto, hora y canal */
+.workspace:not(.customer-skin)[data-theme='dark'] .thread.active,
+.workspace:not(.customer-skin)[data-theme='dark']
+  .thread.active
+  :is(
+    .thread-copy,
+    .thread-name,
+    .thread-name strong,
+    .thread-name time,
+    .thread-brand,
+    .thread-preview,
+    .thread-meta,
+    .thread-meta > span
+  ) {
+  color: #16181d;
+}
+.workspace:not(.customer-skin)[data-theme='dark'] .thread.active .avatar {
+  background: #16181d;
+  color: #eef0f4;
+}
+/* el nombre del canal en la cabecera del chat: en claro va oscurecido para leerse sobre blanco; en noche, el color del
+   canal tal cual (ya aclarado en tokens.css) */
+.workspace:not(.customer-skin)[data-theme='dark'] .chat-person .channel-name {
+  color: var(--channel);
+}
