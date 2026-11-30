@@ -32,6 +32,7 @@ import realMode from './named/real-mode/index.mjs';
 import receipts from './named/receipts/index.mjs';
 import replies from './named/replies/index.mjs';
 import resumenDiario from './named/resumen-diario/index.mjs';
+import metas from './named/metas/index.mjs';
 import rules from './named/rules/index.mjs';
 import sequences from './named/sequences/index.mjs';
 import waCutover from './named/wa-cutover/index.mjs';
@@ -57,6 +58,7 @@ import waCutover from './named/wa-cutover/index.mjs';
 // «replies» va al final: tabla propia (datos para la constancia que deja el asistente), después de las publicadas.
 // «receipts» va al final: añade columnas a receipts (escalera) y llegó después de todas las publicadas.
 // «resumen-diario» va al final: tablas propias (a quién llega el resumen y cada envío), después de las publicadas.
+// «metas» va al final: tabla propia (la meta mensual de cada persona por marca), después de todas las publicadas.
 export const NAMED = defineRegistry([
   ...attributes,
   ...broadcasts,
@@ -86,4 +88,5 @@ export const NAMED = defineRegistry([
   ...jornada,
   ...receipts,
   ...resumenDiario,
+  ...metas,
 ]);

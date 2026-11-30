@@ -1,0 +1,421 @@
+/*
+ * «Mi meta» (docs/PLAN_MI_META.md). Identidad Tinta con los tokens de siempre, así hereda el modo oscuro «carbón» sin
+ * declarar colores propios. El hero es un bloque tinta (en oscuro se vuelve marfil con texto carbón, como el resto de
+ * bloques tinta); el embudo usa la rampa de gráfica (igual en los dos temas). Sólo para el equipo.
+ */
+.mm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-page);
+}
+
+/* color de cada marca (los puntos y las barras): --tone por clase, para no interpolar color en style= */
+.mm-tone-0 {
+  --tone: var(--ch-1);
+}
+.mm-tone-1 {
+  --tone: var(--ch-2);
+}
+.mm-tone-2 {
+  --tone: var(--ch-3);
+}
+.mm-tone-3 {
+  --tone: var(--ch-5);
+}
+.mm-tone-4 {
+  --tone: var(--ch-6);
+}
+.mm-tone-5 {
+  --tone: var(--ch-4);
+}
+
+/* ---- hero ---- */
+.mm-hero {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-radius: var(--radius-card);
+  padding: 22px 26px;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  gap: 26px;
+  align-items: center;
+}
+.mm-hcol {
+  min-width: 0;
+}
+.mm-cap {
+  font-size: var(--font-min);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-ink-muted);
+  margin-bottom: 8px;
+}
+.mm-big {
+  font-size: var(--font-display);
+  font-weight: var(--weight-black);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.mm-big small {
+  font-size: var(--font-2xl);
+  font-weight: var(--weight-bold);
+  color: var(--on-ink-soft);
+}
+.mm-days {
+  font-size: var(--font-title);
+}
+.mm-sub {
+  color: var(--on-ink-soft);
+  font-weight: var(--weight-bold);
+  margin-top: 6px;
+  font-size: var(--font-md);
+}
+.mm-sub b {
+  color: var(--on-ink);
+}
+.mm-bar {
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-3);
+  overflow: hidden;
+  margin-top: 14px;
+}
+.mm-bar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--lime);
+}
+.mm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: var(--weight-black);
+  font-size: var(--font-md);
+  padding: 9px 15px;
+  border-radius: var(--radius-pill);
+  margin-top: 12px;
+}
+.mm-chip--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.mm-chip--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.mm-chip--bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.mm-chip--soft {
+  background: var(--soft);
+  color: var(--text-3);
+}
+
+/* ---- rejilla inferior ---- */
+.mm-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: var(--gap-page);
+  align-items: start;
+}
+.mm-block h2 {
+  font-size: var(--font-section);
+  font-weight: var(--weight-black);
+  margin: 0;
+}
+.mm-block h2.mm-h2b {
+  margin-top: 20px;
+}
+.mm-note {
+  color: var(--text-3);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  margin: 4px 0 16px;
+}
+
+/* ---- consultoras ---- */
+.mm-brands {
+  display: flex;
+  flex-direction: column;
+}
+.mm-brand {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 13px 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-item);
+}
+.mm-brand:first-child {
+  border-top: 0;
+}
+.mm-brand:hover {
+  background: var(--soft);
+}
+.mm-bname {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-md);
+}
+.mm-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tone, var(--text-3));
+}
+.mm-bprog {
+  min-width: 0;
+}
+.mm-bbar {
+  display: block;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  overflow: hidden;
+}
+.mm-brand:hover .mm-bbar {
+  background: var(--surface);
+}
+.mm-bbar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--tone, var(--ink));
+}
+.mm-bmeta {
+  display: block;
+  font-size: var(--font-sm);
+  color: var(--text-3);
+  font-weight: 600;
+  margin-top: 5px;
+}
+.mm-bmeta b {
+  color: var(--ink);
+}
+.mm-state {
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.mm-state--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.mm-state--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.mm-state--bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.mm-state--soft {
+  background: var(--soft);
+  color: var(--text-3);
+}
+
+/* ---- embudo ---- */
+.mm-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-fstep {
+  padding: 2px 0;
+}
+.mm-frow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.mm-flabel {
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+}
+.mm-fval {
+  font-size: var(--font-xl);
+  font-weight: var(--weight-black);
+}
+.mm-fbar {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.mm-fbar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--tone, var(--ink));
+}
+.mm-seq2 {
+  --tone: var(--ch-seq-2);
+}
+.mm-seq3 {
+  --tone: var(--ch-seq-3);
+}
+.mm-seq4 {
+  --tone: var(--ch-seq-4);
+}
+.mm-seq5 {
+  --tone: var(--ch-seq-5);
+}
+.mm-conv {
+  font-size: var(--font-min);
+  color: var(--text-3);
+  font-weight: 600;
+  text-align: center;
+  padding: 1px 0;
+}
+
+/* ---- para llegar a la meta ---- */
+.mm-todo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mm-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  padding: 11px 13px;
+}
+.mm-tdot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-3);
+}
+.mm-tdot--review,
+.mm-tdot--access {
+  background: var(--ok);
+}
+.mm-tdot--charge {
+  background: var(--wa);
+}
+.mm-tdot--reply {
+  background: var(--warn);
+}
+.mm-tdot--followup {
+  background: var(--fb);
+}
+.mm-tt {
+  flex: 1;
+  min-width: 0;
+}
+.mm-t1 {
+  display: block;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-md);
+}
+.mm-t2 {
+  display: block;
+  font-size: var(--font-min);
+  color: var(--text-3);
+  font-weight: 600;
+  margin-top: 1px;
+}
+/* usa la píldora lima del kit (.k-btn--primary); aquí sólo el tamaño compacto del chat */
+.mm-go {
+  height: 34px;
+  padding: 0 15px;
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* ---- ajustar metas ---- */
+.mm-goals-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-lg);
+  cursor: pointer;
+  text-align: left;
+}
+.mm-caret {
+  color: var(--text-3);
+}
+.mm-goals-body {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mm-goal {
+  display: grid;
+  grid-template-columns: 180px 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+.mm-goal .mm-bname {
+  padding-bottom: 10px;
+}
+.mm-gfield {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-sm);
+  color: var(--text-3);
+  font-weight: 600;
+}
+.mm-gsave {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .mm-hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .mm-grid {
+    grid-template-columns: 1fr;
+  }
+  .mm-brand {
+    grid-template-columns: 1fr auto;
+  }
+  .mm-brand .mm-bprog {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .mm-goal {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mm-goal .mm-bname {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .mm-gsave {
+    grid-column: 1 / -1;
+  }
+}

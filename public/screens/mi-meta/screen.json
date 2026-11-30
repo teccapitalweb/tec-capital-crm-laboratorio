@@ -1,0 +1,9 @@
+{
+  "id": "mi-meta",
+  "title": "Mi meta",
+  "visibility": "live",
+  "nav": { "group": "Resultados", "icon": "target", "label": "Mi meta", "order": 50 },
+  "roles": ["admin", "agent"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}
