@@ -1,6 +1,6 @@
 # El siguiente paso de venta, redactado por la IA
 
-**Estado:** **construido en el árbol de trabajo, sin publicar** (rama por crear al aprobar; `npm run check` limpio, `test/siguiente-paso.test.mjs` y `test/ui/siguiente-paso.spec.mjs` en verde, comprobado a mano en un servidor local). Módulo `server/modules/siguiente-paso/`, tarjeta en el chat (`public/que-toca.js` + sección en `public/tinta-atencion.css`). **Sin esquema nuevo** (el borrador vive en memoria). Nada sale a clientes sin que una persona lo envíe. **Falta probarlo con la IA real en producción** (el motor simulado no redacta; degrada con elegancia).
+**Estado:** **publicado en `main` el 30 nov 2026** (commit `dbcfc67`; sin esquema nuevo; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/api/siguiente-paso/conversations/:id` 401, el `que-toca.js` servido trae la tarjeta `sp-card`, `/mcp` 401; `npm run check` limpio, `test/siguiente-paso.test.mjs` y `test/ui/siguiente-paso.spec.mjs` en verde, comprobado a mano en un servidor local). Módulo `server/modules/siguiente-paso/`, tarjeta en el chat (`public/que-toca.js` + sección en `public/tinta-atencion.css`). **Sin esquema nuevo** (el borrador vive en memoria). Nada sale a clientes sin que una persona lo envíe. **Falta probarlo con la IA real en producción** (el motor simulado no redacta; degrada con elegancia).
 
 ## Por qué
 
