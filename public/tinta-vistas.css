@@ -3959,8 +3959,8 @@
   grid-template-columns: minmax(0, 1fr) max-content;
   grid-template-rows: max-content max-content max-content max-content minmax(120px, 1fr) max-content;
   grid-template-areas:
-    'head head'
-    'chips lc'
+    'head lc'
+    'chips chips'
     'ctx sum'
     'win win'
     'hist hist'
@@ -3969,8 +3969,8 @@
 .workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
   grid-template-rows: max-content max-content max-content max-content max-content minmax(120px, 1fr) max-content;
   grid-template-areas:
-    'head head'
-    'chips lc'
+    'head lc'
+    'chips chips'
     'ctx ctx'
     'sum sum'
     'win win'
@@ -3990,8 +3990,8 @@
 .workspace:not(.customer-skin) .chat.info-closed {
   grid-template-rows: max-content max-content minmax(120px, 1fr) max-content;
   grid-template-areas:
-    'head head'
-    'chips lc'
+    'head lc'
+    'chips chips'
     'hist hist'
     'bottom bottom';
 }
@@ -4507,4 +4507,41 @@ html[data-night] body {
    canal tal cual (ya aclarado en tokens.css) */
 .workspace:not(.customer-skin)[data-theme='dark'] .chat-person .channel-name {
   color: var(--channel);
+}
+
+/* ---- Cabecera del chat en dos filas (29 nov 2026, docs/PLAN_LA_CHARLA_MANDA.md): el estado sube a la fila del nombre,
+   junto a Buscar y Ver ficha (sólo icono, con su nombre al pasar el cursor); los chips tienen la fila entera. */
+@media (min-width: 681px) {
+  .workspace:not(.customer-skin) .chat > .chat-head {
+    padding-bottom: var(--space-2);
+  }
+  .workspace:not(.customer-skin) .chat > .lc-bar {
+    align-self: center;
+    padding: 0 0 var(--space-2) var(--space-3);
+  }
+  .workspace:not(.customer-skin) .chat-head-tools .icon-btn {
+    width: var(--control);
+    min-width: var(--control);
+    padding: 0;
+  }
+  .workspace:not(.customer-skin) .chat-head-label {
+    display: none;
+  }
+  .workspace:not(.customer-skin) .chat-chips {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    padding-bottom: var(--space-2);
+  }
+  .workspace:not(.customer-skin) .chat-chips .chip.lilac {
+    flex: 0 1 auto;
+    max-width: 460px;
+    min-width: 0;
+  }
+  .workspace:not(.customer-skin) .chat-chips .chip.lilac > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workspace:not(.customer-skin) .chat-chips .chip.ghost {
+    flex: 0 0 auto;
+  }
 }

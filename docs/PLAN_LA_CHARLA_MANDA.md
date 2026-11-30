@@ -28,6 +28,10 @@ Medido en el servidor local a 1916 × 900: el historial pasa de unos 370 px a **
 
 Al verlo el dueño en producción con las tiras desplegadas («Ver menos»), los chips repetían lo mismo que las tiras y la fila se partía en dos. Desde el commit `1618d44` (publicado en `main` el mismo día): con las tiras desplegadas sólo quedan la etapa y «Ver menos»; el chip del curso se limita a 300 px con puntos suspensivos.
 
+## Segundo ajuste del 29 nov 2026: la cabecera en dos filas
+
+El dueño, en producción y en noche, pidió «mejorar el espacio» de la cabecera: con el curso, la etapa, el resumen, la ventana y el estado, los chips se partían en dos filas y el curso se recortaba. Desde 681 px el estado (Abierta · Dejar pendiente · Resolver) sube a la fila del nombre, junto a Buscar y Ver ficha, que pasan a sólo icono (su nombre sigue al pasar el cursor y para el lector de pantalla); los chips tienen la fila entera, en una sola línea, y el chip del curso crece hasta 460 px antes de recortarse. La rejilla del chat queda `'head lc' / 'chips chips'` (sección 18 de `tinta-vistas.css`). Celular sin cambios.
+
 ## Límites conocidos
 
 - En celular las tiras también nacen plegadas tras los chips; «Ver más» las muestra.
