@@ -113,8 +113,95 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
           : it.action === 'followup'
             ? `<button type="button" class="btn" data-template="schedule">Mandar fechas</button><button type="button" class="btn primary" data-action="qr-open">Respuestas rápidas</button>`
             : `<button type="button" class="btn primary" data-action="qt-act" data-id="${esc(it.id)}" data-act="${esc(it.action)}">${esc(it.actionLabel)}</button>`;
-    box.innerHTML = `<div class="qt-next ${esc(it.kind)}" role="group" aria-label="Qué toca ahora en esta conversación">${icon(ICON[it.kind] || 'zap')}<span><b>${esc(it.label)}</b><small>${esc(hint(it))}</small></span><span class="qt-next-actions">${second}</span></div>`;
+    box.innerHTML = `<div class="qt-next ${esc(it.kind)}" role="group" aria-label="Qué toca ahora en esta conversación">${icon(ICON[it.kind] || 'zap')}<span><b>${esc(it.label)}</b><small>${esc(hint(it))}</small></span><span class="qt-next-actions">${second}</span></div><div class="sp-slot" id="conv-next-sp"></div>`;
     window.lucide?.createIcons({ attrs: { 'stroke-width': 1.7 } });
+    mountNext(id);
+  }
+
+  // «Siguiente paso de venta» (docs/PLAN_SIGUIENTE_PASO.md): bajo la franja, la IA redacta el mensaje para retomar a quien
+  // se quedó callado (sólo precio / lo pensó / sin respuesta). Redactar cuesta IA y es a petición; enviar lo hace el
+  // compositor de siempre (una persona). Estado por conversación en memoria.
+  const spByConv = new Map();
+  const rich = t =>
+    esc(String(t || ''))
+      .replace(/\n/g, '<br>')
+      .replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  function spCardHtml(id, v, ui) {
+    if (!v || !v.eligible || (ui && ui.state === 'hidden')) return '';
+    const name = esc(firstNameOf(v.customerName));
+    const head = `<div class="sp-head"><span class="sp-spark">${icon('sparkles')}</span><b>Siguiente paso</b><span class="sp-ia">Automatización · IA</span></div>`;
+    if (ui && ui.state === 'loading')
+      return `<div class="sp-card" data-id="${esc(id)}">${head}<p class="sp-reason">${icon('loader-circle')} Redactando con la IA…</p></div>`;
+    if (ui && ui.state === 'off')
+      return `<div class="sp-card" data-id="${esc(id)}">${head}<p class="sp-reason">${esc(ui.detail || 'La IA no dejó un mensaje.')}</p><div class="sp-acts"><button type="button" class="btn" data-action="qt-sp-draft" data-id="${esc(id)}">Reintentar</button><button type="button" class="btn ghost" data-action="qt-sp-dismiss" data-id="${esc(id)}">Cerrar</button></div></div>`;
+    const draft = (ui && ui.draft) || v.draft;
+    if (draft)
+      return `<div class="sp-card" data-id="${esc(id)}">${head}<div class="sp-label">Así le llega</div><div class="sp-preview">${rich(draft.text)}</div><div class="sp-acts"><button type="button" class="btn primary" data-action="qt-sp-send" data-id="${esc(id)}">${icon('send')} Enviar</button><button type="button" class="btn" data-action="qt-sp-edit" data-id="${esc(id)}">Editar y enviar</button><button type="button" class="btn ghost" data-action="qt-sp-regen" data-id="${esc(id)}">${icon('refresh-cw')} Otra versión</button><button type="button" class="btn ghost" data-action="qt-sp-dismiss" data-id="${esc(id)}">Descartar</button></div><p class="sp-note">Redactado con el precio, la promoción y las fechas del catálogo. Nunca inventa datos ni confirma pagos. Tú decides antes de enviar; cuenta contra tu tope mensual de IA.</p></div>`;
+    return `<div class="sp-card sp-idle" data-id="${esc(id)}">${head}<p class="sp-reason">La IA puede redactar el mensaje para retomar a <b>${name}</b>.</p><div class="sp-acts"><button type="button" class="btn primary" data-action="qt-sp-draft" data-id="${esc(id)}">${icon('sparkles')} Redactar siguiente paso</button><button type="button" class="btn ghost" data-action="qt-sp-dismiss" data-id="${esc(id)}">Ahora no</button></div></div>`;
+  }
+  const firstNameOf = n =>
+    String(n || '')
+      .trim()
+      .split(/\s+/)[0] || 'esta persona';
+  function spRender(id) {
+    const slot = $('#conv-next-sp');
+    if (!slot || $('#conv-next')?.dataset.id !== id) return;
+    const ui = spByConv.get(id);
+    slot.innerHTML = spCardHtml(id, ui?.view, ui);
+    window.lucide?.createIcons({ attrs: { 'stroke-width': 1.7 } });
+  }
+  async function mountNext(id) {
+    let ui = spByConv.get(id);
+    if (!ui || !ui.view) {
+      try {
+        const view = await api('/api/siguiente-paso/conversations/' + id);
+        ui = { ...(spByConv.get(id) || {}), view };
+        spByConv.set(id, ui);
+      } catch {
+        return;
+      }
+    }
+    spRender(id);
+  }
+  async function spGenerate(id) {
+    const ui = spByConv.get(id) || {};
+    spByConv.set(id, { ...ui, state: 'loading' });
+    spRender(id);
+    try {
+      const r = await api('/api/siguiente-paso/conversations/' + id + '/draft', { method: 'POST', body: {} });
+      if (r.draft) spByConv.set(id, { ...spByConv.get(id), state: 'ready', draft: r.draft });
+      else spByConv.set(id, { ...spByConv.get(id), state: 'off', detail: r.detail });
+    } catch (e) {
+      spByConv.set(id, { ...spByConv.get(id), state: 'off', detail: e.message || 'No se pudo redactar.' });
+    }
+    spRender(id);
+  }
+  function spSend(id, editOnly) {
+    const ui = spByConv.get(id);
+    const text = ui?.draft?.text || ui?.view?.draft?.text;
+    if (!text || state.selected !== id) return;
+    const ta = document.getElementById('message-input');
+    state.drafts[id] = text;
+    if (ta) {
+      ta.value = text;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (editOnly) {
+      ta?.focus();
+      return;
+    }
+    document.getElementById('message-form')?.requestSubmit();
+    spByConv.set(id, { ...ui, state: 'hidden' });
+    spRender(id);
+  }
+  async function spDismiss(id) {
+    spByConv.set(id, { ...(spByConv.get(id) || {}), state: 'hidden' });
+    spRender(id);
+    try {
+      await api('/api/siguiente-paso/conversations/' + id + '/dismiss', { method: 'POST', body: {} });
+    } catch {
+      // sin conexión: queda oculto sólo en esta vista
+    }
   }
   const hint = it =>
     ({
@@ -154,6 +241,10 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
     }
     const id = element.dataset.id;
     if (!id) return;
+    if (name === 'qt-sp-draft' || name === 'qt-sp-regen') return spGenerate(id);
+    if (name === 'qt-sp-send') return spSend(id, false);
+    if (name === 'qt-sp-edit') return spSend(id, true);
+    if (name === 'qt-sp-dismiss') return spDismiss(id);
     if (name === 'qt-open') {
       await open(id);
       return;

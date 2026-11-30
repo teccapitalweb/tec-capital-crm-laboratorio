@@ -3004,6 +3004,102 @@
   }
 }
 
+/* ============ Siguiente paso de venta (docs/PLAN_SIGUIENTE_PASO.md) ============
+   Bajo la franja de «Qué toca ahora», la IA redacta el mensaje para retomar a quien se quedó callado; el equipo lo
+   revisa y lo envía con el compositor de siempre. Tokens, así hereda el modo oscuro. */
+.workspace:not(.customer-skin) .sp-slot:empty {
+  display: none;
+}
+.workspace:not(.customer-skin) .sp-card {
+  margin-top: var(--space-3);
+  padding: var(--space-5);
+  border: 1.5px solid var(--lime);
+  border-radius: var(--radius-block);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-3);
+}
+.workspace:not(.customer-skin) .sp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.workspace:not(.customer-skin) .sp-spark {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-2);
+  background: var(--lime);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.workspace:not(.customer-skin) .sp-spark svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace:not(.customer-skin) .sp-head b {
+  font-size: var(--font-md);
+}
+.workspace:not(.customer-skin) .sp-ia {
+  margin-left: auto;
+  background: var(--lilac);
+  color: var(--ink);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+}
+.workspace:not(.customer-skin) .sp-label {
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.workspace:not(.customer-skin) .sp-preview {
+  background: var(--mint);
+  color: var(--ink);
+  border-radius: var(--radius-block);
+  border-bottom-left-radius: var(--radius-2);
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-md);
+  line-height: 1.5;
+  justify-self: start;
+  max-width: 100%;
+}
+.workspace:not(.customer-skin) .sp-reason {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .sp-reason svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace:not(.customer-skin) .sp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .sp-acts .btn {
+  min-height: var(--touch);
+}
+.workspace:not(.customer-skin) .sp-acts .btn svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace:not(.customer-skin) .sp-acts .btn.ghost {
+  background: transparent;
+}
+.workspace:not(.customer-skin) .sp-note {
+  color: var(--text-3);
+  font-size: var(--font-min);
+  line-height: 1.5;
+}
+
 /* ============ Más aire en el chat (docs/PLAN_MAS_AIRE.md, 28 nov 2026) ============
    El dueño: «todo se ve muy junto». La conversación manda: una sola barra con quién atiende y las herramientas de uso
    diario («Más» guarda el resto), la vista previa del material flota sobre el historial en vez de empujarlo, más
