@@ -1,6 +1,6 @@
 # Mi meta: el tablero del vendedor
 
-**Estado:** **construido en el árbol de trabajo, sin publicar** (rama por crear al aprobar; `npm run check` limpio, `test/metas.test.mjs` y `test/ui/mi-meta.spec.mjs` en verde, comprobado a mano en un servidor local en claro y oscuro). Módulo `server/modules/metas/`, pantalla `public/screens/mi-meta/`, migración con nombre `metas/0001-goals`. Nada sale a clientes.
+**Estado:** **publicado en `main` el 30 nov 2026** (commit `59afbe1`; esquema `41+42.068c8bf3`; comprobado sin sesión: `/api/health` con el esquema nuevo, `/crm` 200, `mi-meta` en `/screens/index.json`, `/api/metas` 401, `/mcp` 401; `npm run check` limpio, `test/metas.test.mjs` y `test/ui/mi-meta.spec.mjs` en verde, comprobado a mano en un servidor local en claro y carbón). Módulo `server/modules/metas/`, pantalla `public/screens/mi-meta/`, migración con nombre `metas/0001-goals`. Nada sale a clientes.
 
 ## Por qué
 
