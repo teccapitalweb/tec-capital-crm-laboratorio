@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { buildVerdicts, estimate, dayKey, daysBetween, keyMs, VERDICTS } from '../server/ads-engine.mjs';
 
 const TODAY = '2026-11-10',
@@ -414,8 +415,61 @@ test('Pauta por API: acceso, captura diaria, veredictos, acciones atendidas, dec
     true,
     'administración ve todas las marcas',
   );
+  // Retorno: une el gasto de la pauta con las ventas por edición. edA tiene capturado hoy 200000 y ayer 90000 (=290000
+  // «desde el lanzamiento»); le sembramos UN pedido PAGADO de 50000 (conexión con foreign_keys=OFF para no tener que
+  // crear contacto/oportunidad/conversación). El retorno nunca inventa ventas: edB sigue con 0.
+  {
+    const d = new DatabaseSync(join(dir, 'laboratorio.sqlite'), { timeout: 5000 });
+    d.exec('PRAGMA foreign_keys=OFF');
+    const t = Date.now();
+    d.prepare(
+      'INSERT INTO orders(id,reference,brand_id,contact_id,opportunity_id,conversation_id,course_id,edition_id,amount_cents,currency,status,source,expires_at,paid_at,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).run(
+      randomUUID(),
+      'RETORNO-1',
+      'globalvet',
+      'c-x',
+      'o-x',
+      'conv-x',
+      'aves',
+      edA.id,
+      50000,
+      'MXN',
+      'paid',
+      'agent',
+      t + day,
+      t,
+      1,
+      t,
+      t,
+    );
+    d.close();
+  }
+  await call('/api/ads/results', client.cookie, undefined, 'GET', 403); // los clientes no
+  const ret = await call('/api/ads/results?brand=globalvet', trafi.cookie);
+  const ga = ret.rows.find(r => r.editionId === edA.id),
+    gb = ret.rows.find(r => r.editionId === edB.id);
+  assert.deepEqual(
+    [ga.spendCents, ga.paidCount, ga.paidCents],
+    [290000, 1, 50000],
+    'edA: gasto desde el lanzamiento y la venta pagada',
+  );
+  assert.deepEqual(
+    [gb.spendCents, gb.paidCount, gb.paidCents],
+    [80050, 0, 0],
+    'edB: con gasto pero sin ventas, no se inventan',
+  );
+  assert.equal(ret.summary.spendCents, 290000 + 80050);
+  assert.equal(ret.summary.paidCents, 50000);
+  assert.ok(!ret.rows.some(r => r.editionId === edO.id), 'sólo las marcas del trafiquer');
+  assert.equal(
+    (await call('/api/ads/results?brand=globalvet&range=30d', trafi.cookie)).rows.some(r => r.editionId === edA.id),
+    true,
+  );
+
   // quitar la función corta el acceso de inmediato
   await call('/api/ads/access', admin.cookie, { userId: tId, enabled: false }, 'PUT');
+  await call('/api/ads/results', trafi.cookie, undefined, 'GET', 403);
   await call('/api/ads/overview', trafi.cookie, undefined, 'GET', 403);
   assert.equal(daysBetween('2026-11-10', '2026-11-24'), 14);
 });

@@ -173,6 +173,98 @@ export function createAds({ db, crm, body, json, audit, now = Date.now }) {
     };
   }
 
+  // ---- retorno: une el gasto de la pauta con las ventas, por edición (docs/PLAN_PAUTA.md, «Retorno»). Sólo lectura y sin
+  // esquema nuevo: gasto y mensajes de ad_captures, leads de conversations (y los de anuncio: referral IS NOT NULL),
+  // inscritos de enrollments y ventas PAGADAS de orders, todo por edition_id (el puente que ya comparten Pauta y ventas).
+  // `range`: 'launch' (desde el lanzamiento, por omisión) o '30d' (últimos 30 días, acotando gasto por día de captura,
+  // leads por created_at y ventas por paid_at). Nunca inventa: una edición sin ventas se muestra con su ROAS bajo.
+  function results(user, brand, range) {
+    requireAds(user);
+    const ids = brandIds(user, brand),
+      d = dataset(ids),
+      win = range === '30d',
+      cutoffMs = win ? now() - 30 * DAY : 0,
+      cutoffKey = win ? dayKey(cutoffMs) : null;
+    const leadQ = db.prepare(
+        'SELECT count(*) n FROM conversations WHERE edition_id=?' + (win ? ' AND created_at>=?' : ''),
+      ),
+      adLeadQ = db.prepare(
+        'SELECT count(*) n FROM conversations WHERE edition_id=? AND referral IS NOT NULL' +
+          (win ? ' AND created_at>=?' : ''),
+      ),
+      paidQ = db.prepare(
+        "SELECT count(*) n,COALESCE(SUM(amount_cents),0) cents FROM orders WHERE edition_id=? AND status='paid'" +
+          (win ? ' AND paid_at>=?' : ''),
+      ),
+      reviewQ = db.prepare(
+        "SELECT count(*) n,COALESCE(SUM(amount_cents),0) cents FROM orders WHERE edition_id=? AND status='review'" +
+          (win ? ' AND created_at>=?' : ''),
+      );
+    const one = (q, id) => (win ? q.get(id, cutoffMs) : q.get(id));
+    const rows = [];
+    for (const e of d.all) {
+      const caps = d.caps[e.id] || {};
+      let spend = 0,
+        messages = 0;
+      for (const [day, v] of Object.entries(caps))
+        if (!cutoffKey || day >= cutoffKey) {
+          spend += v.spend;
+          messages += v.messages;
+        }
+      const enrolled = (d.timesOf[e.id] || []).filter(t => !win || t >= cutoffMs).length,
+        leads = one(leadQ, e.id).n,
+        adLeads = one(adLeadQ, e.id).n,
+        paid = one(paidQ, e.id),
+        review = one(reviewQ, e.id);
+      if (!spend && !messages && !leads && !enrolled && !paid.n && !review.n) continue;
+      rows.push({
+        editionId: e.id,
+        brandId: e.brand_id,
+        brandName: e.brand_name,
+        course: e.course_title,
+        edition: e.name,
+        startKey: e.startKey,
+        spendCents: spend,
+        messages,
+        leads,
+        adLeads,
+        enrolled,
+        paidCount: paid.n,
+        paidCents: paid.cents,
+        reviewCount: review.n,
+        reviewCents: review.cents,
+      });
+    }
+    rows.sort((a, b) => b.spendCents - a.spendCents || b.paidCents - a.paidCents);
+    const summary = rows.reduce(
+      (s, r) => {
+        for (const k of Object.keys(s)) s[k] += r[k];
+        return s;
+      },
+      {
+        spendCents: 0,
+        messages: 0,
+        leads: 0,
+        adLeads: 0,
+        enrolled: 0,
+        paidCount: 0,
+        paidCents: 0,
+        reviewCount: 0,
+        reviewCents: 0,
+      },
+    );
+    return {
+      range: win ? '30d' : 'launch',
+      today: d.today,
+      rows,
+      summary,
+      brands: crm
+        .brandsFor(user)
+        .filter(b => ids.includes(b.id))
+        .map(b => ({ id: b.id, name: b.name })),
+    };
+  }
+
   // ---- captura diaria
   function captureRows(user, brand, day) {
     requireAds(user);
@@ -504,6 +596,10 @@ export function createAds({ db, crm, body, json, audit, now = Date.now }) {
     }
     if (path === '/api/ads/overview' && req.method === 'GET') {
       json(res, 200, overview(user, p.get('brand')));
+      return true;
+    }
+    if (path === '/api/ads/results' && req.method === 'GET') {
+      json(res, 200, results(user, p.get('brand'), p.get('range')));
       return true;
     }
     if (path === '/api/ads/capture') {

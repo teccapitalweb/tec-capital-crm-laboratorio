@@ -6,6 +6,7 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
     admin = () => state.user?.role === 'admin';
   const TABS = [
     ['campaigns', 'Campañas'],
+    ['results', 'Retorno'],
     ['capture', 'Captura diaria'],
     ['decisions', 'Decisiones del gerente'],
     ['report', 'Reporte'],
@@ -14,7 +15,8 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
     sub = 'campaigns',
     filter = 'all',
     data = {},
-    day = '';
+    day = '',
+    range = 'launch';
   const money = c =>
     c === null || c === undefined
       ? '—'
@@ -45,6 +47,8 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
   async function load() {
     const q = brandParam();
     if (sub === 'campaigns') data.overview = await api('/api/ads/overview' + q);
+    if (sub === 'results')
+      data.results = await api('/api/ads/results' + (q ? q + '&' : '?') + 'range=' + encodeURIComponent(range));
     if (sub === 'capture')
       data.capture = await api('/api/ads/capture' + (q ? q + '&' : '?') + 'day=' + encodeURIComponent(day || ''));
     if (sub === 'decisions') {
@@ -227,6 +231,38 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
       }`;
   }
 
+  // ---- Retorno: el gasto de la pauta junto a las ventas que produjo (ROAS, costo por venta y por lead), por edición.
+  const roasChip = (spendCents, revCents) => {
+    if (!spendCents) return chip('—');
+    const r = revCents / spendCents,
+      k = r >= 3 ? 'good' : r >= 1.5 ? 'high' : 'urgent';
+    return chip(r.toFixed(1) + '×', k);
+  };
+  const per = (spendCents, n) => (n ? money(Math.round(spendCents / n)) : '—');
+  function resultsHtml() {
+    const r = data.results;
+    if (!r) return '<div class="loading-message">Cargando…</div>';
+    const s = r.summary,
+      toggle = `<div class="crm-toolbar"><p>El gasto de la pauta junto a las ventas que produjo, por edición. Sólo lectura; las ventas son pedidos <strong>pagados</strong>.</p><div class="actions"><button type="button" class="btn ${range === 'launch' ? 'primary' : ''}" data-action="ads-range" data-id="launch">Desde el lanzamiento</button><button type="button" class="btn ${range === '30d' ? 'primary' : ''}" data-action="ads-range" data-id="30d">Últimos 30 días</button></div></div>`;
+    if (!r.rows.length)
+      return `${toggle}<div class="crm-empty">${icon('megaphone')}<h3>Sin datos todavía</h3><p>Cuando una edición tenga pauta capturada o ventas, su retorno aparece aquí.</p></div>`;
+    const strip = `<div class="ads-chips">${chip('Gasto ' + money(s.spendCents))}${chip('Ingreso ' + money(s.paidCents))}<span class="ops-chip ${s.spendCents ? (s.paidCents / s.spendCents >= 3 ? 'good' : s.paidCents / s.spendCents >= 1.5 ? 'high' : 'urgent') : ''}">ROAS ${s.spendCents ? (s.paidCents / s.spendCents).toFixed(1) + '×' : '—'}</span>${chip('Costo por venta ' + per(s.spendCents, s.paidCount))}${chip('Costo por lead ' + per(s.spendCents, s.leads))}${chip(s.paidCount + ' venta' + (s.paidCount === 1 ? '' : 's'))}${s.reviewCount ? chip(s.reviewCount + ' por validar', 'high') : ''}</div>`;
+    const byBrand = [...new Set(r.rows.map(x => x.brandName))];
+    const panels = byBrand
+      .map(
+        b =>
+          `<section class="crm-panel"><h2>${esc(b)}</h2><div class="ads-sheet-wrap"><table class="ads-sheet"><thead><tr><th>Curso · edición</th><th>Abre</th><th class="num">Gasto</th><th class="num">Leads</th><th class="num">Inscritos</th><th class="num">Ventas</th><th class="num">Ingreso</th><th class="num">Costo/venta</th><th class="num">ROAS</th></tr></thead><tbody>${r.rows
+            .filter(x => x.brandName === b)
+            .map(
+              x =>
+                `<tr><td><strong>${esc(x.course)}</strong><small>${esc(x.edition)}${x.adLeads ? ' · ' + x.adLeads + ' de anuncio' : ''}</small></td><td>${esc(short(x.startKey))}</td><td class="num">${money(x.spendCents)}</td><td class="num">${x.leads}</td><td class="num">${x.enrolled}</td><td class="num"><b>${x.paidCount}</b>${x.reviewCount ? ` <span class="high">+${x.reviewCount} por validar</span>` : ''}</td><td class="num">${money(x.paidCents)}</td><td class="num">${x.spendCents && !x.paidCount ? '<span class="bad">sin ventas</span>' : per(x.spendCents, x.paidCount)}</td><td class="num">${roasChip(x.spendCents, x.paidCents)}</td></tr>`,
+            )
+            .join('')}</tbody></table></div></section>`,
+      )
+      .join('');
+    return `${toggle}${strip}${panels}`;
+  }
+
   // ---- Acceso (administración)
   function accessHtml() {
     const a = data.access;
@@ -239,13 +275,15 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
     const body =
       sub === 'campaigns'
         ? campaignsHtml()
-        : sub === 'capture'
-          ? captureHtml()
-          : sub === 'decisions'
-            ? decisionsHtml()
-            : sub === 'report'
-              ? reportHtml()
-              : accessHtml();
+        : sub === 'results'
+          ? resultsHtml()
+          : sub === 'capture'
+            ? captureHtml()
+            : sub === 'decisions'
+              ? decisionsHtml()
+              : sub === 'report'
+                ? reportHtml()
+                : accessHtml();
     const pend = data.overview?.pendingDecisions || 0;
     return `<div class="ads-tabs" role="tablist">${tabs.map(([id, t]) => `<button type="button" role="tab" aria-selected="${sub === id}" data-action="ads-sub" data-id="${id}" class="${sub === id ? 'active' : ''}">${esc(t)}${id === 'decisions' && pend ? ` <span class="ops-counter">${pend}</span>` : ''}</button>`).join('')}</div>${body}`;
   }
@@ -258,6 +296,10 @@ window.createAdsUI = function ({ state, api, esc, icon, showModal, toast }) {
     if (name === 'ads-filter') {
       filter = el.dataset.id;
       return 'draw';
+    }
+    if (name === 'ads-range') {
+      range = el.dataset.id === '30d' ? '30d' : 'launch';
+      return 'reload';
     }
     if (name === 'ads-save') {
       return await save();
