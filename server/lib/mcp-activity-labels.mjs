@@ -13,6 +13,7 @@ export const TOOL_LABELS = Object.freeze({
   ver_conversacion: 'Leyó los mensajes de una conversación',
   listar_conocimiento: 'Consultó el conocimiento del asistente',
   proponer_conocimiento: 'Propuso una respuesta al conocimiento (borrador)',
+  proponer_caso_evaluacion: 'Añadió un caso al banco de evaluación',
   preguntas_sin_respuesta: 'Consultó las preguntas sin respuesta',
   actualizar_apertura: 'Modificó una apertura',
   listar_sesiones: 'Consultó las sesiones de una apertura',
@@ -83,6 +84,7 @@ export const TOOL_LABELS = Object.freeze({
 // Qué es la entidad que la herramienta audita (la parte central de la acción de auditoría: «mcp.flow.create» → flow).
 export const ENTITY_LABELS = Object.freeze({
   knowledge: 'Respuesta del conocimiento',
+  eval_case: 'Caso del banco de evaluación',
   edition: 'Apertura',
   course: 'Curso',
   flow: 'Recorrido',

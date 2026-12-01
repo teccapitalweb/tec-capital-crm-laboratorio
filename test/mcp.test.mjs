@@ -53,6 +53,7 @@ test('las herramientas del conector están bien descritas: nombre, permiso, esqu
     'preparar_subida_imagen',
     'programar_sesion',
     'proponer_accion',
+    'proponer_caso_evaluacion',
     'proponer_conocimiento',
     'retirar_propuesta',
   ]);
@@ -282,6 +283,7 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     ['listar_conversaciones', {}],
     ['listar_conocimiento', {}],
     ['proponer_conocimiento', { pregunta: '¿Dan constancia?', respuesta: 'Sí, al terminar el curso.' }],
+    ['proponer_caso_evaluacion', { mensaje: '¿Dan constancia?', intencion: 'certificate' }],
     ['actualizar_curso', { cursoId: 'aves', version: 1, temario: 'x' }],
   ])
     assert.match((await tool(reader, name, args)).error, /no tiene el permiso/, name);
@@ -571,6 +573,32 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     ).error,
     /no existe en esta marca/,
     'no liga una respuesta a un curso de otra marca',
+  );
+  // ---- 6b) banco de evaluación: el conector añade casos (sólo miden; no cambian respuestas), con al menos una expectativa
+  const caso = await tool(full, 'proponer_caso_evaluacion', {
+    mensaje: '¿Me dan constancia al terminar?',
+    titulo: 'Constancia · chats reales',
+    intencion: 'certificate',
+    fuente: 'knowledge',
+    etiquetas: 'chats reales',
+  });
+  const evalRow = db.prepare('SELECT * FROM eval_cases WHERE id=?').get(caso.casoId);
+  assert.equal(evalRow.brand_id, 'globalvet');
+  assert.equal(evalRow.expect_intent, 'certificate');
+  assert.equal(evalRow.tags, 'chats reales');
+  assert.match(caso.nota, /banco de evaluación/);
+  assert.match(
+    (await tool(full, 'proponer_caso_evaluacion', { mensaje: 'hola, ¿me dan constancia?' })).error,
+    /al menos un resultado esperado/,
+    'sin expectativa no hay caso',
+  );
+  assert.match(
+    (await tool(full, 'proponer_caso_evaluacion', { mensaje: 'x', intencion: 'inventada' })).error,
+    /Intención no válida|mínimo 3/,
+  );
+  assert.match(
+    (await tool(full, 'proponer_caso_evaluacion', { mensaje: '¿Aplica?', intencion: 'price', cursoId: foreign })).error,
+    /no existe en esta marca/,
   );
   // ---- 7) conversaciones y contactos, sólo de la marca de la llave
   const ana = await call('/api/auth/register', '', { username: 'ana', name: 'Ana Pérez', password }),

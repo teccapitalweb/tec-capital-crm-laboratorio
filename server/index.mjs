@@ -415,6 +415,8 @@ const scheduled = createScheduled({
 const appointments = createAppointments({ db, crm, accessConversation, scheduled, broadcast, body, json, audit, rate }); // conocimiento por lote (borradores), sólo administración
 // Banco de evaluación (server/evaluation.mjs): casos esperados del motor, ejecutados con la simulación sin efectos.
 const evaluation = createEvaluation({ db, crm, replies, provider: aiProvider, body, json, audit });
+// El conector puede añadir casos al banco de evaluación (proponer_caso_evaluacion); se crea después del conector.
+mcp.useEvaluation(evaluation);
 const automation = createAutomation({
   db,
   onChange: step => {

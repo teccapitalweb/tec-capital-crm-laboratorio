@@ -137,6 +137,31 @@ const BASE_TOOLS = [
     ),
   },
   {
+    name: 'proponer_caso_evaluacion',
+    scope: 'knowledge',
+    annotations: write('Añadir un caso al banco de evaluación', false),
+    description:
+      'Agrega un caso al banco de evaluación de la marca (Operación → Evaluación): lo que escribe un cliente y lo que el asistente debería hacer. No cambia cómo responde el asistente; sólo sirve para medirlo. Escribe el mensaje como lo haría un cliente, sin nombres ni teléfonos. Indica al menos una expectativa (intencion, accion, fuente o texto).',
+    inputSchema: obj(
+      {
+        mensaje: { type: 'string', description: 'Lo que escribe el cliente (3 a 500 caracteres).' },
+        titulo: { type: 'string', description: 'Nombre corto del caso.' },
+        intencion: {
+          type: 'string',
+          description:
+            'Intención esperada: price, schedule, syllabus, certificate, requirements, modality, recording, duration, payment, enroll, courses, objection, later, human, access, seats…',
+        },
+        accion: { type: 'string', enum: ['replied', 'suggested', 'escalated', 'skipped'] },
+        fuente: { type: 'string', enum: ['catalogue', 'knowledge', 'template', 'none'] },
+        debeIncluir: { type: 'string', description: 'Texto que la respuesta debe incluir.' },
+        noDebeIncluir: { type: 'string', description: 'Texto que la respuesta no debe incluir.' },
+        cursoId: { type: 'string', description: 'Sólo si el caso es de un curso en particular.' },
+        etiquetas: { type: 'string', description: 'Etiquetas separadas por comas, por ejemplo «chats reales».' },
+      },
+      ['mensaje'],
+    ),
+  },
+  {
     name: 'preguntas_sin_respuesta',
     scope: 'knowledge',
     annotations: read('Preguntas sin respuesta'),
@@ -371,6 +396,8 @@ export function createMcp({
   // Los módulos nuevos (server/modules/) se crean después del conector: server/index.mjs los entrega con useModules()
   // en cuanto existen, y cada herramienta los pide por nombre al usarlos.
   let moduleOf = () => null;
+  // Banco de evaluación (server/evaluation.mjs): se crea después del conector; index.mjs lo entrega con useEvaluation().
+  let evaluation = null;
   const has = (key, scope) => integrations.scopesOf(key).includes(scope);
   const local = (t, zone) => {
     if (t === null || t === undefined) return null;
@@ -849,6 +876,33 @@ export function createMcp({
         nota: 'Quedó como borrador. Una persona debe aprobarla en el CRM (Catálogo → Conocimiento) para que el asistente la use.',
       };
     },
+    // Banco de evaluación (server/evaluation.mjs): un caso describe lo que escribe un cliente y lo que el motor debería
+    // hacer. Sólo mide: no cambia respuestas ni toca conversaciones. `evaluation` llega con useEvaluation() desde index.mjs.
+    proponer_caso_evaluacion(key, a) {
+      if (!evaluation) throw fail(503, 'El banco de evaluación no está disponible en este servidor.');
+      const actor = actorOf(key),
+        made = evaluation.create(
+          {
+            brandId: key.brand_id,
+            inputText: a.mensaje,
+            title: a.titulo,
+            expectIntent: a.intencion || null,
+            expectAction: a.accion || null,
+            expectSource: a.fuente || null,
+            mustInclude: a.debeIncluir,
+            mustExclude: a.noDebeIncluir,
+            courseId: a.cursoId ? courseOf(key, a.cursoId).id : null,
+            tags: a.etiquetas,
+          },
+          actor,
+        );
+      audit(actor, 'mcp.eval_case.create', made.id);
+      return {
+        casoId: made.id,
+        titulo: made.title,
+        nota: 'Caso añadido al banco de evaluación. Correr la evaluación lo hace una persona en el CRM (Operación → Evaluación).',
+      };
+    },
     async actualizar_apertura(key, a) {
       const actor = actorOf(key),
         e =
@@ -1131,6 +1185,9 @@ export function createMcp({
   return {
     handle,
     tools: TOOLS,
+    useEvaluation(e) {
+      evaluation = e;
+    },
     useModules(get) {
       if (typeof get !== 'function') return;
       moduleOf = get;
