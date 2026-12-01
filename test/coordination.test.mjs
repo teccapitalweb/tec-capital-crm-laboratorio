@@ -292,6 +292,16 @@ test('coordinación académica por API: la venta confirmada entra sola a la aper
     d1.enrollments.every(r => r.status === 'enrolled' && /^TC-/.test(r.reference) && r.paid_at && r.conversation_id),
   );
   assert.equal(d1.enrollments[0].contact_name, 'Alumno 1');
+  // traspaso al coordinador: cada inscrito trae de dónde viene (vendedor) y si ya recibió sus accesos; y el resumen del grupo
+  assert.ok(
+    d1.enrollments.every(r => typeof r.delivered === 'boolean' && 'seller' in r),
+    'cada inscrito trae delivered y seller',
+  );
+  assert.ok(d1.group, 'la ficha trae el resumen del grupo');
+  assert.equal(d1.group.enrolled, 5);
+  assert.equal(d1.group.delivered + d1.group.pending, 5, 'con accesos + sin accesos = inscritos');
+  assert.equal(typeof d1.group.canSend, 'boolean');
+  assert.equal(typeof d1.group.accessReady, 'boolean');
   assert.equal(d1.canClose, true);
   assert.equal(
     (await call('/api/coordination/editions/edition-aves', agent.cookie)).canClose,

@@ -87,6 +87,12 @@ export function createCoordination({
   const useCalendar = fn => {
     calendarOf = fn;
   };
+  // Permisos (se inyecta con useAccess tras crear `access` en index.mjs): para saber si la persona puede enviar los
+  // accesos del grupo desde Coordinación. Sin él, el botón «Enviar accesos» no aparece.
+  let access = null;
+  const useAccess = a => {
+    access = a;
+  };
   // Modo real (docs/PLAN_MODO_REAL.md): una marca con clientes de verdad no recibe enlaces del calendario simulado
   // (nunca resuelven). No se generan para ella y, si una sesión ya traía uno de antes de encender el modo, el
   // recordatorio no lo manda: dice que el enlace se enviará por el chat.
@@ -354,12 +360,19 @@ export function createCoordination({
     transaction(db, () => ensurePayments(e));
     const enrollments = db
       .prepare(
-        `SELECT en.id,en.status,en.created_at,en.cancelled_at,en.cancel_reason,en.payment_plan,en.covered_session_id,o.reference,o.amount_cents,o.currency,o.paid_at,o.method,o.conversation_id,c.name contact_name,c.phone,c.email,
+        `SELECT en.id,en.status,en.created_at,en.cancelled_at,en.cancel_reason,en.payment_plan,en.covered_session_id,o.reference,o.amount_cents,o.currency,o.paid_at,o.method,o.conversation_id,o.created_by,o.source,usel.name seller_name,c.name contact_name,c.phone,c.email,
       (SELECT count(*) FROM attendance a JOIN edition_sessions s ON s.id=a.session_id WHERE a.enrollment_id=en.id AND a.status IN ('present','late')) attended,(SELECT count(*) FROM edition_sessions s WHERE s.edition_id=en.edition_id AND s.status='done') held,
-      (SELECT count(*) FROM session_payments sp WHERE sp.enrollment_id=en.id AND sp.status='paid') paidSessions,(SELECT count(*) FROM session_payments sp JOIN edition_sessions s2 ON s2.id=sp.session_id WHERE sp.enrollment_id=en.id AND sp.status='pending' AND s2.status='scheduled') pendingSessions
-      FROM enrollments en JOIN orders o ON o.id=en.order_id JOIN contacts c ON c.id=en.contact_id WHERE en.edition_id=? ORDER BY en.status,en.created_at`,
+      (SELECT count(*) FROM session_payments sp WHERE sp.enrollment_id=en.id AND sp.status='paid') paidSessions,(SELECT count(*) FROM session_payments sp JOIN edition_sessions s2 ON s2.id=sp.session_id WHERE sp.enrollment_id=en.id AND sp.status='pending' AND s2.status='scheduled') pendingSessions,
+      (SELECT EXISTS(SELECT 1 FROM course_access_deliveries d WHERE d.enrollment_id=en.id AND d.status='sent')) access_sent
+      FROM enrollments en JOIN orders o ON o.id=en.order_id JOIN contacts c ON c.id=en.contact_id LEFT JOIN users usel ON usel.id=o.created_by WHERE en.edition_id=? ORDER BY en.status,en.created_at`,
       )
-      .all(e.id);
+      .all(e.id)
+      .map(r => ({
+        ...r,
+        // Traspaso al coordinador: de dónde viene (quién lo vendió) y si ya recibió sus accesos.
+        delivered: r.access_sent === 1,
+        seller: r.seller_name || (r.source === 'bot' ? 'Asistente' : null),
+      }));
     const sessions = db
       .prepare('SELECT * FROM edition_sessions WHERE edition_id=? ORDER BY starts_at,number')
       .all(e.id)
@@ -380,9 +393,22 @@ export function createCoordination({
         "SELECT sp.*,s.number session_number,s.status session_status,o.reference order_reference,(SELECT x.reference FROM orders x WHERE x.session_id=sp.session_id AND x.enrollment_id=sp.enrollment_id AND x.status IN ('pending','review') LIMIT 1) open_reference FROM session_payments sp JOIN edition_sessions s ON s.id=sp.session_id LEFT JOIN orders o ON o.id=sp.order_id WHERE s.edition_id=? ORDER BY s.starts_at,s.number",
       )
       .all(e.id);
+    // El grupo, para el traspaso al coordinador: cuántos ya tienen sus accesos y a cuántos les faltan; si esta apertura
+    // tiene accesos escritos (para poder enviarlos) y si esta persona puede enviarlos (permiso sales.charge).
+    const accessRow = db.prepare('SELECT body FROM course_access WHERE edition_id=?').get(e.id);
+    const active = enrollments.filter(r => r.status === 'enrolled');
+    const deliveredCount = active.filter(r => r.delivered).length;
+    const group = {
+      enrolled: active.length,
+      delivered: deliveredCount,
+      pending: active.length - deliveredCount,
+      accessReady: Boolean(accessRow && String(accessRow.body || '').trim()),
+      canSend: Boolean(access && access.can(user, 'sales.charge', e.brand_id)),
+    };
     return {
       edition: summary(e),
       enrollments,
+      group,
       sessions,
       resources,
       events: recent,
@@ -1291,6 +1317,7 @@ export function createCoordination({
     markAttendance,
     tick,
     useCalendar,
+    useAccess,
     onPaymentConfirmed,
     onSessionDue,
     ensurePayments,

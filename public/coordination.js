@@ -123,8 +123,23 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     return `<div class="crm-toolbar"><p>Cada edición del catálogo es una apertura: mínimo de alumnos, inscritos que llegan solos con el pago confirmado, sesiones con enlace de videollamada, recordatorios, asistencia y cierre. ${st.enrolled} inscripciones activas · ${st.upcoming} sesiones por venir${st.sessionDue ? ' · ' + st.sessionDue + ' pagos de sesión pendientes' : ''}${st.surveyAnswers ? ' · ' + st.surveyAnswers + ' respuestas de encuesta' : ''}.</p></div><div class="ops-stats co-stats">${filters.map(([id, title, n]) => `<button type="button" data-action="co-filter" data-id="${id}" class="ops-stat ${statusFilter === id ? 'active' : ''}"><strong>${n}</strong><span>${title}</span></button>`).join('')}</div>${settingsPanel()}<form id="co-search-form" class="crm-toolbar co-search"><label class="search">${icon('search')}<input id="co-search" type="search" aria-label="Buscar apertura" placeholder="Curso, apertura, docente o responsable" value="${esc(query)}" autocomplete="off"></label></form><div id="co-results">${grid()}</div>${note('La API real de Google Calendar/Meet y el envío por WhatsApp oficial entran por el contrato de conectores cuando lleguen los accesos; en el laboratorio el enlace de videollamada es simulado y los recordatorios van por el canal simulado.')}`;
   }
   function enrollmentRow(r) {
-    const d = detail;
-    return `<div class="co-row"><div><strong>${esc(r.contact_name)}</strong><small>${esc([r.phone, r.email].filter(Boolean).join(' · ') || 'Sin datos de contacto')}</small>${r.status === 'cancelled' ? `<small>Baja ${stamp(r.cancelled_at)}: ${esc(r.cancel_reason)}</small>` : ''}</div><div>${chip(r.status === 'enrolled' ? 'Inscrito' : 'Baja', r.status === 'enrolled' ? 'good' : '')}${r.payment_plan === 'per_session' ? ' ' + chip('Por sesión · ' + r.paidSessions + ' pagada' + (r.paidSessions === 1 ? '' : 's') + (r.pendingSessions ? ' · ' + r.pendingSessions + ' pendiente' + (r.pendingSessions === 1 ? '' : 's') : ''), r.pendingSessions ? 'high' : 'good') : ''} <small>${esc(r.reference)} · ${money(r.amount_cents, r.currency)} · ${r.paid_at ? 'pagado ' + stamp(r.paid_at) : ''}</small><small>Asistencia: ${r.attended} de ${r.held} sesiones realizadas</small></div><div class="actions">${r.conversation_id ? btn('chat', 'Chat', r.conversation_id) : ''}${r.status === 'enrolled' && d.canClose ? btn('enroll-cancel', 'Baja', r.id) : ''}</div></div>`;
+    const d = detail,
+      g = d.group || {};
+    // Traspaso al coordinador: estado de los accesos del inscrito (lo que antes sólo se veía en Ventas → Accesos).
+    const accessChip =
+      r.status === 'enrolled'
+        ? r.delivered
+          ? chip('Accesos enviados', 'good')
+          : chip('Accesos pendientes', 'high')
+        : '';
+    const canSend = r.status === 'enrolled' && !r.delivered && g.accessReady && g.canSend;
+    return `<div class="co-row"><div><strong>${esc(r.contact_name)}</strong><small>${esc([r.phone, r.email].filter(Boolean).join(' · ') || 'Sin datos de contacto')}</small>${r.seller ? `<small>Vendió ${esc(r.seller)}</small>` : ''}${r.status === 'cancelled' ? `<small>Baja ${stamp(r.cancelled_at)}: ${esc(r.cancel_reason)}</small>` : ''}</div><div>${chip(r.status === 'enrolled' ? 'Inscrito' : 'Baja', r.status === 'enrolled' ? 'good' : '')}${accessChip}${r.payment_plan === 'per_session' ? ' ' + chip('Por sesión · ' + r.paidSessions + ' pagada' + (r.paidSessions === 1 ? '' : 's') + (r.pendingSessions ? ' · ' + r.pendingSessions + ' pendiente' + (r.pendingSessions === 1 ? '' : 's') : ''), r.pendingSessions ? 'high' : 'good') : ''} <small>${esc(r.reference)} · ${money(r.amount_cents, r.currency)} · ${r.paid_at ? 'pagado ' + stamp(r.paid_at) : ''}</small><small>Asistencia: ${r.attended} de ${r.held} sesiones realizadas</small></div><div class="actions">${r.conversation_id ? btn('chat', 'Chat', r.conversation_id) : ''}${canSend ? btn('send-access', 'Enviar accesos', r.id) : ''}${r.status === 'enrolled' && d.canClose ? btn('enroll-cancel', 'Baja', r.id) : ''}</div></div>`;
+  }
+  // Resumen del grupo para el traspaso: cuántos inscritos, cuántos con sus accesos y cuántos faltan.
+  function groupSummary() {
+    const g = detail.group;
+    if (!g || !g.enrolled) return '';
+    return `<div class="co-meta co-traspaso">${chip(g.enrolled + ' inscritos')}${chip(g.delivered + ' con accesos', 'good')}${g.pending ? chip(g.pending + ' sin accesos', 'high') : ''}${g.pending && !g.accessReady ? note('Escribe los accesos de esta apertura en Ventas → Accesos para poder enviarlos.') : ''}</div>`;
   }
   function sessionRow(s) {
     const a = s.attendance,
@@ -213,7 +228,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     return `<div class="ops-detail"><div class="ops-card-top">${chip(e.runLabel, KIND[e.run_status])}${chip(brandName(e.brand_id))}${chip(e.status === 'published' ? 'Publicada en catálogo' : e.status === 'draft' ? 'Borrador en catálogo' : 'Archivada')}</div><p>${esc(e.courseTitle)} · ${esc(e.name)} · ${e.starts_at ? day(e.starts_at) + (e.ends_at ? ' a ' + day(e.ends_at) : '') : 'fecha por definir'} · ${MODALITY[e.modality] || e.modality}${e.instructor ? ' · ' + esc(e.instructor) : ''}</p>${progress(e)}
       <div class="actions">${transitions}${note('Estados: planeada → abierta (al llegar al mínimo, sola si la automatización está activa) → en curso → cerrada. Cerrar o cancelar: administración o la persona responsable.')}</div>
       <form id="co-run-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><input type="hidden" name="expectedRevision" value="${e.run_revision}"><div class="co-inline"><label class="field">Mínimo de alumnos<input name="minStudents" type="number" min="0" max="500" value="${e.min_students}"></label><label class="field">Responsable<select name="coordinatorId" ${admin() || e.coordinator_id === state.user?.id ? '' : 'disabled'}>${staffOpts}</select></label></div><label class="field">Grupo de WhatsApp (enlace registrado, no creado)<input name="groupUrl" type="url" maxlength="500" value="${esc(e.group_url)}" placeholder="https://chat.whatsapp.com/…"></label><label class="field">Notas de coordinación<textarea name="note" rows="2" maxlength="1000">${esc(e.run_note)}</textarea></label><div class="actions"><button class="btn primary" type="submit">Guardar apertura</button></div></form>
-      <section class="co-section"><h3>Inscritos (${d.enrollments.filter(r => r.status === 'enrolled').length})</h3><div class="co-list">${d.enrollments.map(enrollmentRow).join('') || note('Todavía no hay inscripciones. Llegan solas al confirmar un pago (Operación → Pagos).')}</div></section>
+      <section class="co-section"><h3>Inscritos (${d.enrollments.filter(r => r.status === 'enrolled').length})</h3>${groupSummary()}<div class="co-list">${d.enrollments.map(enrollmentRow).join('') || note('Todavía no hay inscripciones. Llegan solas al confirmar un pago (Operación → Pagos).')}</div></section>
       <section class="co-section"><h3>Sesiones</h3><div class="co-list">${d.sessions.map(sessionRow).join('') || note('Sin sesiones. Programa la primera abajo.')}</div>${['closed', 'cancelled'].includes(e.run_status) ? '' : `<form id="co-session-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><div class="co-inline"><label class="field">Título<input name="title" maxlength="120" placeholder="Sesión ${d.sessions.length + 1}"></label><label class="field">Fecha y hora (${esc(tz)})<input name="startsAt" type="datetime-local" required value="${tomorrow}"></label><label class="field">Duración (min)<input name="durationMin" type="number" min="15" max="600" value="90"></label></div><label class="field">Enlace de videollamada (opcional)<input name="meetUrl" type="url" maxlength="500" placeholder="https://meet.google.com/…"></label><label class="checkbox-field"><input type="checkbox" name="createMeet" checked> Generar enlace con el calendario conectado (simulado en el laboratorio)</label><div class="actions"><button class="btn" type="submit">Programar sesión</button></div></form>`}</section>
       <section class="co-section"><h3>Materiales y grabaciones</h3><div class="co-list">${d.resources.map(r => `<div class="co-row"><div><strong>${esc(r.title)}</strong><small>${esc(r.kindLabel)}${r.session_id ? ' · sesión ' + (d.sessions.find(s => s.id === r.session_id)?.number || '') + '' : ''} · ${esc(r.created_by_name || '')} · ${stamp(r.created_at)}</small></div><div>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>` : ''}${r.fileUrl ? `<a href="${esc(r.fileUrl)}" target="_blank" rel="noopener">${esc(r.filename || 'Archivo')}</a>` : ''}</div><div class="actions">${btn('resource-delete', 'Quitar', r.id)}</div></div>`).join('') || note('Sin materiales. Añade enlaces (presentaciones, lecturas, grabaciones) o archivos de la biblioteca.')}</div><form id="co-resource-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><div class="co-inline"><label class="field">Tipo<select name="kind">${Object.entries(
         d.resourceKinds,
@@ -351,6 +366,16 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
       }
       if (name === 'co-chat') {
         await openChat(id);
+        return true;
+      }
+      if (name === 'co-send-access') {
+        // Reusa el envío de accesos de Ventas → Accesos (permiso sales.charge, lo valida el servidor).
+        await api('/api/course-access/enrollments/' + id + '/send', {
+          method: 'POST',
+          body: { clientRef: 'co-access-' + id + '-' + Date.now().toString(36) },
+        });
+        toast('Accesos enviados.');
+        await refreshDetail();
         return true;
       }
       if (name === 'co-status') {

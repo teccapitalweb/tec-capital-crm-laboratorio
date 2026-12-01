@@ -466,6 +466,8 @@ const statics = createStatic({
 });
 // Primitivas de los módulos nuevos (docs/PLAN_ACCESO_TIEMPO_REAL.md): permisos con alcance por marca y tiempo real v2.
 const access = createAccess({ db, crm });
+// Coordinación usa los permisos para el traspaso al coordinador (botón «Enviar accesos»); `access` se crea aquí, después.
+coordination.useAccess(access);
 const realtime = createRealtime({ db, crm, sessions, canSee });
 // Ciclo de vida de la conversación (server/modules/lifecycle): lo registra el módulo al crearse; insertMessage y la
 // acción «resolve» de siempre lo llaman.
