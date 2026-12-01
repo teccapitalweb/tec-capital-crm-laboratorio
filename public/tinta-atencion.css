@@ -3169,17 +3169,52 @@
 .workspace:not(.customer-skin) .message-meta {
   margin-top: 4px;
 }
-@media (min-width: 1500px) {
+/* Ancho de lectura: la conversación en una columna centrada y angosta en pantallas anchas, para que los globos cortos no
+   queden desperdigados con mucho hueco (docs/PLAN_CHAT_MENSAJES.md). Se centra con relleno que se autoajusta; abajo de ese
+   ancho no cambia nada. */
+@media (min-width: 1280px) {
   .workspace:not(.customer-skin) .history > * {
-    max-width: 1080px;
+    max-width: 760px;
   }
   .workspace:not(.customer-skin) .history > .message.outgoing {
     margin-left: auto;
   }
   .workspace:not(.customer-skin) .history {
-    padding-right: max(var(--space-8), calc((100% - 1080px) / 2));
-    padding-left: max(var(--space-8), calc((100% - 1080px) / 2));
+    padding-right: max(var(--space-8), calc((100% - 760px) / 2));
+    padding-left: max(var(--space-8), calc((100% - 760px) / 2));
   }
+}
+
+/* Globos seguidos del mismo lado: menos hueco, esquinas juntas y la hora una sola vez al final del grupo (como WhatsApp).
+   Sólo colocación; los colores de los globos no cambian. Si el navegador no entiende :has, se ven como hoy. */
+.workspace:not(.customer-skin) .history > .message .bubble {
+  min-width: 2.5ch;
+}
+.workspace:not(.customer-skin) .history > .message.outgoing + .message.outgoing,
+.workspace:not(.customer-skin)
+  .history
+  > .message:not(.outgoing):not([data-sender='system'])
+  + .message:not(.outgoing):not([data-sender='system']) {
+  margin-top: -8px;
+}
+.workspace:not(.customer-skin) .history > .message.outgoing + .message.outgoing .bubble {
+  border-top-right-radius: 7px;
+}
+.workspace:not(.customer-skin)
+  .history
+  > .message:not(.outgoing):not([data-sender='system'])
+  + .message:not(.outgoing):not([data-sender='system'])
+  .bubble {
+  border-top-left-radius: 7px;
+}
+.workspace:not(.customer-skin) .history > .message.outgoing:has(+ .message.outgoing) .bubble {
+  border-bottom-right-radius: 7px;
+}
+.workspace:not(.customer-skin)
+  .history
+  > .message:not(.outgoing):not([data-sender='system']):has(+ .message:not(.outgoing):not([data-sender='system']))
+  .bubble {
+  border-bottom-left-radius: 7px;
 }
 /* el cuadro de escribir, más bajo cuando no se está escribiendo largo */
 .workspace:not(.customer-skin) .compose textarea {
