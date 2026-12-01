@@ -3292,6 +3292,31 @@
     border-radius: 10px;
     font-size: var(--font-min);
   }
+  /* Pulido del menú de iconos (docs/PLAN_MENU_PLEGADO.md): en modo iconos se ven TODOS los iconos (los grupos no se
+     pliegan: con un toque se llega a cualquier pantalla y no se pierde ninguna opción), agrupados por un separador fino
+     y parejo; el seleccionado es un cuadro redondeado prolijo y centrado. */
+  .workspace.menu-compact:not(.customer-skin) .sidebar .nav-group.collapsed > button:not(.nav-group-title) {
+    display: flex;
+  }
+  .workspace.menu-compact:not(.customer-skin) .sidebar .nav button:not(.nav-group-title) {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 13px;
+    margin: 0 auto;
+  }
+  /* el título del grupo pasa a una línea fina de ancho parejo entre iconos (no una rayita corta); el primero no la lleva */
+  .workspace.menu-compact:not(.customer-skin) .sidebar .nav button.nav-group-title::after {
+    width: 44px;
+    height: 1px;
+    border-radius: 0;
+  }
+  .workspace.menu-compact:not(.customer-skin) .sidebar .nav-group:first-child button.nav-group-title::after {
+    display: none;
+  }
+  .workspace.menu-compact:not(.customer-skin) .sidebar .nav-group:first-child button.nav-group-title {
+    display: none;
+  }
 }
 /* el botón de plegar no hace falta en pantallas angostas: ahí el menú ya es de iconos */
 @media (max-width: 850px) {
