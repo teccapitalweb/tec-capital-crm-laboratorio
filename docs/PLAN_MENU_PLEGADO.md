@@ -2,7 +2,10 @@
 
 Pendiente anotado por el dueño el 30 nov 2026: el menú lateral en modo sólo‑iconos
 (`tc-menu-compact`) tenía «unos detallitos» visuales por pulir. Maqueta Antes/Después
-aprobada; sólo interfaz (CSS), ninguna opción cambia.
+aprobada; sólo interfaz (CSS), ninguna opción cambia. **Publicado en `main` el 1 dic 2026**
+(commit `8710bd3`; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/mcp` 401, el
+paquete servido `estilos.*.css` trae la regla que muestra todos los iconos y el separador
+de 44 × 1 px).
 
 ## Qué estaba mal (Antes)
 
