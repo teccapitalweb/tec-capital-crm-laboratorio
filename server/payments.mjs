@@ -63,6 +63,11 @@ export function createPayments({
   const requireStaff = user => {
     if (user.role === 'customer') throw fail(403, 'Esta acción es para el equipo de atención.');
   };
+  // Los roles acotan permisos por persona (server/lib/access.mjs): `access` se inyecta desde index.mjs con useAccess.
+  // Crear un cobro exige `sales.charge`; para administración y un asesor sin rol es un no-op (ya lo tienen) y a un rol
+  // que no cobra (p. ej. «Coordinador» o «Sólo atención») le responde 403/404. La automatización (sin `user`) no pasa
+  // por aquí. Sin `access` inyectado (arnés de prueba) no bloquea: la marca sigue protegida por crm.requireBrand.
+  let access = null;
   const get = id => db.prepare('SELECT * FROM orders WHERE id=?').get(id);
   const linkFor = o => (env.APP_ORIGIN || '').replace(/\/$/, '') + '/?pay=' + o.id; // enlace propio y estable; si hay pasarela real, la página /?pay= lleva a su URL de cobro
   let connectorOf = null;
@@ -870,6 +875,7 @@ export function createPayments({
   // Cobro desde el chat por el equipo: pedido (nuevo o vigente) + mensaje con el enlace; el equipo toma la conversación como con una plantilla.
   function sendLink(c, user, { resend = false, plan = 'full', coupon = null, attachImage = false } = {}) {
     crm.requireBrand(user, c.brand_id);
+    if (user) access?.require(user, 'sales.charge', c.brand_id);
     if (c.status === 'resolved') throw fail(409, 'La conversación está cerrada.');
     // La imagen «Datos de pago» sólo existe en una marca real que la subió; si la piden y no hay, el cobro sale sin ella.
     const image = attachImage ? paymentImageOf(c.brand_id) : null;
@@ -1457,6 +1463,9 @@ export function createPayments({
     openOrder,
     view,
     list,
+    useAccess: a => {
+      access = a;
+    },
     useConnector,
     providerEvent,
     createSessionOrder,

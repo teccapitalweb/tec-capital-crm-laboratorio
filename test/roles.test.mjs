@@ -193,6 +193,23 @@ test('roles pro: migración, módulo y enforcement de permisos por persona', asy
     d.close();
   }
 
+  // ---- enforcement end-to-end (HTTP): un rol acotado bloquea las rutas LEGADAS de crm/payments, que antes sólo
+  // validaban la marca (requireBrand). Aquí, un rol sin «Crear contactos» ni «oportunidades» responde 403 en la ruta
+  // legada POST /api/crm/contacts; sin rol, el mismo asesor sí puede crear (201). Así la promesa del rol es real.
+  const sinAlta = (
+    await call(
+      '/api/roles',
+      admin.cookie,
+      { name: 'Sólo atención demo', permissions: ['inbox.view', 'inbox.reply'] },
+      'POST',
+      201,
+    )
+  ).role;
+  await call('/api/roles/members/' + asesora.id, admin.cookie, { teamRoleId: sinAlta.id }, 'PUT');
+  await call('/api/crm/contacts', agent.cookie, { brandId: 'globalvet', name: 'Prueba Rol' }, 'POST', 403);
+  await call('/api/roles/members/' + asesora.id, admin.cookie, { teamRoleId: null }, 'PUT');
+  await call('/api/crm/contacts', agent.cookie, { brandId: 'globalvet', name: 'Prueba Rol' }, 'POST', 201);
+
   // borrar el rol: quien lo tenía vuelve a «asesor completo»
   await call('/api/roles/members/' + asesora.id, admin.cookie, { teamRoleId: role.id }, 'PUT');
   await call('/api/roles/' + role.id, admin.cookie, undefined, 'DELETE');

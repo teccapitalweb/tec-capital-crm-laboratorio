@@ -51,6 +51,12 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
   const requireBrand = (u, id) => {
     if (!canBrand(u, id)) throw fail(404, 'Marca o registro no disponible.');
   };
+  // Los roles acotan permisos por persona (server/lib/access.mjs): `access` se inyecta desde index.mjs con useAccess,
+  // después de crearlo. `gate` exige el permiso del catálogo en cada acción que un rol puede quitarle a un asesor; para
+  // administración y un asesor sin rol es un no-op (ya lo tienen), y a un rol que no lo trae le responde 403/404. Sin
+  // `access` inyectado (algún arnés de prueba) no bloquea: la marca sigue protegida por requireBrand.
+  let access = null;
+  const gate = (u, perm, brandId) => access?.require(u, perm, brandId);
   // Una marca en modo real (docs/PLAN_MODO_REAL.md) lleva realMode: true para que la pantalla no diga «de prueba»;
   // las de laboratorio salen igual que siempre.
   const brandsFor = u => {
@@ -400,6 +406,7 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
     if (path === '/api/crm/contacts' && req.method === 'POST') {
       const input = await body(req);
       requireBrand(user, input.brandId);
+      gate(user, 'contacts.create', input.brandId);
       const name = text(input.name, 100);
       if (name.length < 2) throw fail(400, 'Escribe el nombre del contacto.');
       const id = randomUUID(),
@@ -435,6 +442,7 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
           name = text(input.name, 100),
           phone = text(input.phone, 40);
         requireBrand(user, c.brand_id);
+        gate(user, 'contacts.edit', c.brand_id);
         if (name.length < 2) throw fail(400, 'Escribe el nombre del contacto.');
         transaction(db, () => {
           db.prepare('UPDATE contacts SET name=?,phone=?,phone_key=?,email=?,updated_at=? WHERE id=?').run(
@@ -459,6 +467,7 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
         input = await body(req),
         value = text(input.text, 4000);
       requireBrand(user, c.brand_id);
+      gate(user, 'inbox.note', c.brand_id);
       if (!value) throw fail(400, 'Escribe una nota.');
       db.prepare('INSERT INTO internal_notes VALUES(?,?,?,?,?,?)').run(
         randomUUID(),
@@ -479,6 +488,7 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
         course = db
           .prepare('SELECT * FROM courses WHERE id=? AND brand_id=? AND active=1')
           .get(input.courseId, c.brand_id);
+      gate(user, 'sales.opportunities', c.brand_id);
       if (!course) throw fail(400, 'Elige un curso de la marca del contacto.');
       const editionId = input.editionId || defaultEditionId(course.id),
         edition = db
@@ -522,6 +532,7 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
         title = text(input.title, 180),
         due = Number(input.dueAt),
         owner = validOwner(input.ownerId || o.owner_id || user.id, o.brand_id);
+      gate(user, 'sales.opportunities', o.brand_id);
       if (['ganada', 'perdida'].includes(o.stage))
         throw fail(400, 'Reabre la oportunidad antes de añadir seguimiento.');
       if (!title || !Number.isSafeInteger(due) || due < Date.now() - 60000 || due > Date.now() + 366 * 86400000)
@@ -631,6 +642,9 @@ export function createCRM({ db, body, json, audit, passwordHash, checkPassword, 
     handle,
     canBrand,
     requireBrand,
+    useAccess: a => {
+      access = a;
+    },
     brandsFor,
     syncConversation,
     moveConversation,

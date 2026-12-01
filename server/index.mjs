@@ -469,6 +469,10 @@ const statics = createStatic({
 const access = createAccess({ db, crm });
 // Coordinación usa los permisos para el traspaso al coordinador (botón «Enviar accesos»); `access` se crea aquí, después.
 coordination.useAccess(access);
+// Un rol acotado (p. ej. «Coordinador» o «Sólo atención») debe bloquear de verdad las acciones legadas de crm/payments
+// (cobrar, crear/editar contacto, nota, oportunidades), que sólo validaban la marca. `access` se crea aquí, después.
+crm.useAccess(access);
+payments.useAccess(access);
 const realtime = createRealtime({ db, crm, sessions, canSee });
 // Ciclo de vida de la conversación (server/modules/lifecycle): lo registra el módulo al crearse; insertMessage y la
 // acción «resolve» de siempre lo llaman.
