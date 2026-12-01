@@ -1,6 +1,6 @@
 # Colocación de los mensajes en el chat
 
-**Estado:** **construido en el árbol de trabajo, sin publicar** (rama por crear al aprobar; sólo interfaz, sección al final de `public/tinta-atencion.css`; `npm run check` limpio, specs del chat en verde, comprobado en un servidor local). Sin esquema, rutas ni JavaScript nuevos.
+**Estado:** **publicado en `main` el 30 nov 2026** (commit `229c801`; sólo interfaz, sección al final de `public/tinta-atencion.css`; comprobado sin sesión: `/api/health` ok, `/crm` 200, el paquete servido `estilos.*.css` trae `760px` y `2.5ch`; `npm run check` limpio, specs del chat 11/11, medido en un servidor local). Sin esquema, rutas ni JavaScript nuevos.
 
 ## Por qué
 
