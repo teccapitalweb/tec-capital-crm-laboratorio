@@ -49,6 +49,10 @@ const BANK = [
   ['quiero hablar con una persona', 'human', 'per'],
   ['¿alguien me puede ayudar?', 'human', 'per'],
   ['necesito que alguien me atienda', 'human', 'per'],
+  // frases tal como las escriben los clientes reales de GlobalVet (exportación de chats, 1 dic 2026): antes caían en «unknown»
+  ['¿cuáles son los requisitos?', 'requirements', 'kb'], // el plural no entraba por un «\b» tras «requisito»
+  ['lo puedo tomar sin ser veterinaria', 'requirements', 'kb'],
+  ['tiene alguna lista de sus cursos para poder elegir alguno', 'courses', 'cat'],
 ];
 
 test('reglas de intención: cada frase del banco va a la ruta correcta y las respuestas de la IA se distinguen en el chat', async t => {

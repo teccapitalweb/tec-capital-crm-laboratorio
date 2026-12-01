@@ -226,7 +226,9 @@ const PATTERNS = [
   ['certificate', /\b(certificad|constancia|diplomas?\b|aval|validez|reconocimiento)/, 0.85],
   [
     'requirements',
-    /\b(requisito|conocimientos previos|necesito saber|que necesito|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet))\b/,
+    // «requisitos?»: con «\b» tras «requisito» el plural no entraba (lo mostraron los chats reales de GlobalVet, 1 dic 2026);
+    // «sin ser veterinaria», «puedo tomarlo sin…»: pregunta si le sirve sin el perfil.
+    /\b(requisitos?|conocimientos previos|necesito saber|que necesito|sin ser (veterinari[oa]s?|medic[oa]s?|profesional|tecnic[oa]s?|doctor[a]?)|(puedo|podria|se puede) tomar(lo|la)? sin|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet))\b/,
     0.8,
   ],
   [
@@ -249,7 +251,8 @@ const PATTERNS = [
   ['courses', sales.RECOMMEND, 0.8],
   [
     'courses',
-    /\b(otros?|mas|cuales|que) (cursos|diplomados|talleres)\b|\b(cursos|diplomados|talleres) (tienen|hay|manejan|ofrecen|dan|imparten)\b|\botro (curso|diplomado|taller)\b|\b(manejan|tienen|hay|ofrecen|dan|imparten) (otros? )?(cursos|diplomados|talleres)\b/,
+    // «¿tiene alguna lista de sus cursos?», «catálogo de cursos» (chats reales de GlobalVet, 1 dic 2026).
+    /\b(otros?|mas|cuales|que) (cursos|diplomados|talleres)\b|\b(cursos|diplomados|talleres) (tienen|hay|manejan|ofrecen|dan|imparten)\b|\botro (curso|diplomado|taller)\b|\b(manejan|tienen|hay|ofrecen|dan|imparten) (otros? )?(cursos|diplomados|talleres)\b|\b(lista|listado|catalogo|oferta) de (sus |los |tus |todos los )?(cursos|diplomados|talleres)\b/,
     0.8,
   ],
   // ---- Mensajes de trato. Casi todos exigen que el mensaje sea SÓLO eso, para no robarle una pregunta de verdad al conocimiento o a la IA.
