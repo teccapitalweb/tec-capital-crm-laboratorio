@@ -58,3 +58,7 @@ Visto en producción el mismo día: «ya pagué, ahora qué hago» recibía las 
 
 - Medir con el conocimiento real de cada consultora (este banco usa el de prueba).
 - Proponer como borrador de conocimiento las respuestas que redacta la IA, para que una persona las apruebe y dejen de costar.
+
+## Frases reales de GlobalVet · 1 dic 2026
+
+De los 30 casos del banco de evaluación sacados de la exportación real de chats (25,952 chats, feb–dic 2026), tres caían en «unknown» por las reglas de intención: «¿cuáles son los requisitos?» (la regla decía `\brequisito\b` y el plural no entraba), «lo puedo tomar sin ser veterinaria» (`sin ser veterinari@/médic@/profesional/técnic@`, `(puedo|podría|se puede) tomarlo sin` → `requirements`) y «tiene alguna lista de sus cursos para poder elegir alguno» (`lista/listado/catálogo/oferta de (sus|los|tus) cursos` → `courses`). Las tres están en el banco de frases. Evaluación local con los 47 casos: 37/47 → 40/47; lo que falta es conocimiento que el demo no tiene y «acceso», que por diseño sólo aplica con inscripción o pago.
