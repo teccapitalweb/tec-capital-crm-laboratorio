@@ -39,6 +39,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     statusFilter = 'all',
     query = '', // buscador de aperturas (docs/PLAN_COMODIDAD.md): filtra en el navegador lo ya cargado, sin otra llamada
     detail = null,
+    coSummary = null, // resumen del coordinador (IA) de la apertura abierta: {editionId, text?, model?, loading?, error?}
     events = null,
     types = null,
     evFilter = { type: '', entity: '', q: '', entityId: '' };
@@ -141,6 +142,34 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     if (!g || !g.enrolled) return '';
     return `<div class="co-meta co-traspaso">${chip(g.enrolled + ' inscritos')}${chip(g.delivered + ' con accesos', 'good')}${g.pending ? chip(g.pending + ' sin accesos', 'high') : ''}${g.pending && !g.accessReady ? note('Escribe los accesos de esta apertura en Ventas → Accesos para poder enviarlos.') : ''}</div>`;
   }
+  // El texto del resumen de la IA: negritas de WhatsApp *así* y saltos de línea, ya escapado.
+  const summaryText = t =>
+    esc(t)
+      .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+      .replace(/\n/g, '<br>');
+  // Tarjeta «Resumen del coordinador (IA)»: no gasta IA hasta tocar «Redactar»; el borrador vive en el navegador.
+  function summaryCard() {
+    const d = detail;
+    if (!d.canSummarize) return '';
+    const s = coSummary && coSummary.editionId === d.edition.id ? coSummary : null;
+    const btn2 = (label, primary) =>
+      `<button type="button" class="btn ${primary ? 'primary' : ''}" data-action="co-summarize" data-id="${esc(d.edition.id)}">${label}</button>`;
+    let inner;
+    if (s && s.loading) inner = `<p class="co-ia-hint">Redactando el resumen…</p>`;
+    else if (s && s.text)
+      inner = `<div class="co-ia-text">${summaryText(s.text)}</div><div class="actions">${btn2('Otra versión')}<button type="button" class="btn" data-action="co-summary-hide">Ocultar</button></div><p class="crm-hint">Redactado con los datos de esta apertura. Cuenta contra el tope mensual de IA de la marca; nunca inventa.</p>`;
+    else
+      inner = `<p class="co-ia-hint">${s && s.error ? esc(s.error) : 'Un informe corto de cómo va el grupo y qué conviene hacer. No gasta IA hasta que lo pidas.'}</p><div class="actions">${btn2(s && s.error ? 'Reintentar' : 'Redactar resumen', true)}</div>`;
+    return `<section class="co-section co-ia"><div class="co-ia-head"><span>🧠</span><strong>Resumen del coordinador</strong>${chip('IA')}</div>${inner}</section>`;
+  }
+  // Repinta sólo la ficha abierta a partir de lo que ya está en memoria (sin volver a pedirla al servidor).
+  function paintDetail() {
+    const box = $('#modal')?.querySelector('.ops-detail');
+    if (box) {
+      box.outerHTML = detailHtml();
+      window.TC?.host?.icons?.();
+    }
+  }
   function sessionRow(s) {
     const a = s.attendance,
       done = s.status === 'done';
@@ -228,6 +257,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     return `<div class="ops-detail"><div class="ops-card-top">${chip(e.runLabel, KIND[e.run_status])}${chip(brandName(e.brand_id))}${chip(e.status === 'published' ? 'Publicada en catálogo' : e.status === 'draft' ? 'Borrador en catálogo' : 'Archivada')}</div><p>${esc(e.courseTitle)} · ${esc(e.name)} · ${e.starts_at ? day(e.starts_at) + (e.ends_at ? ' a ' + day(e.ends_at) : '') : 'fecha por definir'} · ${MODALITY[e.modality] || e.modality}${e.instructor ? ' · ' + esc(e.instructor) : ''}</p>${progress(e)}
       <div class="actions">${transitions}${note('Estados: planeada → abierta (al llegar al mínimo, sola si la automatización está activa) → en curso → cerrada. Cerrar o cancelar: administración o la persona responsable.')}</div>
       <form id="co-run-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><input type="hidden" name="expectedRevision" value="${e.run_revision}"><div class="co-inline"><label class="field">Mínimo de alumnos<input name="minStudents" type="number" min="0" max="500" value="${e.min_students}"></label><label class="field">Responsable<select name="coordinatorId" ${admin() || e.coordinator_id === state.user?.id ? '' : 'disabled'}>${staffOpts}</select></label></div><label class="field">Grupo de WhatsApp (enlace registrado, no creado)<input name="groupUrl" type="url" maxlength="500" value="${esc(e.group_url)}" placeholder="https://chat.whatsapp.com/…"></label><label class="field">Notas de coordinación<textarea name="note" rows="2" maxlength="1000">${esc(e.run_note)}</textarea></label><div class="actions"><button class="btn primary" type="submit">Guardar apertura</button></div></form>
+      ${summaryCard()}
       <section class="co-section"><h3>Inscritos (${d.enrollments.filter(r => r.status === 'enrolled').length})</h3>${groupSummary()}<div class="co-list">${d.enrollments.map(enrollmentRow).join('') || note('Todavía no hay inscripciones. Llegan solas al confirmar un pago (Operación → Pagos).')}</div></section>
       <section class="co-section"><h3>Sesiones</h3><div class="co-list">${d.sessions.map(sessionRow).join('') || note('Sin sesiones. Programa la primera abajo.')}</div>${['closed', 'cancelled'].includes(e.run_status) ? '' : `<form id="co-session-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><div class="co-inline"><label class="field">Título<input name="title" maxlength="120" placeholder="Sesión ${d.sessions.length + 1}"></label><label class="field">Fecha y hora (${esc(tz)})<input name="startsAt" type="datetime-local" required value="${tomorrow}"></label><label class="field">Duración (min)<input name="durationMin" type="number" min="15" max="600" value="90"></label></div><label class="field">Enlace de videollamada (opcional)<input name="meetUrl" type="url" maxlength="500" placeholder="https://meet.google.com/…"></label><label class="checkbox-field"><input type="checkbox" name="createMeet" checked> Generar enlace con el calendario conectado (simulado en el laboratorio)</label><div class="actions"><button class="btn" type="submit">Programar sesión</button></div></form>`}</section>
       <section class="co-section"><h3>Materiales y grabaciones</h3><div class="co-list">${d.resources.map(r => `<div class="co-row"><div><strong>${esc(r.title)}</strong><small>${esc(r.kindLabel)}${r.session_id ? ' · sesión ' + (d.sessions.find(s => s.id === r.session_id)?.number || '') + '' : ''} · ${esc(r.created_by_name || '')} · ${stamp(r.created_at)}</small></div><div>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>` : ''}${r.fileUrl ? `<a href="${esc(r.fileUrl)}" target="_blank" rel="noopener">${esc(r.filename || 'Archivo')}</a>` : ''}</div><div class="actions">${btn('resource-delete', 'Quitar', r.id)}</div></div>`).join('') || note('Sin materiales. Añade enlaces (presentaciones, lecturas, grabaciones) o archivos de la biblioteca.')}</div><form id="co-resource-form" class="form-grid"><input type="hidden" name="editionId" value="${esc(e.id)}"><div class="co-inline"><label class="field">Tipo<select name="kind">${Object.entries(
@@ -366,6 +396,30 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
       }
       if (name === 'co-chat') {
         await openChat(id);
+        return true;
+      }
+      if (name === 'co-summarize') {
+        coSummary = { editionId: id, loading: true };
+        paintDetail();
+        try {
+          const r = await api('/api/coordination/editions/' + id + '/summary', { method: 'POST', body: {} });
+          coSummary = r.text
+            ? { editionId: id, text: r.text, model: r.model }
+            : {
+                editionId: id,
+                error: r.budget
+                  ? 'Se alcanzó el tope mensual de IA de la marca.'
+                  : r.detail || 'La IA no dejó un resumen.',
+              };
+        } catch (e) {
+          coSummary = { editionId: id, error: e.message };
+        }
+        paintDetail();
+        return true;
+      }
+      if (name === 'co-summary-hide') {
+        coSummary = null;
+        paintDetail();
         return true;
       }
       if (name === 'co-send-access') {

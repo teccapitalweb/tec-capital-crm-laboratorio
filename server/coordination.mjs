@@ -3,6 +3,7 @@ import { transaction } from './database.mjs';
 import { SURVEY_MODES } from './surveys.mjs';
 import { publishSeatChange } from './catalogue-events.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
+import * as coordSummary from './lib/coordinator-summary.mjs';
 
 // Coordinación académica (Fase 2 · bloque 2.3, arranque). La «apertura» del panel IPCIL y la «cohorte» de la Academia
 // son la misma edición del catálogo: mínimo de alumnos, inscritos (desde enrollments, que nacen del pago confirmado),
@@ -92,6 +93,11 @@ export function createCoordination({
   let access = null;
   const useAccess = a => {
     access = a;
+  };
+  // IA (se inyecta con useAi tras crear `aiProvider` en index.mjs): el resumen del coordinador. Sin ella, no se ofrece.
+  let aiProvider = null;
+  const useAi = a => {
+    aiProvider = a;
   };
   // Modo real (docs/PLAN_MODO_REAL.md): una marca con clientes de verdad no recibe enlaces del calendario simulado
   // (nunca resuelven). No se generan para ella y, si una sesión ya traía uno de antes de encender el modo, el
@@ -409,6 +415,7 @@ export function createCoordination({
       edition: summary(e),
       enrollments,
       group,
+      canSummarize: Boolean(aiProvider),
       sessions,
       resources,
       events: recent,
@@ -429,6 +436,32 @@ export function createCoordination({
       surveys: surveys ? surveys.results(e) : [],
       surveyModes: SURVEY_MODES,
     };
+  }
+
+  // Resumen del coordinador (IA): un informe corto de cómo va el grupo y qué sigue, con los datos REALES de la apertura.
+  // No gasta IA hasta que alguien lo pide (POST). `aiProvider.act` respeta el tope mensual y registra el gasto; la
+  // llamada de red va FUERA de cualquier transacción. Nunca inventa: sólo usa lo que arma `summaryFacts` de la ficha.
+  async function summarizeRun(e, user) {
+    requireStaff(user);
+    crm.requireBrand(user, e.brand_id);
+    if (!aiProvider) throw fail(503, 'La IA no está disponible en este entorno.');
+    const d = detail(e, user); // reúne inscritos (con vendedor y accesos), sesiones y el estado de la apertura
+    const f = coordSummary.summaryFacts(d);
+    const brandName = db.prepare('SELECT name FROM brands WHERE id=?').get(e.brand_id)?.name || 'la consultora';
+    const fechaTexto = f.startsAt ? stamp(f.startsAt, e.timezone) : '';
+    const r = await aiProvider.act({
+      system: coordSummary.buildSystem(brandName),
+      messages: [{ role: 'user', content: coordSummary.buildUser(f, fechaTexto) }],
+      maxTokens: 400,
+      kind: 'resumen-coordinador',
+    });
+    if (!r || !r.text)
+      return { text: null, detail: r?.reason || 'La IA no dejó un resumen.', budget: Boolean(r?.budget) };
+    const text = coordSummary.sanitize(r.text);
+    if (!text || coordSummary.looksLikeJson(text))
+      return { text: null, detail: 'La IA no devolvió un resumen. Prueba «Otra versión».' };
+    audit(user, 'coordination.summary', e.id);
+    return { text, model: r.model };
   }
 
   // ---- apertura
@@ -1231,11 +1264,18 @@ export function createCoordination({
       return true;
     }
     if (
-      (x = path.match(/^\/api\/coordination\/editions\/([a-zA-Z0-9-]+)(?:\/(status|sessions|resources|surveys))?$/))
+      (x = path.match(
+        /^\/api\/coordination\/editions\/([a-zA-Z0-9-]+)(?:\/(status|sessions|resources|surveys|summary))?$/,
+      ))
     ) {
       const e = edition(x[1]);
       if (!x[2] && req.method === 'GET') {
         json(res, 200, detail(e, user));
+        return true;
+      }
+      if (x[2] === 'summary' && req.method === 'POST') {
+        await body(req); // drena el cuerpo aunque no lo use
+        json(res, 200, await summarizeRun(e, user));
         return true;
       }
       if (!x[2] && req.method === 'PATCH') {
@@ -1318,6 +1358,7 @@ export function createCoordination({
     tick,
     useCalendar,
     useAccess,
+    useAi,
     onPaymentConfirmed,
     onSessionDue,
     ensurePayments,

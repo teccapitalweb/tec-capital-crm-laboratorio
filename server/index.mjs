@@ -347,6 +347,7 @@ const connectors = createConnectors({
 });
 const aiProvider = createAiProvider();
 aiProvider.useBudget(createAiBudget({ db })); // tope mensual de llamadas y tokens (server/ai-budget.mjs)
+coordination.useAi(aiProvider); // el resumen del coordinador (IA) en Coordinación; `aiProvider` se crea aquí, después
 // Flujo de bienvenida por marca (server/flows.mjs): saludo y menu con botones; apagado por omision.
 const flows = createFlows({ db, crm, body, json, audit, broadcast });
 const privacy = createPrivacy(); // aviso de privacidad publico (/privacidad): pagina estatica, sin sesion

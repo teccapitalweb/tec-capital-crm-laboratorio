@@ -302,6 +302,11 @@ test('coordinación académica por API: la venta confirmada entra sola a la aper
   assert.equal(d1.group.delivered + d1.group.pending, 5, 'con accesos + sin accesos = inscritos');
   assert.equal(typeof d1.group.canSend, 'boolean');
   assert.equal(typeof d1.group.accessReady, 'boolean');
+  // resumen del coordinador (IA): el motor simulado no redacta, así que degrada con elegancia (sin texto, con motivo)
+  assert.equal(d1.canSummarize, true, 'la IA está disponible para el resumen');
+  const resumen = await call('/api/coordination/editions/edition-aves/summary', admin.cookie, {}, 'POST');
+  assert.equal(resumen.text, null, 'el motor simulado no deja un informe');
+  assert.ok(resumen.detail || resumen.reason, 'dice por qué no hay informe');
   assert.equal(d1.canClose, true);
   assert.equal(
     (await call('/api/coordination/editions/edition-aves', agent.cookie)).canClose,
