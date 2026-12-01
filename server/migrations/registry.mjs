@@ -34,6 +34,7 @@ import replies from './named/replies/index.mjs';
 import resumenDiario from './named/resumen-diario/index.mjs';
 import metas from './named/metas/index.mjs';
 import reactivacion from './named/reactivacion/index.mjs';
+import roles from './named/roles/index.mjs';
 import rules from './named/rules/index.mjs';
 import sequences from './named/sequences/index.mjs';
 import waCutover from './named/wa-cutover/index.mjs';
@@ -61,6 +62,7 @@ import waCutover from './named/wa-cutover/index.mjs';
 // «resumen-diario» va al final: tablas propias (a quién llega el resumen y cada envío), después de las publicadas.
 // «metas» va al final: tabla propia (la meta mensual de cada persona por marca), después de todas las publicadas.
 // «reactivacion» va al final: tabla propia (el ajuste de la reactivación automática), con FK a sequences, después de todas.
+// «roles» va al final: tabla propia (roles con permisos) y una columna a users (team_role_id), después de todas las publicadas.
 export const NAMED = defineRegistry([
   ...attributes,
   ...broadcasts,
@@ -92,4 +94,5 @@ export const NAMED = defineRegistry([
   ...resumenDiario,
   ...metas,
   ...reactivacion,
+  ...roles,
 ]);

@@ -1,0 +1,137 @@
+/*
+ * Roles (Ajustes → Roles): la lista de roles en tarjetas, el editor con los permisos por grupo plegable, y asignar un rol
+ * a cada persona del equipo. Sólo variables de public/tokens.css.
+ */
+.rol-tabs {
+  margin-bottom: var(--space-5);
+}
+
+.rol-card__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.rol-card__name .k-item__title {
+  margin: 0;
+}
+
+.rol-card__perms {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-md);
+}
+
+.rol-default {
+  --k-fill: var(--soft);
+}
+
+/* Editor: un grupo de permisos por bloque plegable. */
+.rol-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  margin-bottom: var(--space-3);
+  overflow: hidden;
+}
+
+.rol-group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  min-height: var(--control);
+  background: var(--soft);
+  cursor: pointer;
+  font-weight: var(--weight-bold);
+  list-style: none;
+}
+
+.rol-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rol-group__name {
+  flex: 1;
+}
+
+.rol-group__count {
+  color: var(--text-3);
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+
+.rol-group__perms {
+  padding: var(--space-2) var(--space-5) var(--space-4);
+}
+
+.rol-perm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: var(--font-lg);
+}
+
+.rol-perm--all {
+  font-weight: var(--weight-bold);
+}
+
+.rol-perm input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+
+.rol-perm__key {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--font-md);
+  font-family: ui-monospace, monospace;
+}
+
+.rol-pie {
+  justify-content: flex-end;
+}
+
+/* Asignar en Equipo */
+.rol-member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.rol-member__who {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rol-member__who strong {
+  font-size: var(--font-lg);
+}
+
+.rol-member__who small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--font-md);
+}
+
+.rol-member__sel {
+  flex: none;
+  width: auto;
+  max-width: 240px;
+  font-weight: var(--weight-bold);
+}
+
+@media (max-width: 680px) {
+  .rol-member {
+    flex-wrap: wrap;
+  }
+  .rol-member__sel {
+    max-width: none;
+    width: 100%;
+  }
+}

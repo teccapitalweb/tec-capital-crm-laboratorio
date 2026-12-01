@@ -36,7 +36,8 @@ function whereOf(scope) {
 
 export function createAccess({ db, crm }) {
   if (!db || typeof crm?.canBrand !== 'function') throw new TypeError('createAccess necesita { db, crm }.');
-  const userRow = db.prepare('SELECT role,disabled FROM users WHERE id=?');
+  const userRow = db.prepare('SELECT role,disabled,team_role_id FROM users WHERE id=?');
+  const roleRow = db.prepare('SELECT permissions FROM roles WHERE id=?');
   const brandRow = db.prepare('SELECT 1 FROM brands WHERE id=?');
   const allBrands = db.prepare('SELECT id FROM brands ORDER BY created_at,id');
   const memberBrands = db.prepare(
@@ -44,10 +45,31 @@ export function createAccess({ db, crm }) {
   );
   const anyBrand = db.prepare('SELECT 1 FROM brand_members WHERE user_id=? LIMIT 1');
 
-  // 'admin', 'agent' o null (cliente, cuenta suspendida o que ya no existe).
-  function roleOf(user) {
-    const current = typeof user?.id === 'string' ? userRow.get(user.id) : null;
-    return current && !current.disabled && isRole(current.role) ? current.role : null;
+  // El rol vigente y lo que puede hacer, leído de la base en una sola consulta. Administración tiene todo; un asesor CON
+  // rol usa SÓLO los permisos de ese rol; un asesor SIN rol (team_role_id NULL, o un rol que se borró) conserva el conjunto
+  // de siempre, así nadie pierde acceso; un cliente o una cuenta suspendida, nada. Un cambio de rol o de permisos vale ya.
+  const keysOf = id => {
+    const r = id ? roleRow.get(id) : null;
+    if (!r) return null;
+    try {
+      const a = JSON.parse(r.permissions);
+      return Array.isArray(a) ? new Set(a) : null;
+    } catch {
+      return null;
+    }
+  };
+  function resolve(user) {
+    const c = typeof user?.id === 'string' ? userRow.get(user.id) : null;
+    const role = c && !c.disabled && isRole(c.role) ? c.role : null;
+    const keys = role === 'agent' && c.team_role_id ? keysOf(c.team_role_id) : null;
+    return {
+      role,
+      has(perm) {
+        if (!role) return false;
+        if (role === 'admin') return roleHas('admin', perm);
+        return keys ? keys.has(perm) : roleHas('agent', perm);
+      },
+    };
   }
   function known(perm) {
     if (!isPermission(perm)) throw new TypeError('Permiso desconocido: ' + String(perm));
@@ -57,12 +79,12 @@ export function createAccess({ db, crm }) {
 
   function can(user, perm, scope) {
     known(perm);
-    const role = roleOf(user);
-    if (!roleHas(role, perm)) return false;
+    const a = resolve(user);
+    if (!a.role || !a.has(perm)) return false;
     const where = whereOf(scope);
-    if (where.kind === 'company') return role === 'admin';
+    if (where.kind === 'company') return a.role === 'admin';
     if (where.kind === 'brand') return inBrand(user, where.brandId);
-    if (where.kind === 'any') return role === 'admin' || Boolean(anyBrand.get(user.id));
+    if (where.kind === 'any') return a.role === 'admin' || Boolean(anyBrand.get(user.id));
     return false;
   }
 
@@ -70,10 +92,10 @@ export function createAccess({ db, crm }) {
   // 404 que si la marca no existiera (no se distingue «no existe» de «no es tuya»).
   function requirePermission(user, perm, scope) {
     if (can(user, perm, scope)) return;
-    const role = roleOf(user);
-    if (!role) throw fail(403, 'Esta acción es para el equipo de atención.', { code: 'permission_denied' });
+    const a = resolve(user);
+    if (!a.role) throw fail(403, 'Esta acción es para el equipo de atención.', { code: 'permission_denied' });
     const kind = whereOf(scope).kind;
-    if (roleHas(role, perm) && (kind === 'brand' || kind === 'none'))
+    if (a.has(perm) && (kind === 'brand' || kind === 'none'))
       throw fail(404, 'Marca o registro no disponible.', { code: 'not_found' });
     throw fail(403, `Tu acceso no incluye «${PERMISSIONS[perm].label}».`, {
       code: 'permission_denied',
@@ -84,9 +106,9 @@ export function createAccess({ db, crm }) {
   // Marcas de la persona, en el orden en que se crearon. Con `perm`, sólo si su conjunto incluye ese permiso.
   function brandIds(user, perm) {
     if (perm !== undefined) known(perm);
-    const role = roleOf(user);
-    if (!role || (perm !== undefined && !roleHas(role, perm))) return [];
-    return (role === 'admin' ? allBrands.all() : memberBrands.all(user.id)).map(row => row.id);
+    const a = resolve(user);
+    if (!a.role || (perm !== undefined && !a.has(perm))) return [];
+    return (a.role === 'admin' ? allBrands.all() : memberBrands.all(user.id)).map(row => row.id);
   }
 
   // Predicado para acotar una consulta a las marcas de la persona. `alias` es el de la tabla que lleva `brand_id`:

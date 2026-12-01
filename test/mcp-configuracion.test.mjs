@@ -587,7 +587,8 @@ test('preparar el CRM en borrador de punta a punta, sin publicar, aprobar, envia
 
 test('reglas: se escribe con la revisión de la regla que se comprobó en borrador', async () => {
   const db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, role TEXT, disabled INTEGER NOT NULL DEFAULT 0);
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, role TEXT, disabled INTEGER NOT NULL DEFAULT 0, team_role_id TEXT);
+    CREATE TABLE roles(id TEXT PRIMARY KEY, permissions TEXT NOT NULL DEFAULT '[]');
     CREATE TABLE brands(id TEXT PRIMARY KEY, created_at INTEGER);
     CREATE TABLE brand_members(user_id TEXT, brand_id TEXT);
     CREATE TABLE automation_rules(id TEXT PRIMARY KEY, brand_id TEXT, status TEXT, revision INTEGER, definition TEXT);

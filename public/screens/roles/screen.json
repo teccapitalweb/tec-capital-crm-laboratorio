@@ -1,0 +1,9 @@
+{
+  "id": "roles",
+  "title": "Roles",
+  "visibility": "live",
+  "nav": { "group": "Ajustes", "icon": "shield-check", "label": "Roles", "order": 70 },
+  "roles": ["admin"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}

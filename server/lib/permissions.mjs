@@ -151,3 +151,24 @@ export const isPermission = key => typeof key === 'string' && Object.hasOwn(PERM
 export const isRole = role => typeof role === 'string' && Object.hasOwn(ROLE_PERMISSIONS, role);
 // ¿El conjunto fijo de ese rol incluye el permiso? No mira marcas: eso lo decide access.can().
 export const roleHas = (role, key) => isRole(role) && granted[role].has(key);
+
+// Permisos que un rol del equipo (asignable a un asesor) puede incluir: los operativos por marca. NO los de administración
+// de la empresa ni de seguridad, ni administrar el equipo o los roles: ésos se quedan sólo para administración (y, además,
+// los de alcance de empresa los bloquea access.can() porque exigen rol admin). `team.view` sí (ver al equipo).
+const ASSIGNABLE_GROUPS = new Set([
+  'Bandeja',
+  'Contactos',
+  'Ventas',
+  'Ajustes',
+  'Difusiones',
+  'Automatización',
+  'Estadísticas',
+  'Canales',
+]);
+export const ASSIGNABLE = Object.freeze(
+  Object.entries(PERMISSIONS)
+    .filter(([key, meta]) => ASSIGNABLE_GROUPS.has(meta.group) || key === 'team.view')
+    .map(([key]) => key),
+);
+const assignableSet = new Set(ASSIGNABLE);
+export const isAssignable = key => assignableSet.has(key);
