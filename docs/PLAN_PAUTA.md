@@ -34,3 +34,13 @@ Función pura, probada con casos. Igual que el panel de IPCIL:
 - **RH** (postulaciones por WhatsApp) y las reglas de comisiones por persona siguen pendientes.
 
 Archivos: `server/ads-schema.mjs`, `server/ads-engine.mjs`, `server/ads.mjs`, `public/ads.js`, estilos `.ads-*` en `public/operations.css`; pruebas `test/ads.test.mjs`.
+
+## Retorno (tráfico ↔ ventas) · 1 dic 2026
+
+Pestaña **Retorno** dentro de Pauta que une el gasto con las ventas que produjo, por edición. Sólo lectura y **sin esquema nuevo**: el puente es el `edition_id` que ya comparten Pauta y ventas.
+
+- Fuentes: gasto y mensajes de `ad_captures`; leads de `conversations` (y los de anuncio, `referral IS NOT NULL`); inscritos de `enrollments`; ventas **pagadas** de `orders` (`status='paid'`, importe y `paid_at`).
+- Por marca: gasto, ingreso pagado, ROAS (ingreso ÷ gasto), costo por venta (gasto ÷ ventas) y costo por lead (gasto ÷ leads). Por edición: lo mismo en una fila, con los inscritos y las que vienen de anuncio.
+- Rango: **«Desde el lanzamiento»** (todo) o **«Últimos 30 días»** (acota gasto por día de captura, leads por `created_at` y ventas por `paid_at`).
+- Nunca inventa: una edición con gasto y sin ventas se muestra con su ROAS bajo (no se maquilla). Alcance de trafiquer de siempre (`requireAds`/`ad_access`); administración ve todas sus marcas.
+- Código: `results(user, brand, range)` + `GET /api/ads/results` en `server/ads.mjs`; pestaña, tira de cifras y tabla en `public/ads.js` (reutiliza `ads-chips`/`ads-sheet`). Prueba en `test/ads.test.mjs`.
