@@ -3,6 +3,7 @@ import { transaction } from './database.mjs';
 import { cancelConversationSteps } from './automation.mjs';
 import { publishSeatChange } from './catalogue-events.mjs';
 import { studentDocument } from './lib/student-document.mjs';
+import { conversationQuote } from './lib/agreed-price.mjs';
 
 // Venta con pago simulado (Fase 1 · bloque 4). Un pedido nace de una conversación (lo crea el equipo con «Cobrar» o el
 // motor de respuestas al detectar una inscripción, si la marca lo tiene activo), con importe tomado del catálogo en ese
@@ -255,6 +256,36 @@ export function createPayments({
       `Pago de la sesión ${s.number} (${s.title}) · ${n.course} · ${stamp(s.starts_at)}: ${money(o.amount_cents, o.currency)}.\nPedido ${o.reference}. Paga aquí (simulado): ${linkFor(o)}\nVigente hasta ${stamp(o.expires_at)}. También puedes enviar tu comprobante de transferencia por este chat.\nLaboratorio: no se realizan cobros reales.`,
     );
   }
+  function quoteProblem(c, amount, currency, off, plan) {
+    const quote = conversationQuote(db, c);
+    if (!quote) return null;
+    if (quote.needsTotal)
+      return 'Confirma en el chat el total exacto que pagará el alumno con una frase como «El total a pagar es de $…» y vuelve a revisar el cobro.';
+    if ((quote.plan || 'full') !== plan)
+      return quote.plan === 'per_session'
+        ? 'El asesor cotizó por sesión. Selecciona ese plan para comparar el importe.'
+        : 'El chat tiene una tarifa acordada para el curso completo. Selecciona ese plan para comparar el importe.';
+    if (quote.total !== undefined) {
+      if (quote.total === amount) return null;
+      return (
+        'El total acordado en el chat es ' +
+        money(quote.total, currency) +
+        ' y este cobro quedaría en ' +
+        money(amount, currency) +
+        '. Aplica el cupón que dé el total acordado.'
+      );
+    }
+    return off > 0 ? null : 'El asesor confirmó un descuento en el chat. Aplica el cupón antes de enviar el cobro.';
+  }
+  function orderQuoteProblem(c, o) {
+    if (o.kind === 'session') return null;
+    const problem = quoteProblem(c, o.amount_cents, o.currency, o.discount_cents, o.plan);
+    return (
+      problem &&
+      problem +
+        ' Revisa el pedido vigente antes de reenviarlo. Si el importe es incorrecto, cancélalo y crea el pedido corregido.'
+    );
+  }
   // Crea el pedido dentro de la transacción del llamador. Si ya hay uno vigente en la conversación, lo devuelve.
   // plan='per_session': el importe es el precio por sesión de la edición y el pago cubre la primera sesión disponible.
   function createOrder(c, { user = null, source, plan = 'full', coupon = null }) {
@@ -268,7 +299,11 @@ export function createPayments({
         409,
         'Ya hay un pedido vigente (' + existing.reference + '). Cancélalo para cobrar de nuevo con un cupón.',
       );
-    if (existing) return { order: existing, created: false };
+    if (existing) {
+      const problem = orderQuoteProblem(c, existing);
+      if (problem) throw fail(409, problem);
+      return { order: existing, created: false };
+    }
     if (coupon && source !== 'agent') throw fail(409, 'Los cupones los aplica una persona del equipo.');
     const ctx = catalogue.info(c.course_id, c.edition_id);
     if (ctx.reason) throw fail(409, ctx.reason + '. Elige otra edición antes de cobrar.');
@@ -303,6 +338,8 @@ export function createPayments({
       couponId = q.coupon.id;
       couponCode = q.coupon.code;
     }
+    const problem = quoteProblem(c, amount - off, ctx.currency, off, plan);
+    if (problem) throw fail(409, problem);
     const t = now(),
       id = randomUUID();
     let reference;
@@ -1178,6 +1215,17 @@ export function createPayments({
         couponError = e.message;
       }
     }
+    const quoteWarning =
+      !ctx.reason &&
+      (existing
+        ? orderQuoteProblem(c, existing)
+        : quoteProblem(
+            c,
+            perSession ? ctx.edition.session_price_cents : (coupon?.finalCents ?? ctx.priceCents),
+            ctx.currency,
+            coupon?.discountCents || 0,
+            perSession ? 'per_session' : 'full',
+          ));
     const real = isRealBrand(db, c.brand_id),
       image = paymentImageOf(c.brand_id),
       contactId = db
@@ -1189,7 +1237,7 @@ export function createPayments({
     // «Así le llega» (docs/PLAN_COBRAR_DESDE_EL_CHAT.md): el mismo texto que saldría al enviar, armado sobre un pedido de
     // muestra con el plan y el cupón elegidos. La referencia real se asigna al crear el pedido.
     const message = (withImage, forOrder = existing) => {
-      if (ctx.reason || closed) return null;
+      if (ctx.reason || closed || quoteWarning) return null;
       const amount = perSession ? ctx.edition.session_price_cents : ctx.priceCents,
         sample = forOrder || {
           id: 'vista-previa',
@@ -1213,11 +1261,16 @@ export function createPayments({
       }
     };
     return {
-      coupon,
-      couponError,
+      coupon: quoteWarning ? null : coupon,
+      couponError:
+        couponError ||
+        (quoteWarning && coupon
+          ? 'Con el cupón ' + coupon.code + ' el total sería ' + coupon.finalLabel + '. ' + quoteWarning
+          : quoteWarning) ||
+        null,
       enabled: Boolean(s.enabled),
       realMode: real, // la ventana «Cobrar» del equipo no dice «de prueba» en una marca real
-      reason: ctx.reason || closed || null,
+      reason: ctx.reason || closed || (existing && quoteWarning) || null,
       course: ctx.course.title,
       edition: ctx.edition.name,
       promotion: ctx.promotion?.name || null,
@@ -1534,6 +1587,8 @@ export function createPayments({
     handlePublic,
     settings,
     createOrder,
+    quoteProblem,
+    orderQuoteProblem,
     linkMessage,
     confirm,
     attachReceipt,

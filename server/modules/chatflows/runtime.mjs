@@ -278,6 +278,11 @@ export function createRuntime({ host, repo, now = () => Date.now(), emit = () =>
         const c = conv();
         const name = repo.customerName(brandId, c.id);
         const open = svc.payments.openOrder(c.id);
+        const problem = open
+          ? svc.payments.orderQuoteProblem(c, open)
+          : svc.payments.quoteProblem(c, card.ctx.priceCents, card.ctx.currency, 0, 'full');
+        if (problem)
+          return { kind: 'manual', text: 'Un asesor revisará el importe acordado antes de enviarte el cobro.' };
         if (open)
           return { kind: 'reminder', text: copy.orderReminder(open.reference) + svc.payments.linkMessage(open) };
         if (svc.payments.settings(brandId).enabled)

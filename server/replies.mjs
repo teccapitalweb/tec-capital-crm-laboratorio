@@ -1382,7 +1382,11 @@ export function createReplies({
       out.sources.push(catalogueSource);
     } else if (intent === 'enroll') {
       const open = payments?.openOrder(c.id);
-      if (open) {
+      if (open && payments.orderQuoteProblem(c, open)) {
+        out.handoff = true;
+        out.reply = 'Un asesor revisará el importe acordado antes de enviarte el cobro.';
+        out.reason = 'El pedido vigente no respeta la tarifa acordada en el chat.';
+      } else if (open) {
         out.reply = copy.orderReminder(open.reference) + payments.linkMessage(open);
         out.stage = 'inscripcion';
         out.reason = 'Ya existía un pedido vigente: se recuerda el enlace de pago.';
@@ -1406,10 +1410,16 @@ export function createReplies({
       if (payKind === 'link') {
         // «no me llegó el enlace de pago»: el de su pedido vigente, o el camino para pedirlo
         const open = payments?.openOrder(c.id);
-        out.reply = open ? copy.orderReminder(open.reference) + payments.linkMessage(open) : copy.payUntil({ ctx });
-        out.reason = open
-          ? 'No le llegó el enlace de pago: se le vuelve a mandar el de su pedido ' + open.reference + '.'
-          : 'Pide el enlace de pago sin pedido: se le dice cómo pedirlo.';
+        if (open && payments.orderQuoteProblem(c, open)) {
+          out.handoff = true;
+          out.reply = 'Un asesor revisará el importe acordado antes de enviarte el cobro.';
+          out.reason = 'El pedido vigente no respeta la tarifa acordada en el chat.';
+        } else {
+          out.reply = open ? copy.orderReminder(open.reference) + payments.linkMessage(open) : copy.payUntil({ ctx });
+          out.reason = open
+            ? 'No le llegó el enlace de pago: se le vuelve a mandar el de su pedido ' + open.reference + '.'
+            : 'Pide el enlace de pago sin pedido: se le dice cómo pedirlo.';
+        }
       } else if (payKind === 'broken' || payKind === 'missing') {
         // «el link para pagar no abre», «nunca me llegó el comprobante»: una persona lo revisa (sin decir que se revisa un pago)
         out.reply = payKind === 'broken' ? copy.payLinkProblem(user?.name) : copy.notArrived(user?.name);

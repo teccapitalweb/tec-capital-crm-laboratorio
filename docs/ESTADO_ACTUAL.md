@@ -1,5 +1,7 @@
 # Estado actual del CRM
 
+**Cobros desde el chat · 2 dic 2026 (v0.34.0, esquema `41+47.3b00feda`).** Al abrir «Cobrar», el asesor ve si el total del pedido coincide con la tarifa que confirmó por chat. Si falta el cupón o da otro importe, debe corregirlo antes de enviar. Cuando el total se presta a dos interpretaciones, puede escribir «El total a pagar es de $…» con el importe acordado. Un pedido vigente con otro total requiere cancelación y un pedido corregido para enviar un nuevo enlace. La prueba de venta recorre la credencial, el cupón, la revisión por contabilidad y la entrega de un único acceso con WhatsApp simulado.
+
 **Rama local, 2 dic 2026.** Tres habilidades v1 para tarifas, duración de clase y revisión de borradores. La migración aditiva `reply-skills/0001-decision` guarda la decisión principal de cada turno en el que intervienen. [Guía del asistente](HABILIDADES_DEL_ASISTENTE.md).
 
 **En desarrollo local el 2 dic 2026.** Seguimiento de tarifas de estudiante y exalumno, correcciones al perfil conversacional y diagnóstico por MCP en `feat/memoria-descuentos-venta`. [Detalle y criterios de prueba](PLAN_MEMORIA_CONTEXTO.md).

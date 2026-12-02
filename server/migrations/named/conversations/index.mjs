@@ -3,4 +3,6 @@
 import m0001 from './0001-inbox-views.mjs';
 import m0002 from './0002-inbox-indexes.mjs';
 
-export default [m0001, m0002];
+import m0003 from './0003-quote-scope.mjs';
+
+export default [m0001, m0002, m0003];
