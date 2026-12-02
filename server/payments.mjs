@@ -3,7 +3,7 @@ import { transaction } from './database.mjs';
 import { cancelConversationSteps } from './automation.mjs';
 import { publishSeatChange } from './catalogue-events.mjs';
 import { studentDocument } from './lib/student-document.mjs';
-import { conversationQuote } from './lib/agreed-price.mjs';
+import { conversationQuote, conversationQuotes } from './lib/agreed-price.mjs';
 
 // Venta con pago simulado (Fase 1 · bloque 4). Un pedido nace de una conversación (lo crea el equipo con «Cobrar» o el
 // motor de respuestas al detectar una inscripción, si la marca lo tiene activo), con importe tomado del catálogo en ese
@@ -32,6 +32,8 @@ import { forBrand, isRealBrand, realModeOf } from './lib/real-mode.mjs';
 export const SIMULATED_METHODS = Object.freeze(['card', 'oxxo']);
 const REAL_MODE_REFUSED =
   'Esta marca atiende clientes reales y no acepta pagos simulados. Sigue las instrucciones de pago de la pantalla o envía tu comprobante por el chat.';
+const PRICE_CHANGED =
+  'Este enlace quedó desactivado por un cambio de tarifa. Usa el nuevo enlace que te envíe el asesor.';
 const money = (cents, currency) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency || 'MXN' }).format(cents / 100);
 const stamp = t =>
@@ -278,6 +280,7 @@ export function createPayments({
     return off > 0 ? null : 'El asesor confirmó un descuento en el chat. Aplica el cupón antes de enviar el cobro.';
   }
   function orderQuoteProblem(c, o) {
+    if (revocation(o.id)) return PRICE_CHANGED;
     if (o.kind === 'session') return null;
     const problem = quoteProblem(c, o.amount_cents, o.currency, o.discount_cents, o.plan);
     return (
@@ -285,6 +288,90 @@ export function createPayments({
       problem +
         ' Revisa el pedido vigente antes de reenviarlo. Si el importe es incorrecto, cancélalo y crea el pedido corregido.'
     );
+  }
+  const revocation = id =>
+    db.prepare("SELECT 1 FROM payment_events WHERE order_id=? AND kind='quote.revoked' LIMIT 1").get(id);
+  const latestMessageSeq = cid =>
+    db.prepare('SELECT COALESCE(MAX(seq),0) seq FROM messages WHERE conversation_id=?').get(cid).seq;
+  function replacementQuote(c, o) {
+    if (
+      !['pending', 'review'].includes(o.status) ||
+      o.kind !== 'course' ||
+      o.course_id !== c.course_id ||
+      o.edition_id !== c.edition_id
+    )
+      return null;
+    const priced = db
+      .prepare(
+        "SELECT created_at,json_extract(details,'$.messageSeq') AS messageSeq FROM payment_events WHERE order_id=? AND kind IN ('created','coupon.applied','coupon.removed') ORDER BY seq DESC LIMIT 1",
+      )
+      .get(o.id);
+    // Antes de guardar messageSeq, el primer enlace emitido en el mismo milisegundo da el orden exacto.
+    const after =
+      priced?.messageSeq ??
+      db
+        .prepare(
+          `SELECT COALESCE(
+      MIN(CASE WHEN created_at=? AND client_ref LIKE ? THEN seq END),
+      MAX(CASE WHEN created_at<? THEN seq END),0) seq FROM messages WHERE conversation_id=? AND created_at<=?`,
+        )
+        .get(
+          priced?.created_at ?? o.created_at,
+          'order:' + o.id + ':link:%',
+          priced?.created_at ?? o.created_at,
+          c.id,
+          priced?.created_at ?? o.created_at,
+        ).seq;
+    for (const { seq, quote } of conversationQuotes(db, c)) {
+      if (seq > after && quote?.total != null && (quote.plan || 'full') === o.plan && quote.total !== o.amount_cents)
+        return quote;
+    }
+    return null;
+  }
+  function linkRevoked(c, o) {
+    return Boolean(revocation(o.id) || replacementQuote(c, o));
+  }
+  // Dentro de la transacción del mensaje. El evento impide reactivar el mismo enlace aunque se vuelva a cotizar su importe.
+  function cancelForQuote(o, actorId, t) {
+    if (
+      !db
+        .prepare(
+          "UPDATE orders SET status='cancelled',note=?,revision=revision+1,updated_at=? WHERE id=? AND status IN ('pending','review')",
+        )
+        .run(PRICE_CHANGED, t, o.id).changes
+    )
+      return;
+    event(o.id, 'cancelled', { reason: PRICE_CHANGED }, actorId, t);
+    emit('pedido.cancelado', o, { reason: PRICE_CHANGED }, actorId ? { id: actorId } : null);
+  }
+  function revokeChangedOrder(o, quote, actorId) {
+    if (revocation(o.id)) return;
+    const t = now();
+    event(o.id, 'quote.revoked', { previousCents: o.amount_cents, agreedCents: quote.total }, actorId, t);
+    if (o.status === 'review') {
+      db.prepare('UPDATE orders SET revision=revision+1,updated_at=? WHERE id=?').run(t, o.id);
+      return; // La contadora conserva el comprobante y puede aclararlo.
+    }
+    cancelForQuote(o, actorId, t);
+  }
+  function checkAdvisorQuote(c, messageId) {
+    const o = openOrder(c.id);
+    if (!o || o.kind !== 'course' || revocation(o.id)) return;
+    const quote = replacementQuote(c, o);
+    if (quote)
+      revokeChangedOrder(o, quote, db.prepare('SELECT sender_id FROM messages WHERE id=?').get(messageId)?.sender_id);
+  }
+  // Pedidos abiertos antes de instalar esta protección. Persistir el bloqueo antes de responder al cliente
+  // evita que un rechazo de pago revierta también la desactivación del enlace.
+  function refreshCheckout(c, o) {
+    if (!revocation(o.id) && replacementQuote(c, o)) {
+      transaction(db, () => {
+        const fresh = get(o.id);
+        const quote = replacementQuote(c, fresh);
+        if (quote) revokeChangedOrder(fresh, quote, null);
+      });
+    }
+    return get(o.id);
   }
   // Crea el pedido dentro de la transacción del llamador. Si ya hay uno vigente en la conversación, lo devuelve.
   // plan='per_session': el importe es el precio por sesión de la edición y el pago cubre la primera sesión disponible.
@@ -378,6 +465,7 @@ export function createPayments({
       {
         source,
         amountCents: amount - off,
+        messageSeq: latestMessageSeq(c.id),
         listAmountCents: amount,
         couponCode,
         discountCents: off,
@@ -410,6 +498,7 @@ export function createPayments({
     const t = now(),
       c = db.prepare('SELECT * FROM conversations WHERE id=?').get(o.conversation_id),
       n = names(o);
+    if (linkRevoked(c, o)) throw fail(409, PRICE_CHANGED);
     // Guarda de estado dentro de la transacción: dos confirmaciones concurrentes (o una tras cancelar) no pueden pasar las dos.
     if (
       !db
@@ -607,6 +696,7 @@ export function createPayments({
     if (!coupons || !code) throw fail(400, 'Escribe tu código de cupón.');
     const out = transaction(db, () => {
       const fresh = get(o.id);
+      if (linkRevoked(c, fresh)) throw fail(409, PRICE_CHANGED);
       if (fresh.status !== 'pending')
         throw fail(409, 'Este pedido ya no admite cambios: ' + STATUS[fresh.status].toLowerCase() + '.');
       if (fresh.kind !== 'course' || fresh.plan !== 'full') throw fail(409, 'Los cupones aplican al curso completo.');
@@ -634,7 +724,13 @@ export function createPayments({
       event(
         fresh.id,
         'coupon.applied',
-        { couponCode: q.coupon.code, discountCents: q.discountCents, amountCents: total, by: 'customer' },
+        {
+          couponCode: q.coupon.code,
+          discountCents: q.discountCents,
+          amountCents: total,
+          by: 'customer',
+          messageSeq: latestMessageSeq(c.id),
+        },
         user.id,
         t,
       );
@@ -673,6 +769,7 @@ export function createPayments({
     if (!c || c.customer_id !== user.id) throw fail(404, 'Pedido no disponible.');
     const out = transaction(db, () => {
       const fresh = get(o.id);
+      if (linkRevoked(c, fresh)) throw fail(409, PRICE_CHANGED);
       if (fresh.status !== 'pending')
         throw fail(409, 'Este pedido ya no admite cambios: ' + STATUS[fresh.status].toLowerCase() + '.');
       if (!fresh.coupon_id || fresh.coupon_source !== 'customer')
@@ -684,7 +781,12 @@ export function createPayments({
       event(
         fresh.id,
         'coupon.removed',
-        { couponCode: fresh.coupon_code, discountCents: fresh.discount_cents, by: 'customer' },
+        {
+          couponCode: fresh.coupon_code,
+          discountCents: fresh.discount_cents,
+          by: 'customer',
+          messageSeq: latestMessageSeq(c.id),
+        },
         user.id,
         t,
       );
@@ -697,6 +799,8 @@ export function createPayments({
   function pay(o, user, input) {
     const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(o.conversation_id);
     if (!c || c.customer_id !== user.id) throw fail(404, 'Pedido no disponible.');
+    o = refreshCheckout(c, get(o.id));
+    if (revocation(o.id)) throw fail(409, PRICE_CHANGED);
     // Modo real: ningún método simulado marca pagado el pedido, aunque la petición se arme a mano. El pedido sigue igual.
     if (isRealBrand(db, o.brand_id)) throw Object.assign(fail(409, REAL_MODE_REFUSED), { code: 'real_mode' });
     if (o.status === 'pending' && o.expires_at <= now()) {
@@ -849,14 +953,19 @@ export function createPayments({
             .run(user.id, reason, t, r.id).changes
         )
           throw fail(409, 'Este comprobante ya fue revisado.');
-        if (!db.prepare("SELECT 1 FROM receipts WHERE order_id=? AND status='pending'").get(o.id))
-          db.prepare(
-            "UPDATE orders SET status=CASE WHEN expires_at>? THEN 'pending' ELSE 'expired' END,revision=revision+1,updated_at=? WHERE id=? AND status='review'",
-          ).run(t, t, o.id);
+        const revoked = linkRevoked(c, o);
+        if (!db.prepare("SELECT 1 FROM receipts WHERE order_id=? AND status='pending'").get(o.id)) {
+          if (revoked) cancelForQuote(o, user.id, t);
+          else
+            db.prepare(
+              "UPDATE orders SET status=CASE WHEN expires_at>? THEN 'pending' ELSE 'expired' END,revision=revision+1,updated_at=? WHERE id=? AND status='review'",
+            ).run(t, t, o.id);
+        }
         event(o.id, 'receipt.rejected', { receiptId: r.id, reason }, user.id, t);
         say(
           c,
-          `No pudimos validar tu comprobante del pedido ${o.reference}: ${reason}. Puedes enviar otro por aquí o pagar desde el enlace.`,
+          `No pudimos validar tu comprobante del pedido ${o.reference}: ${reason}. ` +
+            (revoked ? PRICE_CHANGED : 'Puedes enviar otro por aquí o pagar desde el enlace.'),
           'order:' + o.id + ':rejected:' + r.id,
         );
         return get(o.id);
@@ -915,10 +1024,13 @@ export function createPayments({
       .prepare("SELECT * FROM orders WHERE status='pending' AND provider_ref IS NULL ORDER BY created_at LIMIT 20")
       .all()) {
       try {
-        const r = await connector.prepareCheckout(o);
+        const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(o.conversation_id);
+        const current = refreshCheckout(c, o);
+        if (current.status !== 'pending' || revocation(o.id)) continue;
+        const r = await connector.prepareCheckout(current);
         db.prepare(
-          'UPDATE orders SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=? AND provider_ref IS NULL',
-        ).run(r.providerRef || null, r.url || null, now(), o.id);
+          "UPDATE orders SET provider_ref=?,checkout_url=?,updated_at=? WHERE id=? AND provider_ref IS NULL AND status='pending' AND amount_cents=?",
+        ).run(r.providerRef || null, r.url || null, now(), o.id, current.amount_cents);
       } catch (e) {
         console.error('Checkout preparation failed:', String(e?.message || e).slice(0, 120));
         break;
@@ -940,6 +1052,8 @@ export function createPayments({
       );
     const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(o.conversation_id);
     // Modo real: el proveedor simulado (y los webhooks de ensayo) no confirman el pedido de una marca real.
+    if (linkRevoked(c, o))
+      return 'rechazado: enlace desactivado por cambio de tarifa; conciliar el movimiento del proveedor';
     if (provider === 'simulated' && ev.type === 'payment.succeeded' && isRealBrand(db, o.brand_id))
       return 'rechazado: la marca atiende clientes reales y no acepta pagos del proveedor simulado';
     if (ev.type === 'payment.succeeded') {
@@ -989,8 +1103,12 @@ export function createPayments({
     if (c.status === 'resolved') throw fail(409, 'La conversación está cerrada.');
     // La imagen «Datos de pago» sólo existe en una marca real que la subió; si la piden y no hay, el cobro sale sin ella.
     const image = attachImage ? paymentImageOf(c.brand_id) : null;
+    const previous = openOrder(c.id);
+    if (previous) refreshCheckout(c, previous);
     let made;
     transaction(db, () => {
+      if (resend && !openOrder(c.id))
+        throw fail(409, 'El pedido anterior ya no está vigente. Revisa el total y crea un nuevo cobro.');
       made = createOrder(c, { user, source: 'agent', plan, coupon });
       if (made.created || resend) {
         crm.assignConversation(c, user.id);
@@ -1297,7 +1415,8 @@ export function createPayments({
 
   const view = o => {
     const n = names(o),
-      s = sessionOf(o);
+      s = sessionOf(o),
+      revoked = Boolean(revocation(o.id));
     return {
       ...o,
       courseTitle: n.course,
@@ -1305,7 +1424,7 @@ export function createPayments({
       promotionName: n.promotion,
       contactName: n.contact,
       amountLabel: money(o.amount_cents, o.currency),
-      statusLabel: STATUS[o.status],
+      statusLabel: revoked ? STATUS[o.status] + ' · tarifa actualizada' : STATUS[o.status],
       methodLabel: o.method ? METHODS[o.method] : null,
       realMode: isRealBrand(db, o.brand_id),
       couponCode: o.coupon_code || null,
@@ -1314,7 +1433,7 @@ export function createPayments({
       planLabel: planLabel(o),
       sessionNumber: s?.number || null,
       sessionTitle: s?.title || null,
-      link: linkFor(o),
+      link: revoked ? null : linkFor(o),
       pendingReceipts: db.prepare("SELECT count(*) n FROM receipts WHERE order_id=? AND status='pending'").get(o.id).n,
     };
   };
@@ -1377,7 +1496,10 @@ export function createPayments({
     accessConversation(o.conversation_id, user);
     crm.requireBrand(user, o.brand_id);
     return {
-      order: { ...view(o), canMarkPaid: access?.can(user, 'sales.payments.confirm', o.brand_id) ?? false },
+      order: {
+        ...view(o),
+        canMarkPaid: !revocation(o.id) && (access?.can(user, 'sales.payments.confirm', o.brand_id) ?? false),
+      },
       events: db
         .prepare(
           'SELECT e.kind,e.details,e.created_at,u.name actor_name FROM payment_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.order_id=? ORDER BY e.seq',
@@ -1403,24 +1525,26 @@ export function createPayments({
     const n = names(o),
       brand = db.prepare('SELECT name FROM brands WHERE id=?').get(o.brand_id);
     if (o.status === 'pending' && o.expires_at <= now()) transaction(db, () => expire(o));
-    const fresh = get(o.id),
+    const fresh = refreshCheckout(c, get(o.id)),
       s = sessionOf(o),
       real = isRealBrand(db, o.brand_id);
+    const revoked = Boolean(revocation(o.id));
     return {
       id: o.id,
       reference: o.reference,
-      status: fresh.status,
-      statusLabel: STATUS[fresh.status],
+      status: revoked ? 'superseded' : fresh.status,
+      statusLabel: revoked ? 'Tarifa actualizada' : STATUS[fresh.status],
       amountLabel: money(o.amount_cents, o.currency),
       coupon:
         o.coupon_code && o.discount_cents > 0
           ? {
               code: o.coupon_code,
               discountLabel: money(o.discount_cents, o.currency),
-              removable: o.coupon_source === 'customer' && fresh.status === 'pending',
+              removable: !revoked && o.coupon_source === 'customer' && fresh.status === 'pending',
             }
           : null,
       couponEntry:
+        !revoked &&
         Boolean(coupons) &&
         fresh.status === 'pending' &&
         o.kind === 'course' &&
@@ -1437,16 +1561,16 @@ export function createPayments({
       session: s ? { number: s.number, title: s.title, startsAt: s.starts_at } : null,
       expiresAt: o.expires_at,
       conversationId: o.conversation_id,
-      checkoutUrl: fresh.checkout_url && !fresh.checkout_url.includes('/?pay=') ? fresh.checkout_url : null,
+      checkoutUrl: !revoked && fresh.checkout_url && !fresh.checkout_url.includes('/?pay=') ? fresh.checkout_url : null,
       // Modo real (docs/PLAN_MODO_REAL.md): sin métodos que el cliente pueda «pagar» solo; la página muestra las
       // instrucciones que escribió la marca o, si no hay, que un asesor le dará los datos. Nunca datos inventados.
       realMode: real,
-      methods: real ? [] : Object.entries(METHODS).map(([id, label]) => ({ id, label })),
-      paymentInstructions: real ? realModeOf(db, o.brand_id).payment_instructions || null : null,
+      methods: real || revoked ? [] : Object.entries(METHODS).map(([id, label]) => ({ id, label })),
+      paymentInstructions: real && !revoked ? realModeOf(db, o.brand_id).payment_instructions || null : null,
       // La imagen «Datos de pago» de la marca (Modo real): la página la muestra junto a las instrucciones. Sólo un id de
       // archivo de su biblioteca; nunca datos de cuenta en el código.
       paymentImageUrl:
-        real && realModeOf(db, o.brand_id).payment_image_file_id
+        real && !revoked && realModeOf(db, o.brand_id).payment_image_file_id
           ? '/api/library/files/' + realModeOf(db, o.brand_id).payment_image_file_id
           : null,
     };
@@ -1589,6 +1713,7 @@ export function createPayments({
     createOrder,
     quoteProblem,
     orderQuoteProblem,
+    checkAdvisorQuote,
     linkMessage,
     confirm,
     attachReceipt,

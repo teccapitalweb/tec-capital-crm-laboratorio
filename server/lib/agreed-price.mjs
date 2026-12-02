@@ -28,13 +28,19 @@ function readQuote(message, hasContext) {
   if (!text || text.endsWith('?') || uncertain.test(text)) return null;
   const hasDiscount = discount.test(text);
   const finals = [...text.matchAll(finalPrice)];
+  if (!hasDiscount && !finals.length && /\b(?:anticipo|abono|reembolso|deposito|comision)\b/.test(text)) return null;
   const amounts = Array.from(text.matchAll(monetary));
+  const confirmedAmount =
+    amounts.length &&
+    /\b(?:(?:te|le|les) confirm(?:o|amos)|confirmado)\s*[:,]?\s*(?:que\s+)?(?:(?:el|tu) (?:precio|costo|total)(?: final)?\s*)?(?:(?:es de|es|son|serian|en)\s+)?(?=\$|\d)/.test(
+      text,
+    );
   const bare = /^(?:son |serian |en )?(\d+(?:[.,]\d{1,2})?)[.!]?$/.exec(text);
   const justAmount = /^(?:(?:son|serian|te confirmo)\s+)?\$?\s*[\d.,]+\s*(?:mxn|pesos)?[.!]?$/.test(text);
   const contextQuote =
     hasContext &&
     (justAmount || (amounts.length && /\b(?:confirmo|con tu credencial|precio es|te cuesta)\b/.test(text)));
-  if (!hasDiscount && !finals.length && !contextQuote) return null;
+  if (!hasDiscount && !finals.length && !contextQuote && !confirmedAmount) return null;
   // Con precio de lista y total en la misma frase, sólo el importe que el asesor identifica como final.
   const totals = new Set();
   for (const label of finals) {
@@ -70,7 +76,7 @@ export function advisorQuote(message, hasContext = false) {
   return quote;
 }
 
-export function conversationQuote(db, c) {
+export function* conversationQuotes(db, c) {
   const turns = db
     .prepare(
       `WITH scope AS (SELECT COALESCE((SELECT after_seq FROM conversation_quote_scope WHERE conversation_id=?),0) AS start)
@@ -89,11 +95,19 @@ export function conversationQuote(db, c) {
   for (const turn of turns) {
     if (turn.sender_kind === 'automation') {
       student = JSON.parse(turn.sources).some(s => s.studentDocumentCourse === c.course_id);
+      if (!agreement) yield { seq: turn.seq, quote: student ? { needsTotal: true } : null };
     } else {
       const next = advisorQuote(turn.text, student || Boolean(agreement));
-      if (next && (next.total !== undefined || next.needsTotal || !agreement)) agreement = next;
+      if (next && (next.total !== undefined || next.needsTotal || !agreement)) {
+        agreement = next;
+        yield { seq: turn.seq, quote: next };
+      }
     }
   }
-  // Tras recibir una credencial, una redacción desconocida tampoco permite mandar silenciosamente el precio de lista.
-  return agreement ?? (student ? { needsTotal: true } : null);
+}
+
+export function conversationQuote(db, c) {
+  let agreement = null;
+  for (const turn of conversationQuotes(db, c)) agreement = turn.quote;
+  return agreement;
 }

@@ -412,7 +412,10 @@ export default {
           pendingReceipts: v.pendingReceipts,
           canCancel: ['pending', 'review'].includes(o.status) && host.access.can(user, SEND, c.brand_id),
           canMarkPaid:
-            v.realMode && ['pending', 'review'].includes(o.status) && host.access.can(user, CONFIRM_PAID, c.brand_id),
+            Boolean(v.link) &&
+            v.realMode &&
+            ['pending', 'review'].includes(o.status) &&
+            host.access.can(user, CONFIRM_PAID, c.brand_id),
         },
         receipt: r
           ? {

@@ -224,6 +224,7 @@ export default {
       let c = repo.conversationById(c0.id);
       if (!c) return null;
       const b = c.brand_id;
+      if (kind === 'agent') host.services.payments.checkAdvisorQuote(c, m.id);
       if (kind === 'customer') repo.touchCustomer(b, c.id, at, at + DAY);
       else if (kind === 'agent' || kind === 'automation') {
         repo.touchOutbound(b, c.id, at);

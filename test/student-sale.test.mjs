@@ -121,7 +121,7 @@ test('WhatsApp: tarifa de estudiante, conciliación y acceso único al reenviar 
   assert.equal(delivered('$379.00').length, 0);
   assert.equal(delivered('$369.00').length, 0);
   assert.equal((await api(base + '/orders/preview?coupon=' + coupon, advisor.cookie)).couponError, null);
-  const { order } = await api(base + '/orders', advisor.cookie, { coupon }, 201);
+  let { order } = await api(base + '/orders', advisor.cookie, { coupon }, 201);
   assert.equal(order.amount_cents, agreed);
   assert.equal(order.discount_cents, list - agreed);
   assert.equal(order.coupon_code, coupon);
@@ -135,10 +135,14 @@ test('WhatsApp: tarifa de estudiante, conciliación y acceso único al reenviar 
   const say = text => api(base + '/messages', advisor.cookie, { asAgent: true, text, clientRef: randomUUID() }, 201);
   await say('Con el descuento, el total final es de $319.');
   const stale = await api(base + '/orders', advisor.cookie, { resend: true }, 409);
-  assert.match(stale.error, /319\.00.*329\.00/);
-  assert.match((await api(base + '/orders/preview', advisor.cookie)).reason, /pedido vigente/);
+  assert.match(stale.error, /pedido anterior ya no está vigente/);
+  assert.match((await api(base + '/orders/preview', advisor.cookie)).couponError, /319\.00/);
   assert.equal(linkEvents(), 1);
   await say(quote);
+  const retiredId = order.id;
+  assert.equal((await api('/api/pay/' + retiredId + '/customer', '')).order.status, 'superseded');
+  ({ order } = await api(base + '/orders', advisor.cookie, { coupon }, 201));
+  assert.notEqual(order.id, retiredId);
   const accessLink = 'https://clases.example.test/ingreso-alumna';
   await api(
     '/api/course-access/editions/' + order.edition_id,
