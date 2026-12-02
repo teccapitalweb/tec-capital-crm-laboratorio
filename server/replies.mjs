@@ -11,6 +11,7 @@ import { brandCourses, matchCourse, byNumber, candidates } from './course-match.
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
+import { simulateReplyThread } from './lib/simulate-reply-thread.mjs';
 import { awaitingChangedCourseRate, requestedStudentRate } from './lib/agreed-price.mjs';
 import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
@@ -1465,7 +1466,7 @@ export function createReplies({
         out.stage = 'inscripcion';
         out.reason = 'Ya existía un pedido vigente: se recuerda el enlace de pago.';
         out.sources.push(catalogueSource);
-      } else if (payments?.settings(c.brand_id).enabled) {
+      } else if (opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled) {
         out.order = true;
         out.reply = copy.enrollWithOrder(ctx, user?.name);
         out.stage = 'inscripcion';
@@ -1508,7 +1509,7 @@ export function createReplies({
           reference: o?.reference || null,
           until: o ? copy.startText({ starts_at: o.expires_at, timezone: ctx.edition.timezone }) : null,
           hold: /\b(apart\w*|reserv\w*|guard\w*)\b/.test(said),
-          canOrder: Boolean(payments?.settings(c.brand_id).enabled),
+          canOrder: Boolean(opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled),
           ctx,
         });
         out.reason =
@@ -1549,7 +1550,8 @@ export function createReplies({
         }
       } else {
         if (!fromKnowledge(0.6)) {
-          if (payments?.settings(c.brand_id).enabled) out.reply = copy.paymentMethods(ctx);
+          if (opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled)
+            out.reply = copy.paymentMethods(ctx);
           else {
             out.reply = copy.paymentWithAdvisor;
             out.handoff = true;
@@ -2928,6 +2930,10 @@ export function createReplies({
     consumeSuggestions,
     history,
     test,
+    testThread(user, course, messages) {
+      crm.requireBrand(user, course.brand_id);
+      return simulateReplyThread({ db, catalogue, plan: planOrThrow, flows }, course, messages);
+    },
     createEntry,
     moderateKnowledge,
     gapsFor,

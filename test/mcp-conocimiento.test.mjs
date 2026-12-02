@@ -5,13 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { startServer } from './helpers/server.mjs';
-import { call, registerAdmin } from './helpers/crm.mjs';
+import { call, openDb, registerAdmin } from './helpers/crm.mjs';
+import { ensureDefaultEdition } from '../server/catalogue-schema.mjs';
+import { simulateReplyThread } from '../server/lib/simulate-reply-thread.mjs';
 
 test('moderación por marca, reemplazo atómico y simulación de las respuestas vigentes', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'crm-conocimiento-'));
   const code = randomUUID();
   const server = await startServer({ dir, env: { ADMIN_INVITE_CODE: code, AI_PROVIDER: '', CHANNEL_CONNECTOR: '' } });
+  const db = openDb(dir);
   t.after(async () => {
+    db.close();
     await server.stop();
     await rm(dir, { recursive: true, force: true });
   });
@@ -91,4 +95,63 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   }
   const remaining = await tool(reader, 'listar_conocimiento', { estado: 'draft' });
   assert.equal(remaining.entradas.find(e => e.entradaId === scholarship.entradaId)?.revision, 1);
+  for (const [id, title, price] of [
+    ['cito', 'Citología veterinaria', 55000],
+    ['derma', 'Dermatología veterinaria', 65000],
+  ]) {
+    db.prepare(
+      'INSERT INTO courses(id,brand_id,title,price_cents,date_label,syllabus,welcome,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+    ).run(id, 'globalvet', title, price, 'Prueba', 'Temario', 'Bienvenido', Date.now());
+    ensureDefaultEdition(db, db.prepare('SELECT * FROM courses WHERE id=?').get(id));
+  }
+  const tables = [
+    'users',
+    'wa_numbers',
+    'conversations',
+    'messages',
+    'reply_log',
+    'orders',
+    'jobs',
+    'flow_runs',
+    'conversation_quote_scope',
+  ];
+  const counts = () => tables.map(table => db.prepare('SELECT COUNT(*) n FROM ' + table).get().n);
+  const before = counts();
+  const simulate = (historial, mensaje, cursoId = 'cito') =>
+    tool(reader, 'probar_respuesta_asistente', { cursoId, historial, mensaje });
+  const first = '¿Hay descuento de estudiante para Citología veterinaria?';
+  const change = 'Cambio de Citología veterinaria a Dermatología veterinaria.';
+  const result = await simulate([first, change], 'Ya quiero pagar, pásame el enlace.');
+  assert.ok(result.turnos, JSON.stringify(result));
+  assert.deepEqual(
+    result.turnos.map(t => [t.cursoId, t.estado, t.precioPorConfirmar, t.solicitariaPedido]),
+    [
+      ['cito', 'bot', false, false],
+      ['derma', 'esperando_asesor', true, false],
+      ['derma', 'esperando_asesor', true, false],
+    ],
+  );
+  assert.match(result.turnos[1].respuesta, /asesor.*confirmará el precio/);
+  assert.equal(result.turnos[2].respuesta, null);
+  assert.equal((await simulate([], 'Quiero inscribirme', 'derma')).turnos[0].solicitariaPedido, true);
+  assert.match((await simulate(['  '], 'hola')).error, /no vacíos/);
+  assert.match((await simulate(['hola'], 'hola', 'odontologia')).error, /esta marca/);
+  const course = db.prepare("SELECT * FROM courses WHERE id='cito'").get();
+  const edition = db.prepare("SELECT * FROM editions WHERE course_id='cito' LIMIT 1").get();
+  assert.throws(
+    () =>
+      simulateReplyThread(
+        {
+          db,
+          catalogue: { info: () => ({ course, edition }) },
+          plan() {
+            throw new Error('fallo de prueba');
+          },
+        },
+        course,
+        ['Hola'],
+      ),
+    /fallo de prueba/,
+  );
+  assert.deepEqual(counts(), before);
 });

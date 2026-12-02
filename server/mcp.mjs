@@ -159,10 +159,23 @@ const BASE_TOOLS = [
   {
     name: 'probar_respuesta_asistente',
     scope: 'knowledge',
-    annotations: read('Probar una pregunta en el motor del CRM'),
+    annotations: read('Probar mensajes en el motor del CRM'),
     description:
-      'Simula un mensaje sobre un curso con el motor del CRM y sus fuentes vigentes. Requiere acceso a aperturas. No crea chats ni contacta al cliente o al proveedor de IA. Indica si la respuesta requería dicho proveedor.',
-    inputSchema: obj({ cursoId: { type: 'string' }, mensaje: { type: 'string' } }, ['cursoId', 'mensaje']),
+      'Simula el motor de respuestas con el catálogo y el conocimiento vigentes. Para varios turnos, envía el curso inicial, los mensajes previos del alumno en orden y su mensaje actual. Cada llamada reproduce el hilo con un número ficticio multicurso, el bot a cargo y pagos automáticos simulados. Indica si esperaría a un asesor o solicitaría un pedido. Requiere acceso a aperturas. La prueba se descarta al terminar, sin envíos, cobros ni llamadas a la IA.',
+    inputSchema: obj(
+      {
+        cursoId: { type: 'string', description: 'Curso inicial del alumno.' },
+        mensaje: { type: 'string', description: 'Mensaje actual del alumno.' },
+        historial: {
+          type: 'array',
+          items: { type: 'string', maxLength: 2000 },
+          maxItems: 9,
+          description:
+            'Hasta nueve mensajes anteriores del alumno en orden. Una lista vacía inicia la simulación de varios turnos.',
+        },
+      },
+      ['cursoId', 'mensaje'],
+    ),
   },
   {
     name: 'listar_conocimiento',
@@ -1004,7 +1017,9 @@ export function createMcp({
     },
     async probar_respuesta_asistente(key, a) {
       if (!has(key, 'editions')) throw fail(403, 'Para simular necesitas el permiso de aperturas.');
-      const cursoId = courseOf(key, a.cursoId).id;
+      const course = courseOf(key, a.cursoId);
+      const cursoId = course.id;
+      if (a.historial !== undefined) return replies.testThread(creatorOf(key), course, [...a.historial, a.mensaje]);
       const result = await replies.test(
         creatorOf(key),
         { brandId: key.brand_id, courseId: cursoId, text: a.mensaje },
