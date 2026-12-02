@@ -52,6 +52,15 @@ test('Contabilidad ve y concilia el excedente desde la conversación', async ({ 
     await expect(dialog).toContainText('$50.00 de saldo a favor pendiente');
     await expect(dialog).toContainText('ENSAYO-BANCO');
     await expect(form).toHaveCount(0);
+    const refund = dialog.locator('#pay-return-surplus-form');
+    await refund.getByLabel(/Importe devuelto/).fill('50');
+    await refund.getByLabel('Referencia de la devolución').fill('REGRESO-ENSAYO');
+    await refund.getByRole('checkbox').check();
+    await refund.getByRole('button', { name: 'Registrar devolución realizada' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Excedente devuelto' })).toBeVisible();
+    await expect(dialog).toContainText('$329.00 al curso · $50.00 devueltos');
+    await expect(dialog).toContainText('REGRESO-ENSAYO');
+    await expect(refund).toHaveCount(0);
   } finally {
     await close();
   }

@@ -97,7 +97,7 @@ export function createRepo(db) {
     usedReference(brand, reference) {
       return one(
         `SELECT 1 FROM payment_events e JOIN orders o ON o.id=e.order_id WHERE o.brand_id=?
-        AND e.kind='manual.recorded' AND lower(trim(json_extract(e.details,'$.reference')))=lower(trim(?)) LIMIT 1`,
+        AND e.kind IN ('manual.recorded','surplus.returned') AND lower(trim(json_extract(e.details,'$.reference')))=lower(trim(?)) LIMIT 1`,
         brand,
         reference,
       );

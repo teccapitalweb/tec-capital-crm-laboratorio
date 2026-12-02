@@ -11,6 +11,7 @@ import { brandCourses, matchCourse, byNumber, candidates } from './course-match.
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
+import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -1133,7 +1134,26 @@ export function createReplies({
       return true;
     };
     const POSTSALE = ['access', 'cert_data'].includes(intent) || ['paid', 'status'].includes(payKind); // ya compró: no depende del curso que elija ahora
-    const OWN_PATH = ['opt_out', 'human', 'refund'].includes(intent) || (intent === 'payment' && paidClaim) || POSTSALE; // la baja, pedir una persona, una queja y avisar de un pago siguen su camino aunque falte el curso
+    const amounts = [...trigger.text.matchAll(/(?:\$\s*([\d.,]*\d)|\b([\d.,]*\d)\s*(?:pesos|mxn)\b)/gi)];
+    const surplusInquiry =
+      !forced &&
+      !pressed &&
+      !['opt_out', 'human'].includes(intent) &&
+      !/\b(cancelar|cancelen|cancelacion|queja|fraude|quiero un reembolso|devuelvan|devuelveme)\b/.test(said) &&
+      ((/\b(que (?:paso|pasa) con|como va|que estado tiene|en que quedo|ya (?:me )?(?:devolvieron|regresaron|reembolsaron))\b/.test(
+        said,
+      ) &&
+        (/\b(saldo a favor|excedente|diferencia|pague de mas)\b/.test(said) ||
+          (amounts.length > 0 &&
+            /\b(?:que (?:paso|pasa) con|en que quedo|devolvieron|regresaron|reembolsaron) (?:mis |los |esos )?\d/.test(
+              said,
+            )))) ||
+        /\b(cuanto (?:tengo|quedo|me queda) (?:de saldo )?a (?:mi )?favor|tengo (?:un )?saldo a favor)\b/.test(said));
+    const OWN_PATH =
+      surplusInquiry ||
+      ['opt_out', 'human', 'refund'].includes(intent) ||
+      (intent === 'payment' && paidClaim) ||
+      POSTSALE;
     if (routed?.ask && !OWN_PATH) {
       const asked = askedStreak(c.id);
       out.intent = 'choose_course';
@@ -1185,6 +1205,33 @@ export function createReplies({
       out.reply =
         'Listo: no volveremos a enviarte mensajes de seguimiento. Si más adelante necesitas ayuda, escríbenos cuando quieras.';
       out.reason = 'El cliente pidió la baja; se registra y se confirma una sola vez.';
+    } else if (surplusInquiry) {
+      const order = c.id !== 'simulacion' && lastOrder(c);
+      const s = order && order.edition_id === c.edition_id && recordedSurplus(db, order.id);
+      const ambiguous = amounts.some(([, symbol, words]) => {
+        const raw = symbol || words;
+        return !/^\d+(?:[.,]\d{1,2})?$/.test(raw) || Math.round(Number(raw.replace(',', '.')) * 100) !== s?.excessCents;
+      });
+      out.intent = 'payment';
+      out.noFlow = true;
+      const currency = /\b(USD|MXN|EUR|d[oó]lares|euros)\b/i.exec(trigger.text)?.[1].toUpperCase();
+      const askedCurrency = currency?.startsWith('D') ? 'USD' : currency === 'EUROS' ? 'EUR' : currency;
+      if (s && !ambiguous && (!askedCurrency || askedCurrency === s.currency)) {
+        const label = (s.excessCents / 100).toFixed(2) + ' ' + s.currency;
+        out.reply = s.refund
+          ? 'Contabilidad registró la devolución de ' + label + ' que pagaste de más por ' + course.title + '.'
+          : 'Tienes ' +
+            label +
+            ' a favor por ' +
+            course.title +
+            '. La devolución sigue pendiente de registro en contabilidad.';
+        out.sources.push({ type: 'order', id: s.targetId });
+        out.reason = 'Estado del excedente registrado por contabilidad.';
+      } else {
+        out.reply = 'Voy a pasar tu consulta al equipo para que revise ese movimiento con contabilidad.';
+        out.handoff = true;
+        out.reason = 'Falta un excedente conciliado que corresponda a esta consulta.';
+      }
     } else if (intent === 'human' || intent === 'refund') {
       out.reply = intent === 'refund' ? copy.refund(user?.name) : copy.human(user?.name);
       out.handoff = true;

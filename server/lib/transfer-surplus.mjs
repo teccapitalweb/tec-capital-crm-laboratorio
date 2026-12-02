@@ -3,17 +3,38 @@ import { isRealBrand } from './real-mode.mjs';
 export const PRICE_CHANGED =
   'Este enlace quedó desactivado por un cambio de tarifa. Usa el nuevo enlace que te envíe el asesor.';
 
-// El excedente pertenece al alumno. La venta y las comisiones sólo usan el importe aplicado al curso.
-export function transferSurplus(db, order, c) {
-  if (order.kind !== 'course' || order.plan !== 'full') return null;
+export function recordedSurplus(db, orderId) {
   const saved = db
     .prepare(
       `SELECT e.details FROM payment_events e WHERE e.order_id=? AND
     (e.kind='transfer.reconciled' OR (e.kind='manual.recorded' AND json_extract(e.details,'$.excessCents')>0))
     ORDER BY e.seq DESC LIMIT 1`,
     )
-    .get(order.id);
-  if (saved) return { ...JSON.parse(saved.details), reconciled: true };
+    .get(orderId);
+  if (!saved) return null;
+  const settlement = { ...JSON.parse(saved.details), reconciled: true };
+  const refund = db
+    .prepare(
+      `SELECT e.details,e.created_at,u.name FROM payment_events e
+    LEFT JOIN users u ON u.id=e.actor_id WHERE e.order_id=? AND e.kind='surplus.returned' LIMIT 1`,
+    )
+    .get(settlement.targetId);
+  if (refund) {
+    settlement.balanceStatus = 'returned';
+    settlement.refund = {
+      reference: JSON.parse(refund.details).reference,
+      recordedAt: refund.created_at,
+      recordedBy: refund.name,
+    };
+  }
+  return settlement;
+}
+
+// El excedente pertenece al alumno. La venta y las comisiones sólo usan el importe aplicado al curso.
+export function transferSurplus(db, order, c) {
+  if (order.kind !== 'course' || order.plan !== 'full') return null;
+  const saved = recordedSurplus(db, order.id);
+  if (saved) return saved;
   if (
     !['review', 'cancelled', 'pending'].includes(order.status) ||
     !isRealBrand(db, order.brand_id) ||

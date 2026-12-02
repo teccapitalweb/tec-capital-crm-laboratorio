@@ -11,7 +11,7 @@
 // interruptor, el registro manual del pago y el paso de «Preparar marca». Tiempo real: 'real_mode.changed' {brandId}.
 import { LAB_WORDING, realModeOf } from '../../lib/real-mode.mjs';
 import { createRepo } from './repo.mjs';
-import { transferSurplus } from '../../lib/transfer-surplus.mjs';
+import { recordedSurplus, transferSurplus } from '../../lib/transfer-surplus.mjs';
 
 const MANAGE = 'settings.real_mode';
 const CONFIRM_PAID = 'sales.payments.confirm';
@@ -246,6 +246,41 @@ export default {
       return result;
     }
 
+    // Registra una salida bancaria ya realizada. El excedente nunca entró al libro como venta.
+    function recordSurplusReturn(user, orderId, input) {
+      const order = repo.order(orderId);
+      if (!order) throw fail(404, 'Pedido no disponible.');
+      host.access.require(user, CONFIRM_PAID, order.brand_id);
+      host.accessConversation(order.conversation_id, user);
+      const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
+      if (reference.length < 3 || reference.length > 80 || input.bankVerified !== true)
+        throw fail(400, 'Verifica la devolución en el banco y escribe su referencia.');
+      const result = transaction(db, () => {
+        const s = recordedSurplus(db, orderId);
+        if (!s || s.targetId !== input.targetId || s.excessCents !== input.amountCents)
+          throw fail(409, 'El importe debe coincidir con el excedente conciliado del pedido.');
+        if (s.refund) {
+          if (s.refund.reference.toLowerCase() === reference.toLowerCase()) return s;
+          throw fail(409, 'La devolución del excedente ya está registrada.');
+        }
+        if (repo.usedReference(order.brand_id, reference))
+          throw fail(409, 'Esta referencia bancaria ya está registrada. Usa el folio del movimiento de devolución.');
+        db.prepare(
+          "INSERT INTO payment_events(order_id,kind,details,actor_id,created_at) VALUES(?,'surplus.returned',?,?,?)",
+        ).run(
+          s.targetId,
+          JSON.stringify({ reference, amountCents: s.excessCents, currency: s.currency }),
+          user.id,
+          now(),
+        );
+        audit(user, 'payment.surplus.returned', s.targetId);
+        return recordedSurplus(db, s.targetId);
+      });
+      broadcast('conversation', order.conversation_id);
+      broadcast('crm', null, { brandId: order.brand_id });
+      return result;
+    }
+
     function markPaid(user, orderId, input) {
       const o = repo.order(orderId);
       if (!o) throw fail(404, 'Pedido no disponible.', { code: 'not_found' });
@@ -369,6 +404,11 @@ export default {
         x = path.match(/^\/api\/real-mode\/orders\/([a-f0-9-]{36})\/surplus$/);
         if (x && req.method === 'POST') {
           json(res, 200, { settlement: reconcileSurplus(user, x[1], await body(req)) });
+          return true;
+        }
+        x = path.match(/^\/api\/real-mode\/orders\/([a-f0-9-]{36})\/surplus\/return$/);
+        if (x && req.method === 'POST') {
+          json(res, 200, { settlement: recordSurplusReturn(user, x[1], await body(req)) });
           return true;
         }
         if (path.startsWith('/api/real-mode')) throw fail(405, 'Método no permitido.');

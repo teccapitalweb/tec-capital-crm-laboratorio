@@ -181,6 +181,65 @@ for (const timing of ['antes de la cotización', 'después de la cotización', '
       1,
     );
     assert.equal(db.prepare('SELECT status FROM receipts WHERE id=?').get(receipt.id).status, 'accepted');
+    if (timing === 'antes de la cotización') {
+      await api(base + '/action', admin, { action: 'automate' });
+      const ask = async text => {
+        const id = waId();
+        await metaText(origin, from, id, text);
+        return await until(
+          () =>
+            db
+              .prepare(
+                'SELECT r.reply_text,r.action FROM reply_log r JOIN messages m ON m.id=r.trigger_message_id WHERE m.provider_ref=?',
+              )
+              .get(id),
+          'respuesta sobre el excedente',
+        );
+      };
+      assert.match((await ask('¿Qué pasó con mis $50?')).reply_text, /50.00 MXN a favor.*pendiente/);
+      const ret = '/api/real-mode/orders/' + old.id + '/surplus/return';
+      const corrected = '/api/real-mode/orders/' + result.targetId + '/surplus/return';
+      const request = {
+        targetId: result.targetId,
+        reference: 'REGRESO-FICTICIO',
+        bankVerified: true,
+        amountCents: 5000,
+      };
+      await api(ret, advisor, request, 403);
+      await api(ret, accountant, { ...request, bankVerified: false }, 400);
+      await api(ret, accountant, { ...request, amountCents: 32900 }, 409);
+      await api(ret, accountant, { ...request, reference: input.reference }, 409);
+      const [first, retry] = await Promise.all([api(ret, accountant, request), api(corrected, accountant, request)]);
+      assert.deepEqual(first, retry);
+      assert.equal(first.settlement.balanceStatus, 'returned');
+      assert.equal(first.settlement.refund.recordedBy, 'Contabilidad');
+      assert.ok(first.settlement.refund.recordedAt > 0);
+      await api(ret, accountant, { ...request, reference: 'OTRO-FOLIO' }, 409);
+      assert.deepEqual((await api(detailPath, accountant)).transferSurplus, first.settlement);
+      const answer = await ask('¿Ya me devolvieron los 50 pesos?');
+      assert.match(answer.reply_text, /registró la devolución de 50.00 MXN/);
+      assert.ok(!answer.reply_text.includes(request.reference));
+      const mismatch = await ask('¿Qué pasó con mis $80?');
+      assert.equal(mismatch.action, 'escalated');
+      await api(base + '/action', admin, { action: 'automate' });
+      assert.equal((await ask('¿Qué pasó con mis $50 USD?')).action, 'escalated');
+      assert.equal(
+        n(
+          "SELECT count(*) n FROM payment_events p JOIN orders o ON o.id=p.order_id WHERE o.opportunity_id=? AND p.kind='surplus.returned'",
+        ),
+        1,
+      );
+      assert.equal(
+        n('SELECT count(*) n FROM ledger_entries l JOIN orders o ON o.id=l.order_id WHERE o.opportunity_id=?'),
+        1,
+      );
+      assert.equal(
+        n(
+          'SELECT sum(l.amount_cents) n FROM ledger_entries l JOIN orders o ON o.id=l.order_id WHERE o.opportunity_id=?',
+        ),
+        32900,
+      );
+    }
     assert.equal(sends(), 1);
   });
 }

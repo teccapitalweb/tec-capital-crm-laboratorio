@@ -19,6 +19,7 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
     cancelled: 'Pedido cancelado',
     'manual.recorded': 'Pago registrado por el equipo',
     'transfer.reconciled': 'Transferencia conciliada con saldo a favor',
+    'surplus.returned': 'Devolución del excedente registrada',
   };
   // Modo real por marca (docs/PLAN_MODO_REAL.md): cómo pagó la persona cuando el equipo marca el pedido.
   const HOW = {
@@ -78,6 +79,9 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
     if (!s) return '';
     const fmt = cents =>
       esc(new Intl.NumberFormat('es-MX', { style: 'currency', currency: s.currency }).format(cents / 100));
+    if (s.refund)
+      return `<section><h3>Excedente devuelto</h3><p>${fmt(s.receivedCents)} recibidos · ${fmt(s.appliedCents)} al curso · ${fmt(s.excessCents)} devueltos.</p>
+      <p>Referencia de devolución: ${esc(s.refund.reference)} · Registrada por ${esc(s.refund.recordedBy || 'Contabilidad')} el ${stamp(s.refund.recordedAt)}.</p></section>`;
     const amounts = fmt(s.appliedCents) + ' al curso y ' + fmt(s.excessCents) + ' de saldo a favor pendiente.';
     if (s.reconciled)
       return (
@@ -87,7 +91,13 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
         amounts +
         '</p><small>Referencia bancaria ' +
         esc(s.reference) +
-        '</small></section>'
+        `</small></section><form id="pay-return-surplus-form" class="form-grid">
+          ${hidden('orderId', o.id)}${hidden('targetId', s.targetId)}
+          <h3>Registrar devolución del excedente</h3>
+          <label class="field">Importe devuelto (${esc(s.currency)})<input name="amount" type="number" min="0.01" step="0.01" required></label>
+          <label class="field">Referencia de la devolución<input name="reference" required minlength="3" maxlength="80"></label>
+          <label class="checkbox-field"><input name="bankVerified" type="checkbox" required> Verifiqué en el banco la salida de ${fmt(s.excessCents)} al alumno</label>
+          <button class="btn" type="submit">Registrar devolución realizada</button></form>`
       );
     return `<form id="pay-surplus-form" class="form-grid"><h3>Conciliar transferencia con excedente</h3><p>Si el banco muestra un abono de ${fmt(s.receivedCents)}, se registrarán ${amounts}</p>
       ${hidden('orderId', o.id)}${hidden('revision', o.revision)}${hidden('sourceId', s.sourceId)}${hidden('sourceRevision', s.sourceRevision)}${hidden('targetId', s.targetId || '')}${hidden('targetRevision', s.targetRevision ?? '')}${hidden('appliedCents', s.appliedCents)}
@@ -310,6 +320,20 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
       });
       toast(changed ? (on ? 'Modo real encendido.' : 'La marca volvió al laboratorio.') : 'Modo real guardado.');
       return 'reload';
+    }
+    if (id === 'pay-return-surplus-form') {
+      await api('/api/real-mode/orders/' + input.orderId + '/surplus/return', {
+        method: 'POST',
+        body: {
+          targetId: input.targetId,
+          amountCents: Math.round(Number(input.amount) * 100),
+          reference: input.reference,
+          bankVerified: new FormData(form).has('bankVerified'),
+        },
+      });
+      await detail(input.orderId);
+      toast('Devolución del excedente registrada.');
+      return true;
     }
     if (id === 'pay-surplus-form') {
       await api('/api/real-mode/orders/' + input.orderId + '/surplus', {
