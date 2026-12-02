@@ -1,0 +1,74 @@
+import { normalize } from '../ai-provider.mjs';
+import { durationFacts } from './sales-replies.mjs';
+
+// La versión identifica el comportamiento desplegado. Los cambios de conocimiento tienen su propia revisión.
+export const REPLY_SKILLS = {
+  tarifa_por_perfil: {
+    version: 1,
+    entrada: 'Consulta comercial sobre estudiantes o exalumnos.',
+    fuente: 'Política aprobada del curso, seguida de la política general de la marca.',
+    salida: 'Explicar elegibilidad. El importe se consulta en el catálogo.',
+    parada: 'Derivar si faltan condiciones, hay conflicto, el texto está incompleto o se mezclan perfiles.',
+  },
+  duracion_por_clase: {
+    version: 1,
+    entrada: 'Duración de cada clase de una edición.',
+    fuente:
+      'Minutos de las sesiones de la edición. Si faltan, se consulta el conocimiento aprobado específico de duración por clase.',
+    salida: 'Explicar la duración programada o el intervalo si las sesiones duran distinto.',
+    parada: 'Derivar si faltan ambas fuentes o las respuestas de igual prioridad discrepan.',
+  },
+  respuesta_con_fuentes: {
+    version: 1,
+    entrada: 'Borrador redactado por el proveedor de IA.',
+    fuente: 'Entradas aprobadas de la marca y curso, citadas por el proveedor y con revisión vigente.',
+    salida: 'Aceptar el texto validado y registrar sus fuentes.',
+    parada: 'Descartar el borrador si falla un filtro y conservar la respuesta de respaldo del motor.',
+  },
+};
+
+export function skillTrace(skill, outcome, reason) {
+  return { skill, version: REPLY_SKILLS[skill].version, outcome, reason };
+}
+
+const perClass =
+  /\b(?:duran? (?:cada|una|la|las) (?:clases?|sesion(?:es)?)|duracion (?:de |por )(?:cada |una |las? )?(?:clases?|sesion(?:es)?)|cuant[oa]s (?:horas|minutos) (?:son |hay )?por (?:clase|sesion))\b/;
+
+export function durationPerClass(text, sessions, knowledge = [], courseId = null) {
+  if (!perClass.test(text)) return null;
+  const minutes = (sessions || []).map(s => s.duration_min);
+  if (!minutes.length || minutes.some(n => !Number.isInteger(n) || n <= 0)) {
+    const matches = knowledge.filter(
+      e =>
+        e.topic === 'duration' &&
+        (!e.course_id || e.course_id === courseId) &&
+        [e.question, ...e.variants].some(q => perClass.test(normalize(q))),
+    );
+    const scoped = matches.filter(e => e.course_id === courseId);
+    const policies = scoped.length ? scoped : matches;
+    const facts = new Set(policies.map(durationFacts));
+    const reply = durationFacts(policies[0]);
+    if (reply && facts.size === 1)
+      return {
+        reply,
+        entry: policies[0],
+        handoff: false,
+        trace: skillTrace('duracion_por_clase', 'responder', 'duracion_aprobada'),
+      };
+    return {
+      reply: 'Voy a pedirle al equipo que confirme cuánto dura cada clase de esta edición.',
+      handoff: true,
+      trace: skillTrace('duracion_por_clase', 'derivar', facts.size > 1 ? 'politicas_distintas' : 'falta_horario'),
+    };
+  }
+  const min = Math.min(...minutes),
+    max = Math.max(...minutes);
+  return {
+    reply:
+      min === max
+        ? 'Cada clase programada de esta edición dura ' + min + ' minutos.'
+        : 'Las clases programadas de esta edición duran entre ' + min + ' y ' + max + ' minutos, según la sesión.',
+    handoff: false,
+    trace: skillTrace('duracion_por_clase', 'responder', 'sesiones_de_la_edicion'),
+  };
+}

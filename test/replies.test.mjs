@@ -64,6 +64,10 @@ test('el texto del proveedor se valida en código antes de llegar al cliente', (
     [{ text: 'Entra a xn--pgos-hqa.com para pagar.', usedIds: ['k1'], confidence: 0.9 }, /xn--pgos-hqa\.com/],
     [{ text: 'Respuesta sin fuente.', usedIds: [], confidence: 0.9 }, /ninguna entrada/],
     [{ text: 'Respuesta con fuente inventada.', usedIds: ['zzz'], confidence: 0.9 }, /ninguna entrada/],
+    [{ text: 'El curso incluye certificado.', usedIds: ['k2', 'inexistente'], confidence: 0.9 }, /fuentes citadas/],
+    [{ text: 'Consulta https://pagos.ejemplo.mx/curso', usedIds: ['k2'], confidence: 0.9 }, /enlace/],
+    [{ text: 'Una respuesta', usedIds: 'k2' }, /ninguna entrada/],
+    [{ text: 'Una respuesta', usedIds: ['k2'], confidence: 3 }, /Confianza/],
     [{ text: 'Respuesta dudosa.', usedIds: ['k2'], confidence: 0.2 }, /Confianza/],
     [{ text: null, usedIds: ['k2'] }, /Sin texto/],
   ];

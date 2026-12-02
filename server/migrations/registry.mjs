@@ -35,6 +35,7 @@ import resumenDiario from './named/resumen-diario/index.mjs';
 import metas from './named/metas/index.mjs';
 import reactivacion from './named/reactivacion/index.mjs';
 import roles from './named/roles/index.mjs';
+import replySkills from './named/reply-skills/index.mjs';
 import rules from './named/rules/index.mjs';
 import sequences from './named/sequences/index.mjs';
 import waCutover from './named/wa-cutover/index.mjs';
@@ -95,4 +96,5 @@ export const NAMED = defineRegistry([
   ...metas,
   ...reactivacion,
   ...roles,
+  ...replySkills,
 ]);

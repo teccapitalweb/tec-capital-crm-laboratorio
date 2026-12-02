@@ -12,7 +12,8 @@ test('aprender de la IA: una respuesta de Claude aceptada queda como borrador, s
   // Anthropic de mentira (el SDK respeta ANTHROPIC_BASE_URL): devuelve una respuesta que cita una entrada del conocimiento recibido
   let answer =
       '¡Hola, Ana! Sí: el curso es en línea, así que puedes tomarlo desde cualquier país con conexión a internet.',
-    calls = 0;
+    calls = 0,
+    reviseSource = false;
   const stub = createServer((req, res) => {
     let raw = '';
     req.on('data', c => (raw += c));
@@ -20,6 +21,7 @@ test('aprender de la IA: una respuesta de Claude aceptada queda como borrador, s
       calls++;
       const body = JSON.parse(raw),
         id = (String(body.system).match(/\[([0-9a-f-]{36})\] P:/) || [])[1];
+      if (reviseSource) db.prepare('UPDATE knowledge_entries SET revision=revision+1 WHERE id=?').run(id);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -233,4 +235,10 @@ test('aprender de la IA: una respuesta de Claude aceptada queda como borrador, s
     before,
     'el contador de llamadas coincide con las consultas reales',
   );
+  reviseSource = true;
+  const stale = await ask('¿Tienen algún medio para orientarme mejor sobre esto?');
+  assert.match(stale.log.reason, /Proveedor descartado/);
+  assert.doesNotMatch(stale.sent, /ESTO NO DEBE USARSE/);
+  assert.equal(JSON.parse(stale.log.skill_decision).outcome, 'usar_respaldo');
+  assert.equal(drafts().length, 0);
 });

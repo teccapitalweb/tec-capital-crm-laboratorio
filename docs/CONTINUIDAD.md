@@ -4,6 +4,8 @@ Documento de entrega para continuar el CRM sin depender del historial del chat. 
 
 ## Producto y alcance acordado
 
+El bloque local de [habilidades y revisión](HABILIDADES_DEL_ASISTENTE.md) amplía el trabajo de memoria del 2 dic. Una consulta MCP explica las habilidades instaladas. La aprobación del conocimiento se hace en el CRM.
+
 Trabajo local del 2 dic de 2026 en `feat/memoria-descuentos-venta`. [Memoria y descuentos por perfil](PLAN_MEMORIA_CONTEXTO.md) recoge el comportamiento del motor y [el plan del conector](PLAN_MCP_CLAUDE.md) documenta la consulta de diagnóstico. El equipo decide las políticas que se aprueban.
 
 TEC Capital opera varias consultoras que son marcas de su misma empresa. El objetivo es administrar conversaciones y ventas de cursos de unas 15 marcas, con ocho o más cursos por marca. El laboratorio permite practicar con siete personas o más; no tiene un cupo funcional fijo de siete cuentas, aunque su capacidad comercial todavía necesita medirse.

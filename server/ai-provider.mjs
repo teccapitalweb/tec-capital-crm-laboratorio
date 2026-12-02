@@ -152,21 +152,43 @@ export const linkKeys = text => (String(text || '').match(LINK_RE) || []).map(li
 
 export function validateDraft(draft, knowledge = [], { minConfidence = 0.5 } = {}) {
   if (!draft || typeof draft.text !== 'string' || !draft.text.trim())
-    return { ok: false, reason: 'Sin texto del proveedor.' };
+    return { ok: false, code: 'sin_texto', reason: 'Sin texto del proveedor.' };
   const text = draft.text.trim(),
-    used = (draft.usedIds || []).filter(id => knowledge.some(k => k.id === id));
-  if (!used.length) return { ok: false, reason: 'El proveedor no citó ninguna entrada de conocimiento aprobada.' };
-  if (typeof draft.confidence === 'number' && draft.confidence < minConfidence)
+    ids = new Set(Array.isArray(draft.usedIds) ? draft.usedIds : []),
+    cited = knowledge.filter(k => ids.has(k.id)),
+    used = cited.map(k => k.id);
+  if (!used.length)
+    return { ok: false, code: 'sin_fuente', reason: 'El proveedor no citó ninguna entrada de conocimiento aprobada.' };
+  if (cited.length !== ids.size)
     return {
       ok: false,
-      reason: 'Confianza del proveedor por debajo del mínimo (' + Math.round(draft.confidence * 100) + '%).',
+      code: 'fuente_invalida',
+      reason: 'Una de las fuentes citadas por el proveedor no está entre las entradas aprobadas vigentes.',
+    };
+  if (
+    draft.confidence !== undefined &&
+    (!Number.isFinite(draft.confidence) || draft.confidence < minConfidence || draft.confidence > 1)
+  )
+    return {
+      ok: false,
+      code: 'confianza',
+      reason: 'Confianza del proveedor fuera del intervalo admitido.',
     };
   if (PRICE_RE.test(text))
-    return { ok: false, reason: 'El borrador contenía un precio o importe: los precios sólo salen del catálogo.' };
+    return {
+      ok: false,
+      code: 'importe',
+      reason: 'El borrador contenía un precio o importe: los precios sólo salen del catálogo.',
+    };
   const forbidden = text.match(FORBIDDEN_RE);
-  if (forbidden) return { ok: false, reason: 'El borrador contenía lenguaje no permitido («' + forbidden[0] + '»).' };
+  if (forbidden)
+    return {
+      ok: false,
+      code: 'promesa',
+      reason: 'El borrador contenía lenguaje no permitido («' + forbidden[0] + '»).',
+    };
   const allowed = new Set(
-    knowledge
+    cited
       .flatMap(k => linkKeys(k.answer))
       .filter(l => !l.invalid)
       .map(l => l.key),
@@ -175,18 +197,20 @@ export function validateDraft(draft, knowledge = [], { minConfidence = 0.5 } = {
     if (l.invalid)
       return {
         ok: false,
+        code: 'enlace_invalido',
         reason: 'El borrador contenía un enlace con formato sospechoso («' + l.raw.slice(0, 60) + '»).',
       };
     if (!allowed.has(l.key))
       return {
         ok: false,
+        code: 'enlace_sin_fuente',
         reason:
           'El borrador contenía un enlace («' +
           l.key.slice(0, 80) +
           '») que no coincide exactamente con uno del conocimiento aprobado.',
       };
   }
-  return { ok: true, text, usedIds: used };
+  return { ok: true, code: 'fuentes_vigentes', text, usedIds: used };
 }
 
 export function createAiProvider({ env = process.env, log = console, timeoutMs = 20000 } = {}) {
@@ -389,12 +413,9 @@ export function createAiProvider({ env = process.env, log = console, timeoutMs =
     }
     const answer =
       typeof parsed?.answer === 'string' && parsed.answer.trim() ? parsed.answer.trim().slice(0, 1500) : null;
-    const usedIds = Array.isArray(parsed?.used_ids)
-      ? parsed.used_ids.filter(id => knowledge.some(k => k.id === id))
-      : [];
-    const confidence = Number.isFinite(Number(parsed?.confidence))
-      ? Math.max(0, Math.min(1, Number(parsed.confidence)))
-      : 0;
+    const usedIds = Array.isArray(parsed?.used_ids) ? parsed.used_ids : [];
+    const confidence =
+      Number.isFinite(parsed?.confidence) && parsed.confidence >= 0 && parsed.confidence <= 1 ? parsed.confidence : 0;
     return {
       text: answer,
       usedIds,

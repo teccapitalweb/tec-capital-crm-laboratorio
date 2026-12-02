@@ -164,6 +164,37 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   );
   seedPolicy.run('tarifa-estudiante', 'globalvet', 'general', question, policyText, 'draft');
   assert.equal((await sim(question)).handoff, true, 'un borrador no autoriza la tarifa');
+  const partial = await sim('¿Cuál es el costo para estudiantes y cuándo inicia?');
+  assert.equal(partial.handoff, true);
+  assert.ok(partial.sources.some(s => s.type === 'catalogue'));
+  assert.match(partial.reply, /equipo/);
+  assert.doesNotMatch(partial.reply, /apartar tu lugar/);
+  assert.deepEqual(partial.context.skillDecision, {
+    skill: 'tarifa_por_perfil',
+    version: 1,
+    outcome: 'derivar',
+    reason: 'falta_politica',
+  });
+  const placeholder = (
+    await call(
+      '/api/replies/knowledge',
+      admin.cookie,
+      {
+        brandId: 'globalvet',
+        question: '¿Qué incluye esta modalidad especial?',
+        answer: 'Por completar por el equipo: confirmar con coordinación.',
+      },
+      'POST',
+      201,
+    )
+  ).entry;
+  await call(
+    '/api/replies/knowledge/' + placeholder.id + '/approve',
+    admin.cookie,
+    { expectedRevision: placeholder.revision },
+    'POST',
+    400,
+  );
   db.prepare("UPDATE knowledge_entries SET status='approved' WHERE id='tarifa-estudiante'").run();
   for (const phrase of [
     question,
@@ -178,6 +209,9 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   const mixedDiscount = await sim('¿Cuál es el costo para estudiantes y cuándo inicia?');
   assert.ok(mixedDiscount.reply.includes(policyText));
   assert.ok(mixedDiscount.sources.some(s => s.type === 'catalogue'));
+  const classQuestion = await sim('¿Cuánto dura cada clase?');
+  assert.equal(classQuestion.context.skillDecision.skill, 'duracion_por_clase');
+  assert.equal(classQuestion.handoff, classQuestion.context.skillDecision.outcome === 'derivar');
   assert.equal((await sim('¿Hay descuento de ex alumno?')).handoff, true);
   assert.ok(!(await sim('¿Sirve para estudiantes?')).reply.includes(policyText));
   assert.ok(!(await sim('No soy estudiante, ¿cuánto cuesta el curso?')).reply.includes(policyText));
@@ -259,17 +293,31 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
     .get().id;
   const conv = (await call('/api/conversations', ana.cookie, { courseId: course, channel: 'whatsapp' })).conversation
     .id;
-  const say = async text => {
-    const n = db.prepare('SELECT count(*) n FROM reply_log WHERE conversation_id=?').get(conv).n;
-    await call('/api/conversations/' + conv + '/messages', ana.cookie, { text, clientRef: randomUUID() }, 'POST', 201);
+  const say = async (text, chat = conv, cookie = ana.cookie) => {
+    const n = db.prepare('SELECT count(*) n FROM reply_log WHERE conversation_id=?').get(chat).n;
+    await call('/api/conversations/' + chat + '/messages', cookie, { text, clientRef: randomUUID() }, 'POST', 201);
     for (let i = 0; i < 40; i++) {
       await sleep(150);
-      if (db.prepare('SELECT count(*) n FROM reply_log WHERE conversation_id=?').get(conv).n > n) return;
+      if (db.prepare('SELECT count(*) n FROM reply_log WHERE conversation_id=?').get(chat).n > n) return;
     }
     assert.fail('sin decisión del motor para «' + text + '»');
   };
   await say('¿Cuánto cuesta?');
+  const other = await call('/api/auth/register', '', { username: 'otro', name: 'Prueba', password });
+  const otherChat = (await call('/api/conversations', other.cookie, { courseId: course, channel: 'whatsapp' }))
+    .conversation.id;
+  await say('¿Hay descuento si ya tomé un curso con ustedes?', otherChat, other.cookie);
+  const gaps = await call('/api/replies/gaps?brand=globalvet', admin.cookie);
+  assert.ok(
+    gaps.gaps.some(g => g.example.includes('ya tomé un curso con ustedes') && g.reviewReason === 'falta_politica'),
+  );
   await say('¿Y para estudiantes?');
+  const savedSkill = JSON.parse(
+    db.prepare('SELECT skill_decision FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conv)
+      .skill_decision,
+  );
+  assert.equal(savedSkill.reason, 'politica_aprobada');
+  assert.equal(savedSkill.version, 1);
   assert.equal(
     db.prepare('SELECT reply_text FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conv)
       .reply_text,

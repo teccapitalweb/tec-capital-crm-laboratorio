@@ -1,7 +1,8 @@
 import { normalize } from '../ai-provider.mjs';
+import { skillTrace } from './reply-skills.mjs';
 
 const student = /\b(?:estudiant(?:e|es|il|iles)|estudientes?|credencial (?:de (?:la )?escuela|escolar))\b/;
-const alumni = /\b(?:ex\s*alumn[oa]s?|egresad[oa]s?)\b/;
+const alumni = /\b(?:ex\s*alumn[oa]s?|egresad[oa]s?|ya (?:tome|curse) (?:un |otro |el )?curso con ustedes)\b/;
 const price =
   /\b(?:descuentos?|descueto|desceunto|deskuento|precios?|costos?|tarifas?|cuanto (?:me )?(?:cuesta|sale|pago|vale)|(?:sale|queda) mas barato|promo(?:cion(?:es)?)?)\b/;
 const followup =
@@ -31,12 +32,17 @@ export function matchesDiscountPolicy(e, group) {
   });
 }
 
-export function approvedDiscount(entries, group, courseId) {
-  if (group === 'ambos') return null;
+export function decideDiscount(entries, group, courseId) {
+  const decision = (reason, entry = null) => ({
+    entry,
+    trace: skillTrace('tarifa_por_perfil', entry ? 'responder' : 'derivar', reason),
+  });
+  if (group === 'ambos') return decision('varios_perfiles');
   const matches = entries.filter(e => (!e.course_id || e.course_id === courseId) && matchesDiscountPolicy(e, group));
   const scoped = matches.filter(e => e.course_id === courseId);
   const policies = scoped.length ? scoped : matches;
-  if (new Set(policies.map(e => e.answer.trim())).size !== 1) return null;
+  if (!policies.length) return decision('falta_politica');
+  if (new Set(policies.map(e => e.answer.trim())).size !== 1) return decision('politicas_distintas');
   const entry = policies[0];
   // Una cifra copiada en una respuesta puede quedar obsoleta. El importe y las promociones son del catálogo.
   if (
@@ -44,6 +50,10 @@ export function approvedDiscount(entries, group, courseId) {
       entry.answer,
     )
   )
-    return null;
-  return entry;
+    return decision('contenido_sin_validar');
+  return decision('politica_aprobada', entry);
+}
+
+export function approvedDiscount(entries, group, courseId) {
+  return decideDiscount(entries, group, courseId).entry;
 }

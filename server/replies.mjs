@@ -9,9 +9,11 @@ import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
 import { brandCourses, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
-import { approvedDiscount, discountAudience } from './lib/discount-policy.mjs';
+import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
+import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+const incompleteAnswer = answer => /^\s*por completar\b/i.test(answer);
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const MODES = ['off', 'suggest', 'templates', 'autonomous'];
 export const INTENTS = [
@@ -190,7 +192,7 @@ const PATTERNS = [
   // Duración va antes que precio: «¿cuánto dura?» no es una pregunta de precio. «¿Cuánto tiempo tengo para…?» tampoco es de duración.
   [
     'duration',
-    /\b(duracion|cuanto dura|cuantas (horas|sesiones|clases|semanas)|cuanto tiempo (dura|es|son|tarda|lleva|toma)|cuantos dias (es|son|dura)|cuantos dias$)\b/,
+    /\b(duracion|cuanto duran?|cuantas (horas|sesiones|clases|semanas)|cuantos minutos dura|cuanto tiempo (dura|es|son|tarda|lleva|toma)|cuantos dias (es|son|dura)|cuantos dias$)\b/,
     0.8,
   ],
   [
@@ -366,6 +368,7 @@ export function createReplies({
         "SELECT course_id,question,variants,answer FROM knowledge_entries WHERE brand_id=? AND status='approved' AND course_id IS NOT NULL",
       )
       .all(brandId)) {
+      if (incompleteAnswer(e.answer)) continue;
       const n = map.get(e.course_id) || { aliases: [], text: '' };
       n.aliases.push(...JSON.parse(e.variants));
       n.text += '\n' + e.question + '\n' + e.answer;
@@ -847,8 +850,11 @@ export function createReplies({
       priceCents: ctx.priceCents,
       currency: ctx.currency,
     };
-    const kb = approved(c.brand_id, c.course_id);
-    const policy = discountGroup && approvedDiscount(kb, discountGroup, c.course_id);
+    const entries = approved(c.brand_id, c.course_id);
+    const kb = entries.filter(e => !incompleteAnswer(e.answer));
+    const discount = discountGroup && decideDiscount(entries, discountGroup, c.course_id);
+    const policy = discount?.entry;
+    const askDiscount = 'Te paso con el equipo para que te confirme si aplica una tarifa especial en este curso.';
     const policySource = policy && {
       type: 'knowledge',
       id: policy.id,
@@ -857,6 +863,15 @@ export function createReplies({
     };
     const sessions = sessionsOf(ctx.edition.id),
       durationKnown = ctx.edition.starts_at !== null && (Boolean(ctx.edition.ends_at) || sessions > 0);
+    const classDuration = durationPerClass(said, ctx.sessions, kb, c.course_id);
+    const classSource = classDuration?.entry
+      ? {
+          type: 'knowledge',
+          id: classDuration.entry.id,
+          revision: classDuration.entry.revision,
+          question: classDuration.entry.question,
+        }
+      : catalogueSource;
     // Bienvenida con la ficha vigente del curso (o la de anuncio): saludo, primer mensaje sin pregunta y respaldo del primer mensaje.
     const welcome = () => {
       out.prepared = catalogue.prepare(c, { kind: 'flyer' });
@@ -948,16 +963,16 @@ export function createReplies({
           .slice(0, 3);
       if (asked.length < 2) return false;
       // «¿cuántos días dura y en qué horario?»: el fin y las sesiones van dentro de la ficha de fechas, sin repetir el inicio
-      const endsToo = durationKnown && asked.includes('schedule') && asked.includes('duration');
+      const classAnswer = asked.includes('duration') && classDuration;
+      const endsToo = !classAnswer && durationKnown && asked.includes('schedule') && asked.includes('duration');
       const parts = [],
         sources = [];
       let kind = null;
       for (const it of asked) {
         if (it === 'price') {
           if (discountGroup) {
-            if (!policy) return false;
-            parts.push(policy.answer);
-            sources.push(policySource);
+            parts.push(policy ? policy.answer : askDiscount);
+            if (policySource) sources.push(policySource);
             continue;
           }
           parts.push(copy.priceBody(ctx));
@@ -970,6 +985,9 @@ export function createReplies({
           kind = kind || 'syllabus';
         } else if (it === 'certificate' && sales.isValidity(said)) {
           parts.push(copy.validity(ctx, issuerOf(c.brand_id))); // nunca «Sí» a una validez oficial que no consta
+        } else if (it === 'duration' && classAnswer) {
+          parts.push(classAnswer.reply);
+          if (!classAnswer.handoff) sources.push(classSource);
         } else if (it === 'duration' && durationKnown) {
           if (endsToo) continue; // va dentro de la ficha de fechas, sin repetir el inicio
           parts.push(copy.durationBody(ctx, sessions));
@@ -991,7 +1009,17 @@ export function createReplies({
       }
       out.sources.push(...sources);
       if (asked.includes('price')) out.stage = 'interesado';
-      out.reply = copy.several(parts, { price: asked.includes('price') && !discountGroup, ctx });
+      if (discount && asked.includes('price')) {
+        out.skillDecision = discount.trace;
+        out.handoff = !policy;
+      }
+      if (classAnswer && !out.handoff) {
+        if (!out.skillDecision || classAnswer.handoff) out.skillDecision = classAnswer.trace;
+        out.handoff = classAnswer.handoff;
+      }
+      out.reply = out.handoff
+        ? parts.join('\n\n')
+        : copy.several(parts, { price: asked.includes('price') && !discountGroup, ctx });
       out.reason =
         'Varias preguntas en un mensaje (' +
         asked.join(', ') +
@@ -1309,13 +1337,14 @@ export function createReplies({
       /* varias preguntas: respondidas juntas */
     } else if (discountGroup && !paidClaim) {
       out.stage = 'interesado';
+      out.skillDecision = discount.trace;
       if (policy) {
         out.reply = policy.answer;
         out.sources.push(policySource);
         out.reason = 'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso.';
       } else {
         out.handoff = true;
-        out.reply = 'Te paso con el equipo para que te confirme si aplica una tarifa especial en este curso.';
+        out.reply = askDiscount;
         out.reason = 'Tarifa por perfil sin una política aprobada inequívoca y sin importes.';
       }
     } else if (intent === 'enroll' && sales.GROUP.test(said)) {
@@ -1533,6 +1562,24 @@ export function createReplies({
         out.reason =
           'Pregunta por la validez oficial del certificado: se dice lo que consta (digital, emisor, folio y QR) y nunca se afirma una validez oficial.';
       }
+    } else if (intent === 'duration' && classDuration) {
+      out.reply = classDuration.reply;
+      out.handoff = classDuration.handoff;
+      out.skillDecision = classDuration.trace;
+      if (!out.handoff) out.sources.push(classSource);
+      if (!out.handoff && durationKnown) {
+        out.prepared = catalogue.prepare(c, { kind: 'schedule', flyer: withFlyer() });
+        withSteps('Precio', 'Temario');
+        if (classDuration.entry) {
+          out.reply += '\n\n' + copy.duration(ctx, sessions);
+          out.sources.push(catalogueSource);
+        }
+      }
+      out.reason = out.handoff
+        ? 'Falta una duración inequívoca por clase.'
+        : classDuration.entry
+          ? 'Duración por clase del conocimiento aprobado.'
+          : 'Duración de cada clase según las sesiones de la edición.';
     } else if (intent === 'duration' && durationKnown) {
       // Una respuesta aprobada que se parezca mucho a la pregunta («¿cuánto dura cada clase?») añade lo suyo antes del
       // calendario; sus frases que remiten a la ficha sobran, porque la ficha va debajo. La de «dime qué edición» no añade nada.
@@ -1668,6 +1715,7 @@ export function createReplies({
         };
       out.knowledge = picked.selected.map(x => ({
         id: x.entry.id,
+        revision: x.entry.revision,
         question: x.entry.question,
         answer: x.entry.answer,
         score: x.score,
@@ -2014,6 +2062,21 @@ export function createReplies({
   operations.useCustomerWaiting?.(ackWhileWaiting);
 
   // Aplica el plan dentro de una transacción del llamador. Revalida que nadie respondió ya a este mensaje.
+  function reviewDraft(draft, p, brandId) {
+    // El proveedor trabaja fuera de la transacción. Una fuente pudo cambiar durante la llamada.
+    const current = db.prepare(
+      "SELECT revision FROM knowledge_entries WHERE id=? AND brand_id=? AND status='approved' AND (course_id IS NULL OR course_id=?)",
+    );
+    const valid = p.knowledge.filter(
+      k => current.get(k.id, brandId, p.course.courseId)?.revision === k.revision && k.revision != null,
+    );
+    const result = validateDraft(draft, valid);
+    return {
+      ...result,
+      trace: skillTrace('respuesta_con_fuentes', result.ok ? 'responder' : 'usar_respaldo', result.code),
+    };
+  }
+
   function commit(c, trigger, p, draft = null) {
     const ref = 'automation:' + trigger.id;
     if (db.prepare('SELECT id FROM messages WHERE client_ref=?').get(ref))
@@ -2033,6 +2096,7 @@ export function createReplies({
         stage: null,
         order: false,
         ifAnswered: null,
+        skillDecision: null,
         sources: [],
         reason: p.reason + ' No se pudo pasar la conversación a ese curso: pasa a una persona.',
       };
@@ -2047,9 +2111,11 @@ export function createReplies({
       buttons = p.buttons,
       keepButtons = p.keepButtons,
       move = p.flow;
+    let skillDecision = p.skillDecision || null;
     if (draft) {
       model = draft.model;
-      const v = validateDraft(draft, p.knowledge);
+      const v = reviewDraft(draft, p, c.brand_id);
+      skillDecision = v.trace;
       if (v.ok) {
         reply = v.text;
         if (p.ifAnswered) {
@@ -2067,7 +2133,8 @@ export function createReplies({
             ? ' Contexto: ' + p.retrieval.sent + ' de ' + p.retrieval.considered + ' entradas del conocimiento.'
             : '') +
           (p.memory ? ' Memoria del cliente enviada: «' + p.memory + '»' : '');
-        for (const id of v.usedIds) sources.push({ type: 'knowledge', id });
+        for (const id of v.usedIds)
+          sources.push({ type: 'knowledge', id, revision: p.knowledge.find(k => k.id === id).revision });
       } else reason += ' Proveedor descartado: ' + v.reason + (draft.text ? '' : ' (' + draft.reason + ')');
     }
     reply = forBrand(db, c.brand_id, reply); // modo real (docs/PLAN_MODO_REAL.md): sin avisos de prueba
@@ -2075,7 +2142,7 @@ export function createReplies({
     const log = (action, replyMessageId = null) => {
       const id = randomUUID();
       db.prepare(
-        'INSERT INTO reply_log(id,conversation_id,brand_id,trigger_message_id,reply_message_id,intent,confidence,mode,action,reply_text,sources,model,reason,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO reply_log(id,conversation_id,brand_id,trigger_message_id,reply_message_id,intent,confidence,mode,action,reply_text,sources,model,reason,created_at,skill_decision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       ).run(
         id,
         c.id,
@@ -2091,6 +2158,7 @@ export function createReplies({
         model,
         reason,
         t,
+        skillDecision ? JSON.stringify(skillDecision) : null,
       );
       return id;
     };
@@ -2280,7 +2348,7 @@ export function createReplies({
         history: [],
       });
     }
-    const v = draft ? validateDraft(draft, p.knowledge) : null,
+    const v = draft ? reviewDraft(draft, p, brandId) : null,
       answered = Boolean(v?.ok && p.ifAnswered),
       reply = forBrand(db, brandId, v?.ok ? v.text : p.reply).replace(
         '{{pedido}}',
@@ -2290,6 +2358,7 @@ export function createReplies({
       );
     return {
       context: {
+        skillDecision: v?.trace || p.skillDecision || null,
         retrieval: p.retrieval || null,
         knowledge: (p.knowledge || []).map(k => ({ id: k.id, question: k.question, score: k.score })),
         memory: p.memory || null,
@@ -2342,7 +2411,12 @@ export function createReplies({
     const since = now() - Math.min(90, Math.max(1, Number(days) || 30)) * 86400000;
     const rows = db
       .prepare(
-        `SELECT r.brand_id,r.conversation_id,r.created_at,r.sources,m.text FROM reply_log r JOIN messages m ON m.id=r.trigger_message_id WHERE r.intent='unknown' AND r.brand_id IN (${ids.map(() => '?').join(',')}) AND r.created_at>=? ORDER BY r.created_at DESC LIMIT 600`,
+        `SELECT r.brand_id,r.conversation_id,r.created_at,r.sources,r.skill_decision,m.text
+         FROM reply_log r JOIN messages m ON m.id=r.trigger_message_id
+         WHERE r.brand_id IN (${ids.map(() => '?').join(',')}) AND r.created_at>=?
+           AND (r.intent='unknown' OR (r.action='escalated' AND json_extract(r.skill_decision,'$.skill')='tarifa_por_perfil'
+              AND json_extract(r.skill_decision,'$.reason') IN ('falta_politica','politicas_distintas','contenido_sin_validar')))
+         ORDER BY r.created_at DESC LIMIT 600`,
       )
       .all(...ids, since);
     const clusters = [];
@@ -2351,13 +2425,16 @@ export function createReplies({
       try {
         sources = JSON.parse(r.sources);
       } catch {}
-      if (sources.some(s => s.type === 'knowledge')) continue; // sí se respondió con conocimiento aprobado
+      const decision = JSON.parse(r.skill_decision);
+      const reviewReason =
+        decision?.skill === 'tarifa_por_perfil' && decision.outcome === 'derivar' ? decision.reason : null;
+      if (!reviewReason && sources.some(s => s.type === 'knowledge')) continue;
       const set = new Set(tokens(r.text).map(stem));
       if (set.size < 2) continue;
       let hit = null,
         best = 0;
       for (const c of clusters) {
-        if (c.brandId !== r.brand_id) continue;
+        if (c.brandId !== r.brand_id || c.reviewReason !== reviewReason) continue;
         const inter = [...set].filter(t => c.terms.has(t)).length,
           j = inter / (set.size + c.terms.size - inter);
         if (j >= 0.45 && j > best) {
@@ -2368,6 +2445,7 @@ export function createReplies({
       if (!hit) {
         hit = {
           brandId: r.brand_id,
+          reviewReason,
           example: r.text.slice(0, 200),
           text: r.text.slice(0, 2000), // completo, para redactarlo ANTES de recortarlo (el conector); la pantalla no lo recibe
           count: 0,
@@ -2386,6 +2464,7 @@ export function createReplies({
       .slice(0, 25)
       .map(c => ({
         brandId: c.brandId,
+        reviewReason: c.reviewReason,
         example: c.example,
         text: c.text,
         count: c.count,
@@ -2484,6 +2563,8 @@ export function createReplies({
       guard(e, input);
       crm.requireBrand(user, e.brand_id);
       if (e.status === status) throw fail(409, 'La entrada ya está en ese estado.');
+      if (status === 'approved' && incompleteAnswer(e.answer))
+        throw fail(400, 'Completa la respuesta pendiente del equipo antes de aprobarla.');
       if (status === 'archived' && e.created_by === null && e.approved_at === null && e.status === 'draft') {
         db.prepare('DELETE FROM knowledge_versions WHERE entry_id=?').run(id);
         db.prepare('DELETE FROM knowledge_entries WHERE id=?').run(id);
@@ -2559,10 +2640,14 @@ export function createReplies({
   const history = conversationId =>
     db
       .prepare(
-        'SELECT id,trigger_message_id,reply_message_id,intent,confidence,mode,action,reply_text,sources,model,reason,consumed_at,created_at FROM reply_log WHERE conversation_id=? ORDER BY created_at DESC LIMIT 30',
+        'SELECT id,trigger_message_id,reply_message_id,intent,confidence,mode,action,reply_text,sources,model,reason,skill_decision,consumed_at,created_at FROM reply_log WHERE conversation_id=? ORDER BY created_at DESC LIMIT 30',
       )
       .all(conversationId)
-      .map(r => ({ ...r, sources: JSON.parse(r.sources) }));
+      .map(({ skill_decision, ...r }) => ({
+        ...r,
+        sources: JSON.parse(r.sources),
+        skillDecision: JSON.parse(skill_decision),
+      }));
 
   async function handle(req, res, path, user, { body, json, audit, accessConversation }) {
     let m;

@@ -10,7 +10,7 @@ import { TOOLS, MCP_VERSIONS, invalid } from '../server/mcp.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md): protocolo, permisos de la llave, alcance por marca y cambios con revisión.
 test('las herramientas del conector están bien descritas: nombre, permiso, esquema y si leen o escriben', () => {
-  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 76);
+  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 77);
   assert.equal(new Set(TOOLS.map(t => t.name)).size, TOOLS.length);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]{3,40}$/);
@@ -281,6 +281,7 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     ['listar_pedidos', {}],
     ['buscar_contactos', {}],
     ['revisar_descuentos_por_perfil', {}],
+    ['consultar_habilidades', {}],
     ['listar_conversaciones', {}],
     ['listar_conocimiento', {}],
     ['proponer_conocimiento', { pregunta: '¿Dan constancia?', respuesta: 'Sí, al terminar el curso.' }],
@@ -662,6 +663,9 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     respuesta: 'El equipo revisa tu inscripción anterior.',
   });
   const policies = await tool(knowledgeOnly, 'revisar_descuentos_por_perfil');
+  const guide = await tool(knowledgeOnly, 'consultar_habilidades');
+  assert.ok(guide.habilidades.every(s => s.version >= 1 && s.parada && s.fuente));
+  assert.ok(guide.habilidades.some(s => s.id === 'respuesta_con_fuentes'));
   const alumni = policies.perfiles.find(p => p.perfil === 'exalumno');
   assert.equal(alumni.decision, 'consultar_equipo');
   assert.equal(alumni.entradaAplicable, null);
