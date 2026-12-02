@@ -10,6 +10,7 @@ import { forBrand, isRealBrand } from './lib/real-mode.mjs';
 import { brandCourses, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
+import { requestsStudentDocument } from './lib/student-document.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -860,6 +861,9 @@ export function createReplies({
       id: policy.id,
       revision: policy.revision,
       question: policy.question,
+      ...(discountGroup === 'estudiante' && requestsStudentDocument(policy.answer)
+        ? { studentDocumentCourse: course.id }
+        : {}),
     };
     const sessions = sessionsOf(ctx.edition.id),
       durationKnown = ctx.edition.starts_at !== null && (Boolean(ctx.edition.ends_at) || sessions > 0);

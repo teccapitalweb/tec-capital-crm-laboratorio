@@ -2,6 +2,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { transaction } from './database.mjs';
 import { cancelConversationSteps } from './automation.mjs';
 import { publishSeatChange } from './catalogue-events.mjs';
+import { studentDocument } from './lib/student-document.mjs';
 
 // Venta con pago simulado (Fase 1 · bloque 4). Un pedido nace de una conversación (lo crea el equipo con «Cobrar» o el
 // motor de respuestas al detectar una inscripción, si la marca lo tiene activo), con importe tomado del catálogo en ese
@@ -698,7 +699,7 @@ export function createPayments({
   // Un adjunto del cliente en una conversación con pedido vigente es un comprobante: entra a la cola. Dentro de la transacción del llamador.
   function attachReceipt(c, messageId, attachmentId) {
     const o = openOrder(c.id);
-    if (!o) return null;
+    if (!o || studentDocument(db, c, messageId)) return null;
     const a = db.prepare('SELECT * FROM attachments WHERE id=?').get(attachmentId),
       t = now(),
       id = randomUUID(),
