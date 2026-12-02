@@ -4,6 +4,7 @@ import { cancelConversationSteps } from './automation.mjs';
 import { publishSeatChange } from './catalogue-events.mjs';
 import { studentDocument } from './lib/student-document.mjs';
 import { conversationQuote, conversationQuotes } from './lib/agreed-price.mjs';
+import { PRICE_CHANGED, transferSurplus } from './lib/transfer-surplus.mjs';
 
 // Venta con pago simulado (Fase 1 · bloque 4). Un pedido nace de una conversación (lo crea el equipo con «Cobrar» o el
 // motor de respuestas al detectar una inscripción, si la marca lo tiene activo), con importe tomado del catálogo en ese
@@ -32,8 +33,6 @@ import { forBrand, isRealBrand, realModeOf } from './lib/real-mode.mjs';
 export const SIMULATED_METHODS = Object.freeze(['card', 'oxxo']);
 const REAL_MODE_REFUSED =
   'Esta marca atiende clientes reales y no acepta pagos simulados. Sigue las instrucciones de pago de la pantalla o envía tu comprobante por el chat.';
-const PRICE_CHANGED =
-  'Este enlace quedó desactivado por un cambio de tarifa. Usa el nuevo enlace que te envíe el asesor.';
 const money = (cents, currency) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency || 'MXN' }).format(cents / 100);
 const stamp = t =>
@@ -74,7 +73,7 @@ export function createPayments({
   let access = null;
   let evidence;
   const reviewPermission = brand => (isRealBrand(db, brand) ? 'sales.payments.confirm' : 'sales.charge');
-  function receiptHold(r) {
+  function receiptHold(r, settlement = null) {
     if (!r.file_digest || r.file_digest === 'missing') return 'Falta verificar el archivo del comprobante.';
     const other = db
       .prepare(
@@ -95,12 +94,22 @@ export function createPayments({
     if (unindexed) return 'Se están comparando comprobantes anteriores. Vuelve a revisar en unos instantes.';
     if ((!r.reading_status || r.reading_status === 'working') && evidence?.readerActive())
       return 'La lectura del comprobante está en curso.';
-    if (r.reading_status === 'done' && evidence.readingOf(r.id)?.verdict !== 'match')
-      return 'El comprobante necesita aclaración. Revisa el importe, la moneda y la fecha antes de registrar el pago.';
+    if (r.reading_status === 'done') {
+      const reading = evidence.readingOf(r.id);
+      const matches = settlement
+        ? reading?.legible &&
+          reading.amountCents === settlement.receivedCents &&
+          reading.currency === settlement.currency &&
+          reading.operationState === 'completed' &&
+          reading.checks?.some(k => k.key === 'date' && k.ok === true)
+        : reading?.verdict === 'match';
+      if (!matches)
+        return 'El comprobante necesita aclaración. Revisa el importe, la moneda y la fecha antes de registrar el pago.';
+    }
     return null;
   }
-  function receiptReview(user, brand, r) {
-    return { hold: receiptHold(r), canReview: access?.can(user, reviewPermission(brand), brand) ?? false };
+  function receiptReview(user, brand, r, settlement = null) {
+    return { hold: receiptHold(r, settlement), canReview: access?.can(user, reviewPermission(brand), brand) ?? false };
   }
   const get = id => db.prepare('SELECT * FROM orders WHERE id=?').get(id);
   const linkFor = o => (env.APP_ORIGIN || '').replace(/\/$/, '') + '/?pay=' + o.id; // enlace propio y estable; si hay pasarela real, la página /?pay= lleva a su URL de cobro
@@ -361,6 +370,20 @@ export function createPayments({
     if (quote)
       revokeChangedOrder(o, quote, db.prepare('SELECT sender_id FROM messages WHERE id=?').get(messageId)?.sender_id);
   }
+  // Sólo se llama desde la conciliación bancaria autorizada, dentro de su transacción.
+  function bankOrder(c, source, settlement, user) {
+    if (source.status === 'review') cancelForQuote(source, user.id, now());
+    const target = createOrder(c, { user, source: 'agent' }, settlement.appliedCents).order;
+    if (
+      target.id === source.id ||
+      target.amount_cents !== settlement.appliedCents ||
+      target.currency !== source.currency ||
+      target.opportunity_id !== source.opportunity_id ||
+      (settlement.targetId && target.id !== settlement.targetId)
+    )
+      throw fail(409, 'El pedido cambió. Revisa de nuevo la conciliación.');
+    return target;
+  }
   // Pedidos abiertos antes de instalar esta protección. Persistir el bloqueo antes de responder al cliente
   // evita que un rechazo de pago revierta también la desactivación del enlace.
   function refreshCheckout(c, o) {
@@ -375,7 +398,7 @@ export function createPayments({
   }
   // Crea el pedido dentro de la transacción del llamador. Si ya hay uno vigente en la conversación, lo devuelve.
   // plan='per_session': el importe es el precio por sesión de la edición y el pago cubre la primera sesión disponible.
-  function createOrder(c, { user = null, source, plan = 'full', coupon = null }) {
+  function createOrder(c, { user = null, source, plan = 'full', coupon = null }, bankPrice = null) {
     const s = settings(c.brand_id);
     if (!s.enabled)
       throw fail(409, 'La venta con pago simulado está apagada para esta marca. Actívala en Operación → Pagos.');
@@ -407,7 +430,12 @@ export function createPayments({
         'La oportunidad ya está cerrada (' + opp.stage + '). Abre una nueva conversación para otra venta.',
       );
     // Cupón (sólo curso completo): se valida con las mismas reglas que la vista previa, dentro de esta transacción, y el pedido guarda el descuento.
-    let off = 0,
+    if (
+      bankPrice !== null &&
+      (bankPrice <= 0 || bankPrice > amount || !Number.isSafeInteger(bankPrice) || coupon || perSession)
+    )
+      throw fail(409, 'La tarifa conciliada no coincide con las condiciones del curso.');
+    let off = bankPrice === null ? 0 : amount - bankPrice,
       couponId = null,
       couponCode = null;
     if (coupon) {
@@ -839,8 +867,19 @@ export function createPayments({
   }
   // Un adjunto del cliente en una conversación con pedido vigente es un comprobante: entra a la cola. Dentro de la transacción del llamador.
   function attachReceipt(c, messageId, attachmentId) {
-    const o = openOrder(c.id);
-    if (!o || studentDocument(db, c, messageId)) return null;
+    if (studentDocument(db, c, messageId)) return null;
+    let o = openOrder(c.id);
+    if (!o && isRealBrand(db, c.brand_id)) {
+      const caption = db.prepare('SELECT text FROM messages WHERE id=?').get(messageId)?.text || '';
+      if (/\b(?:transferencia|comprobante|ya pagu[eé])\b/iu.test(caption)) {
+        const last = db
+          .prepare('SELECT * FROM orders WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1')
+          .get(c.id);
+        const settlement = last && transferSurplus(db, last, c);
+        if (settlement && !settlement.reconciled && settlement.sourceId === last.id) o = last;
+      }
+    }
+    if (!o) return null;
     const a = db.prepare('SELECT * FROM attachments WHERE id=?').get(attachmentId),
       t = now(),
       id = randomUUID(),
@@ -1493,9 +1532,10 @@ export function createPayments({
     paidTodayLabel: money(0, 'MXN'),
   });
   function detail(o, user) {
-    accessConversation(o.conversation_id, user);
+    const c = accessConversation(o.conversation_id, user);
     crm.requireBrand(user, o.brand_id);
     return {
+      transferSurplus: access?.can(user, 'sales.payments.confirm', o.brand_id) ? transferSurplus(db, o, c) : null,
       order: {
         ...view(o),
         canMarkPaid: !revocation(o.id) && (access?.can(user, 'sales.payments.confirm', o.brand_id) ?? false),
@@ -1716,6 +1756,7 @@ export function createPayments({
     checkAdvisorQuote,
     linkMessage,
     confirm,
+    bankOrder,
     attachReceipt,
     useAccessHint,
     receiptReview,

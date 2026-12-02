@@ -135,6 +135,13 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
     if (d?.order?.status === 'review' && d.receipt) out = review({ ...d, id });
     else if (d?.order?.status === 'paid' && d.order.recent && d.enrollment?.status === 'enrolled') out = paid(d);
     else if (d?.order && (d.order.status === 'pending' || d.order.status === 'review')) out = pending(d);
+    if (d?.order?.surplus && !d.order.surplus.reconciled) {
+      const s = d.order.surplus;
+      const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: s.currency }).format(
+        s.excessCents / 100,
+      );
+      out += `<div class="sale-strip"><span>Si transfirió el importe anterior, la diferencia es ${esc(amount)}.</span><button type="button" class="btn" data-action="pay-detail" data-id="${esc(d.order.id)}">Revisar excedente</button></div>`;
+    }
     if (box.innerHTML === '' && out === '') return;
     const reason = $('#sale-reason')?.value;
     box.innerHTML = out;

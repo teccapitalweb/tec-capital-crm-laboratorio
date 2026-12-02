@@ -18,6 +18,7 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
     'receipt.rejected': 'Comprobante rechazado',
     cancelled: 'Pedido cancelado',
     'manual.recorded': 'Pago registrado por el equipo',
+    'transfer.reconciled': 'Transferencia conciliada con saldo a favor',
   };
   // Modo real por marca (docs/PLAN_MODO_REAL.md): cómo pagó la persona cuando el equipo marca el pedido.
   const HOW = {
@@ -72,6 +73,28 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
           `<form class="rcp-brand real-mode-brand" id="pay-realmode-${esc(r.brandId)}" data-brand="${esc(r.brandId)}" data-enabled="${r.enabled ? '1' : '0'}">${hidden('expectedRevision', r.revision)}<div><strong>${esc(r.brandName)}</strong> ${chip(r.enabled ? 'Modo real' : 'Laboratorio', r.enabled ? 'ok' : '')}<small>${r.missing.length ? (r.enabled ? 'Falta: ' : 'Antes de encenderlo falta: ') + esc(r.missing.join('; ')) + '.' : r.enabled ? 'Listo para clientes reales.' : 'Ya tiene lo necesario para encenderlo.'}${r.updatedByName ? ' · último cambio: ' + esc(r.updatedByName) + ', ' + stamp(r.updatedAt) : ''}</small>${r.labTexts.length ? `<small>Textos propios con aviso de prueba (se recortan al enviar; conviene reescribirlos): ${esc(r.labTexts.map(t => t.kind + ' «' + t.label + '»').join(', '))}</small>` : ''}</div><div class="real-mode-fields"><label class="checkbox-field"><input type="checkbox" name="enabled" ${r.enabled ? 'checked' : ''} ${admin() ? '' : 'disabled'}> Atiende clientes reales</label><label class="field">Instrucciones de pago para el cliente<textarea name="paymentInstructions" rows="3" maxlength="1500" placeholder="Banco, titular y cuenta o CLABE de la marca, y qué poner como concepto. Si lo dejas vacío, la página dice que un asesor le dará los datos." ${admin() ? '' : 'disabled'}>${esc(r.paymentInstructions)}</textarea></label><label class="field">Imagen «Datos de pago» (opcional)<select name="paymentImageFileId" ${admin() ? '' : 'disabled'}><option value="">Sin imagen</option>${(r.paymentImages || []).map(f => `<option value="${esc(f.id)}" ${f.id === r.paymentImageFileId ? 'selected' : ''}>${esc(f.filename)}</option>`).join('')}</select><small>La imagen con las cuentas para depositar que hoy le mandan al cliente. El asistente la adjunta cuando preguntan cómo o dónde pagar. Es un archivo de la biblioteca de la marca: nunca se escribe ningún dato en el sistema.</small></label>${r.paymentImageUrl ? `<img class="real-mode-pay-image" src="${esc(r.paymentImageUrl)}" alt="Imagen de datos de pago de ${esc(r.brandName)}" loading="lazy">` : ''}${admin() ? `<label class="field">Subir imagen nueva (JPG, PNG o WebP)<input type="file" name="paymentImageUpload" accept="image/png,image/jpeg,image/webp"></label>` : ''}${admin() ? '<button type="submit" class="btn">Guardar</button>' : ''}</div></form>`,
       )
       .join('')}</div></section>`;
+  }
+  function surplusForm(o, s) {
+    if (!s) return '';
+    const fmt = cents =>
+      esc(new Intl.NumberFormat('es-MX', { style: 'currency', currency: s.currency }).format(cents / 100));
+    const amounts = fmt(s.appliedCents) + ' al curso y ' + fmt(s.excessCents) + ' de saldo a favor pendiente.';
+    if (s.reconciled)
+      return (
+        '<section><h3>Transferencia conciliada</h3><p>' +
+        fmt(s.receivedCents) +
+        ' recibidos · ' +
+        amounts +
+        '</p><small>Referencia bancaria ' +
+        esc(s.reference) +
+        '</small></section>'
+      );
+    return `<form id="pay-surplus-form" class="form-grid"><h3>Conciliar transferencia con excedente</h3><p>Si el banco muestra un abono de ${fmt(s.receivedCents)}, se registrarán ${amounts}</p>
+      ${hidden('orderId', o.id)}${hidden('revision', o.revision)}${hidden('sourceId', s.sourceId)}${hidden('sourceRevision', s.sourceRevision)}${hidden('targetId', s.targetId || '')}${hidden('targetRevision', s.targetRevision ?? '')}${hidden('appliedCents', s.appliedCents)}
+      <label class="field">Importe abonado en el banco (${esc(s.currency)})<input name="received" type="number" min="0.01" step="0.01" required></label>
+      <label class="field">Referencia bancaria<input name="reference" minlength="3" maxlength="80" required></label>
+      <label class="checkbox-field"><input name="bankVerified" type="checkbox" required> Verifiqué el abono en la cuenta de la marca</label>
+      <button type="submit" class="btn primary">Conciliar e inscribir</button></form>`;
   }
   function markPaidForm(o, receipts) {
     if (!o.realMode || !o.canMarkPaid || !['pending', 'review'].includes(o.status)) return '';
@@ -157,7 +180,7 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
       'Pedido ' + o.reference,
       `<div class="ops-detail"><div class="ops-card-top">${chip(o.statusLabel, KIND[o.status])}${chip(o.amountLabel)}${o.couponCode ? chip('Cupón ' + o.couponCode + (o.couponBy === 'cliente' ? ' (lo aplicó el cliente)' : '')) : ''}${o.methodLabel ? chip(o.methodLabel) : ''}${o.kind === 'session' ? chip('Sesión ' + o.sessionNumber + (o.sessionTitle ? ' · ' + o.sessionTitle : '')) : o.plan === 'per_session' ? chip('Plan por sesión') : ''}</div><p>${esc(o.contactName)} · ${esc(o.courseTitle)} · ${esc(o.editionName)}${o.promotionName ? ' · ' + esc(o.promotionName) : ''}</p><p class="crm-hint">Enlace de pago: <code>${esc(o.link)}</code> · vence ${stamp(o.expires_at)}</p>
       ${d.receipts.length ? `<h3>Comprobantes</h3>${d.receipts.map(r => `<article class="pay-receipt"><div class="ops-card-top">${chip({ pending: 'Por revisar', accepted: 'Aceptado', rejected: 'Rechazado' }[r.status], r.status === 'pending' ? 'warn' : r.status === 'accepted' ? 'ok' : '')}<small>${stamp(r.created_at)}</small></div><a class="btn" href="${esc(r.attachmentUrl)}" target="_blank" rel="noopener">${icon(r.mime === 'application/pdf' ? 'file-text' : 'image')} ${esc(r.filename)}</a><ul class="ops-action-list">${r.prelecture.checks.map(c => `<li>${c.ok === true ? '✓' : c.ok === false ? '✕' : '·'} ${esc(c.name)}</li>`).join('')}</ul><p class="crm-hint">${esc(r.prelecture.note)}</p>${r.status !== 'pending' ? `<p class="crm-hint">${esc(r.reviewer_name || 'Equipo')}: ${esc(r.review_note || 'sin nota')}</p>` : `${r.hold ? note(esc(r.hold)) : ''}${r.canReview && !o.realMode && !r.hold ? `<form id="pay-accept-form" class="form-grid">${hidden('receiptId', r.id)}<label class="field">Nota (opcional)<input name="note" maxlength="500"></label><button type="submit" class="btn primary">Aceptar comprobante y confirmar pago</button></form>` : ''}${r.canReview ? `<form id="pay-reject-form" class="form-grid">${hidden('receiptId', r.id)}<label class="field">Motivo para el cliente<input name="reason" required minlength="5" maxlength="500" placeholder="Importe distinto, comprobante ilegible…"></label><button type="submit" class="btn">Rechazar comprobante</button></form>` : ''}`}</article>`).join('')}` : note('Sin comprobantes. El cliente puede pagar desde el enlace o enviar su comprobante por el chat.')}
-      ${markPaidForm(o, d.receipts)}
+      ${surplusForm(o, d.transferSurplus)}${markPaidForm(o, d.receipts)}
       ${['pending', 'review'].includes(o.status) ? `<form id="pay-cancel-form" class="form-grid">${hidden('orderId', o.id)}<label class="field">Cancelar pedido · motivo<input name="reason" required minlength="5" maxlength="500"></label><button type="submit" class="btn">Cancelar pedido</button></form>` : ''}
       <h3>Historial</h3><div class="ops-notes">${d.events.map(e => `<article><strong>${esc(EVENT[e.kind] || e.kind)}</strong><small>${esc(e.actor_name || (e.kind === 'confirmed' && e.details.providerRef ? 'Proveedor simulado' : 'Sistema'))} · ${stamp(e.created_at)}</small>${e.details.reason || e.details.note ? `<p>${esc(e.details.reason || e.details.note)}</p>` : ''}</article>`).join('')}</div><div class="actions"><button type="button" class="btn" data-action="ops-chat" data-id="${o.conversation_id}">Abrir chat</button></div><div class="ops-feedback" role="status"></div></div>`,
     );
@@ -287,6 +310,25 @@ window.createPaymentsUI = function ({ state, api, esc, icon, showModal, toast })
       });
       toast(changed ? (on ? 'Modo real encendido.' : 'La marca volvió al laboratorio.') : 'Modo real guardado.');
       return 'reload';
+    }
+    if (id === 'pay-surplus-form') {
+      await api('/api/real-mode/orders/' + input.orderId + '/surplus', {
+        method: 'POST',
+        body: {
+          expectedRevision: Number(input.revision),
+          sourceId: input.sourceId,
+          sourceRevision: Number(input.sourceRevision),
+          targetId: input.targetId || null,
+          targetRevision: input.targetId ? Number(input.targetRevision) : null,
+          appliedCents: Number(input.appliedCents),
+          receivedCents: Math.round(Number(input.received) * 100),
+          reference: input.reference,
+          bankVerified: new FormData(form).has('bankVerified'),
+        },
+      });
+      await detail(input.orderId);
+      toast('Transferencia conciliada. El saldo a favor quedó registrado.');
+      return true;
     }
     if (id === 'pay-markpaid-form') {
       if (!confirm('¿Marcar el pedido como pagado? Se inscribe a la persona y se le avisa por el chat.')) return true;

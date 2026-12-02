@@ -18,6 +18,7 @@
 import { randomUUID } from 'node:crypto';
 import { fillTemplate, templateValues } from '../../catalogue.mjs';
 import { isRealBrand } from '../../lib/real-mode.mjs';
+import { transferSurplus } from '../../lib/transfer-surplus.mjs';
 import { startText } from '../../reply-copy.mjs';
 import { createRepo } from './repo.mjs';
 
@@ -410,6 +411,7 @@ export default {
           discountLabel: v.discountLabel,
           link: v.link,
           pendingReceipts: v.pendingReceipts,
+          surplus: host.access.can(user, CONFIRM_PAID, c.brand_id) ? transferSurplus(db, o, c) : null,
           canCancel: ['pending', 'review'].includes(o.status) && host.access.can(user, SEND, c.brand_id),
           canMarkPaid:
             Boolean(v.link) &&

@@ -11,6 +11,7 @@
 // interruptor, el registro manual del pago y el paso de «Preparar marca». Tiempo real: 'real_mode.changed' {brandId}.
 import { LAB_WORDING, realModeOf } from '../../lib/real-mode.mjs';
 import { createRepo } from './repo.mjs';
+import { transferSurplus } from '../../lib/transfer-surplus.mjs';
 
 const MANAGE = 'settings.real_mode';
 const CONFIRM_PAID = 'sales.payments.confirm';
@@ -170,6 +171,81 @@ export default {
     }
 
     // Pago registrado por una persona del equipo (sin pasarela real): queda quién, cuándo, cómo y con qué referencia.
+    function reconcileSurplus(user, orderId, input) {
+      const order = repo.order(orderId);
+      if (!order) throw fail(404, 'Pedido no disponible.');
+      host.access.require(user, CONFIRM_PAID, order.brand_id);
+      const c = host.accessConversation(order.conversation_id, user);
+      const reference = typeof input.reference === 'string' ? input.reference.trim() : '';
+      if (reference.length < 3 || reference.length > 80 || input.bankVerified !== true)
+        throw fail(400, 'Confirma el abono en el banco e indica su referencia.');
+      const result = transaction(db, () => {
+        const current = repo.order(order.id);
+        const s = transferSurplus(db, current, c);
+        if (
+          !s ||
+          s.receivedCents !== input.receivedCents ||
+          s.appliedCents !== input.appliedCents ||
+          s.sourceId !== input.sourceId
+        )
+          throw fail(409, 'Los importes o el pedido cambiaron. Revisa el movimiento antes de conciliar.');
+        if (s.reconciled) {
+          if (s.reference.toLowerCase() === reference.toLowerCase()) return s;
+          throw fail(409, 'Esta transferencia ya fue conciliada.');
+        }
+        if (
+          input.expectedRevision !== current.revision ||
+          input.sourceRevision !== s.sourceRevision ||
+          input.targetId !== s.targetId ||
+          input.targetRevision !== s.targetRevision
+        )
+          throw fail(409, 'El pedido cambió. Abre de nuevo el detalle.');
+        if (repo.usedReference(order.brand_id, reference)) throw fail(409, 'Esa referencia bancaria ya fue utilizada.');
+        const at = now();
+        const proofs = db
+          .prepare("SELECT * FROM receipts WHERE order_id IN (?,?) AND status='pending'")
+          .all(s.sourceId, s.targetId);
+        if (
+          !proofs.length &&
+          db
+            .prepare("SELECT 1 FROM receipts WHERE order_id IN (?,?) AND status='rejected' LIMIT 1")
+            .get(s.sourceId, s.targetId)
+        )
+          throw fail(409, 'Se rechazó el comprobante. Adjunta el comprobante correcto antes de conciliar.');
+        if (proofs.length > 1)
+          throw fail(409, 'Hay varios comprobantes. Aclara cuál corresponde al movimiento antes de conciliar.');
+        if (proofs.length) {
+          const proof = proofs[0];
+          const hold = payments.receiptReview(user, order.brand_id, proof, s).hold;
+          if (hold) throw fail(409, hold);
+          repo.acceptReceipt(proof.id, user.id, 'Transferencia verificada en banco · ' + reference, at);
+        }
+        const target = payments.bankOrder(c, repo.order(s.sourceId), s, user);
+        const details = {
+          how: 'transfer',
+          reference,
+          sourceId: s.sourceId,
+          targetId: target.id,
+          receivedCents: s.receivedCents,
+          appliedCents: s.appliedCents,
+          excessCents: s.excessCents,
+          currency: s.currency,
+          balanceStatus: 'pending',
+          receiptId: proofs[0]?.id ?? null,
+        };
+        repo.logPayment(target.id, details, user.id, at);
+        db.prepare(
+          "INSERT INTO payment_events(order_id,kind,details,actor_id,created_at) VALUES(?,'transfer.reconciled',?,?,?)",
+        ).run(s.sourceId, JSON.stringify(details), user.id, at);
+        payments.confirm(target, { actor: user, method: 'transfer', note: 'Transferencia conciliada · ' + reference });
+        audit(user, 'payment.transfer.reconciled', target.id);
+        return { ...details, reconciled: true };
+      });
+      broadcast('conversation', c.id);
+      broadcast('crm', null, { brandId: order.brand_id });
+      return result;
+    }
+
     function markPaid(user, orderId, input) {
       const o = repo.order(orderId);
       if (!o) throw fail(404, 'Pedido no disponible.', { code: 'not_found' });
@@ -288,6 +364,11 @@ export default {
         x = path.match(/^\/api\/real-mode\/orders\/([a-f0-9-]{36})\/paid$/);
         if (x && req.method === 'POST') {
           json(res, 200, { order: markPaid(user, x[1], await body(req)) });
+          return true;
+        }
+        x = path.match(/^\/api\/real-mode\/orders\/([a-f0-9-]{36})\/surplus$/);
+        if (x && req.method === 'POST') {
+          json(res, 200, { settlement: reconcileSurplus(user, x[1], await body(req)) });
           return true;
         }
         if (path.startsWith('/api/real-mode')) throw fail(405, 'Método no permitido.');
