@@ -42,6 +42,8 @@ Los seis permisos «Claude:» sólo los usa este conector; la API pública (`/ap
 
 Consultar: `resumen`, `listar_cursos`, `ver_curso`, `listar_pedidos`, `buscar_contactos`, `listar_conversaciones`, `ver_conversacion`, `listar_conocimiento`.
 
+En la rama local `feat/memoria-descuentos-venta`, `revisar_descuentos_por_perfil` usa el permiso `knowledge`. Sin argumentos revisa las políticas generales de la marca. Con `cursoId`, incluye las del curso y resuelve la prioridad con la misma lógica que el motor. Para estudiante y exalumno devuelve decisión, ID aplicable e IDs aprobados y en borrador. Para comprobar el texto de cada ID se usa `listar_conocimiento`. La revisión queda en la actividad del conector.
+
 Escribir: `proponer_conocimiento`, `actualizar_apertura`, `actualizar_curso`, y las sesiones de una apertura (`listar_sesiones` con el permiso de aperturas; `programar_sesion`, `actualizar_sesion` y `cancelar_sesion` con el de modificar el catálogo). Detalle en [Sesiones de una apertura](#sesiones-de-una-apertura-28-nov-2026).
 
 Armar borradores (permiso `automation_drafts`): `guia_recorridos`, `listas_de_la_marca`, `listar_recorridos`, `ver_recorrido`, `crear_recorrido`, `actualizar_recorrido`, `revisar_recorrido`, `probar_recorrido`, `listar_secuencias`, `ver_secuencia`, `crear_secuencia`, `actualizar_secuencia`, `listar_accesos`, `escribir_acceso`; y reglas por mensaje: `listas_de_reglas`, `listar_reglas`, `crear_regla`, `actualizar_regla`, `probar_regla`. Detalle en [Armar borradores](#armar-borradores-recorridos-secuencias-y-accesos) y [Preparar configuración en borrador](#preparar-configuración-en-borrador).

@@ -1,5 +1,7 @@
 # Estado actual del CRM
 
+**En desarrollo local el 2 dic 2026.** Seguimiento de tarifas de estudiante y exalumno, correcciones al perfil conversacional y diagnóstico por MCP en `feat/memoria-descuentos-venta`. [Detalle y criterios de prueba](PLAN_MEMORIA_CONTEXTO.md).
+
 Página de referencia corta y vigente. Si algo de aquí contradice al código, **el código manda**: comprueba `git status`, `package.json`, `git log` y `/api/health` antes de actuar. Al publicar un cambio, actualiza esta página (versión, esquema, pruebas y fecha). Última actualización: **22 nov 2026**.
 
 ## Identificación

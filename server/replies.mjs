@@ -9,6 +9,7 @@ import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
 import { brandCourses, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
+import { approvedDiscount, discountAudience } from './lib/discount-policy.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -690,6 +691,39 @@ export function createReplies({
       }
     }
     const said = clean(trigger.text);
+    const discountGroup =
+      !forced &&
+      !pressed &&
+      [
+        'price',
+        'objection',
+        'unknown',
+        'schedule',
+        'syllabus',
+        'requirements',
+        'certificate',
+        'duration',
+        'recording',
+        'modality',
+      ].includes(intent)
+        ? discountAudience(said, () => {
+            if (routed?.course || !trigger.seq) return false;
+            const previous = db
+              .prepare(
+                'SELECT m.sender_kind,r.intent,r.sources FROM messages m LEFT JOIN reply_log r ON r.reply_message_id=m.id AND r.conversation_id=m.conversation_id WHERE m.conversation_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT 1',
+              )
+              .get(c.id, trigger.seq);
+            return (
+              previous?.sender_kind === 'automation' &&
+              previous.intent === 'price' &&
+              JSON.parse(previous.sources).some(s => s.type === 'catalogue' && s.courseId === c.course_id)
+            );
+          })
+        : null;
+    if (discountGroup && (intent === 'unknown' || intent === 'objection')) {
+      intent = 'price';
+      confidence = 0.85;
+    }
     // «Sí, me interesa» a media conversación (el botón de una plantilla de seguimiento, o después de contestar una duda) pide
     // seguir con la inscripción del curso de esta conversación; reenviar la ficha no ayuda. Justo después de la ficha (la
     // bienvenida o un paso del flujo, que ya ofrecen opciones) se sigue contestando como siempre.
@@ -814,6 +848,13 @@ export function createReplies({
       currency: ctx.currency,
     };
     const kb = approved(c.brand_id, c.course_id);
+    const policy = discountGroup && approvedDiscount(kb, discountGroup, c.course_id);
+    const policySource = policy && {
+      type: 'knowledge',
+      id: policy.id,
+      revision: policy.revision,
+      question: policy.question,
+    };
     const sessions = sessionsOf(ctx.edition.id),
       durationKnown = ctx.edition.starts_at !== null && (Boolean(ctx.edition.ends_at) || sessions > 0);
     // Bienvenida con la ficha vigente del curso (o la de anuncio): saludo, primer mensaje sin pregunta y respaldo del primer mensaje.
@@ -913,6 +954,12 @@ export function createReplies({
       let kind = null;
       for (const it of asked) {
         if (it === 'price') {
+          if (discountGroup) {
+            if (!policy) return false;
+            parts.push(policy.answer);
+            sources.push(policySource);
+            continue;
+          }
           parts.push(copy.priceBody(ctx));
           kind = 'price';
         } else if (it === 'schedule') {
@@ -944,7 +991,7 @@ export function createReplies({
       }
       out.sources.push(...sources);
       if (asked.includes('price')) out.stage = 'interesado';
-      out.reply = copy.several(parts, { price: asked.includes('price'), ctx });
+      out.reply = copy.several(parts, { price: asked.includes('price') && !discountGroup, ctx });
       out.reason =
         'Varias preguntas en un mensaje (' +
         asked.join(', ') +
@@ -1260,6 +1307,17 @@ export function createReplies({
       out.sources.push(catalogueSource);
     } else if ((offered && several(offered)) || several()) {
       /* varias preguntas: respondidas juntas */
+    } else if (discountGroup && !paidClaim) {
+      out.stage = 'interesado';
+      if (policy) {
+        out.reply = policy.answer;
+        out.sources.push(policySource);
+        out.reason = 'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso.';
+      } else {
+        out.handoff = true;
+        out.reply = 'Te paso con el equipo para que te confirme si aplica una tarifa especial en este curso.';
+        out.reason = 'Tarifa por perfil sin una política aprobada inequívoca y sin importes.';
+      }
     } else if (intent === 'enroll' && sales.GROUP.test(said)) {
       // Inscribir a varias personas: cada quien necesita su lugar; lo arma una persona del equipo.
       out.reply = copy.paymentAdvisor('group');

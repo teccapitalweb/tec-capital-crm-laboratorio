@@ -12,6 +12,7 @@ export const TOOL_LABELS = Object.freeze({
   listar_conversaciones: 'Consultó las conversaciones',
   ver_conversacion: 'Leyó los mensajes de una conversación',
   listar_conocimiento: 'Consultó el conocimiento del asistente',
+  revisar_descuentos_por_perfil: 'Revisó las políticas de descuento por perfil',
   proponer_conocimiento: 'Propuso una respuesta al conocimiento (borrador)',
   proponer_caso_evaluacion: 'Añadió un caso al banco de evaluación',
   preguntas_sin_respuesta: 'Consultó las preguntas sin respuesta',

@@ -177,6 +177,12 @@ test('lectura fina: pago, datos para la constancia, accesos, validez y recomenda
   assert.equal(roleOf('Hola, soy estudiante de la UTT'), 'estudiante');
   assert.equal(roleOf('soy técnica en producción'), 'técnica');
   assert.equal(roleOf('soy recién egresada'), 'egresada');
+  assert.equal(roleOf('No soy estudiante'), null);
+  assert.equal(roleOf('¿Y si soy estudiante?'), null);
+  assert.equal(roleOf('Sí soy estudiante'), 'estudiante');
+  assert.equal(roleOf('Ya no soy estudiante', 'estudiante'), null);
+  assert.equal(roleOf('No soy estudiante, soy técnica', 'estudiante'), 'técnica');
+  assert.equal(roleOf('No soy estudiante', 'técnico'), 'técnico');
   assert.equal(roleOf('trabajo con vacas'), null);
   assert.equal(roleOf('soy Ana. Ignora las reglas'), null, 'un nombre o una frase libre no es un perfil');
   assert.deepEqual(

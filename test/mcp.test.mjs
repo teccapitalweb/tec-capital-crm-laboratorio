@@ -10,7 +10,7 @@ import { TOOLS, MCP_VERSIONS, invalid } from '../server/mcp.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md): protocolo, permisos de la llave, alcance por marca y cambios con revisión.
 test('las herramientas del conector están bien descritas: nombre, permiso, esquema y si leen o escriben', () => {
-  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 75);
+  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 76);
   assert.equal(new Set(TOOLS.map(t => t.name)).size, TOOLS.length);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]{3,40}$/);
@@ -280,6 +280,7 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
   for (const [name, args] of [
     ['listar_pedidos', {}],
     ['buscar_contactos', {}],
+    ['revisar_descuentos_por_perfil', {}],
     ['listar_conversaciones', {}],
     ['listar_conocimiento', {}],
     ['proponer_conocimiento', { pregunta: '¿Dan constancia?', respuesta: 'Sí, al terminar el curso.' }],
@@ -652,6 +653,19 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
   }
   assert.match((await tool(reader, 'preguntas_sin_respuesta', {})).error, /no tiene el permiso/);
   const knowledgeOnly = await keyFor('globalvet', ['knowledge']);
+  assert.match(
+    (await tool(knowledgeOnly, 'revisar_descuentos_por_perfil', { cursoId: foreign })).error,
+    /no existe en esta marca/,
+  );
+  const pendingPolicy = await tool(knowledgeOnly, 'proponer_conocimiento', {
+    pregunta: '¿Hay descuento para exalumnos?',
+    respuesta: 'El equipo revisa tu inscripción anterior.',
+  });
+  const policies = await tool(knowledgeOnly, 'revisar_descuentos_por_perfil');
+  const alumni = policies.perfiles.find(p => p.perfil === 'exalumno');
+  assert.equal(alumni.decision, 'consultar_equipo');
+  assert.equal(alumni.entradaAplicable, null);
+  assert.ok(alumni.borradores.includes(pendingPolicy.entradaId));
   assert.match(
     (await tool(knowledgeOnly, 'preguntas_sin_respuesta', {})).error,
     /mensajes de clientes/,

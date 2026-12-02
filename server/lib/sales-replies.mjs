@@ -330,10 +330,20 @@ const ROLES = {
   principiante: 'principiante',
   profesional: 'profesional',
 };
-export const roleOf = raw => {
-  const m = SAYS_ROLE.exec(plain(raw));
-  if (!m) return null;
-  return ROLES[m[1]] || (/egresada/.test(m[1]) ? 'egresada' : 'egresado');
+export const roleOf = (raw, previous = null) => {
+  let role = previous;
+  // Una condición no afirma el perfil. Una corrección sólo retira el perfil al que se refiere.
+  for (const clause of String(raw ?? '').split(/[.,;!?¿¡\n]+/)) {
+    const line = plain(clause.replace(/\bsí\s+soy\b/gi, 'soy'));
+    for (const match of line.matchAll(new RegExp(SAYS_ROLE, 'g'))) {
+      const before = line.slice(0, match.index);
+      if (/\bsi (?:yo )?(?:ya )?(?:no )?$/.test(before)) continue;
+      const profile = ROLES[match[1]] || (/egresada/.test(match[1]) ? 'egresada' : 'egresado');
+      if (!/\bno (?:lo )?$/.test(before)) role = profile;
+      else if (role === profile) role = null;
+    }
+  }
+  return role;
 };
 export const FITS = /\b(me sirve|sirve|puedo tomar\w*|lo puedo tomar|es para mi|aplica para|me conviene este)\b/;
 export const wantsCourses = t => ASKS_COURSE.test(t) || (SAYS_ROLE.test(t) && FITS.test(t));

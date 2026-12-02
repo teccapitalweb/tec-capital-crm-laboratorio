@@ -110,7 +110,7 @@ export function customerMemory(db, c, { now = Date.now, courses = null } = {}) {
         .map(m => String(m.text || ''))
         .reverse()
     : [];
-  const role = sales.roleOf(saidHere.join('\n'));
+  const role = saidHere.reduce((profile, message) => sales.roleOf(message, profile), null);
   const list =
     courses || db.prepare('SELECT id,title,syllabus FROM courses WHERE brand_id=? AND active=1').all(c.brand_id);
   const mentioned = sales

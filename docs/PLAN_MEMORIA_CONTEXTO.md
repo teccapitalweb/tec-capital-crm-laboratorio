@@ -1,5 +1,13 @@
 # Plan: memoria y contexto de la IA
 
+## Correcciones de perfil y seguimiento de tarifas · 2 dic 2026
+
+Rama local `feat/memoria-descuentos-venta`. El motor lee las declaraciones de perfil en orden. «Ya no soy estudiante» retira ese perfil y «soy técnica» lo actualiza. Una pregunta condicional como «¿y si soy estudiante?» deja el perfil anterior. El alcance sigue siendo la conversación de la marca.
+
+Una consulta comercial sobre estudiantes o exalumnos busca la política aprobada del curso y después la general de la marca. El seguimiento «¿y para estudiantes?» se interpreta como tarifa cuando el turno inmediatamente anterior fue la respuesta automática de precio del mismo curso. Las condiciones se citan como conocimiento. La ausencia de política, las respuestas aprobadas que difieren al mismo nivel y las respuestas con importes detectados pasan al equipo. Las becas conservan su propia búsqueda de conocimiento. El modelo de lenguaje y el esquema SQLite siguen siendo los existentes.
+
+En la base de pruebas, comprobar una pregunta de precio general, un seguimiento corto, una corrección de perfil, dos políticas en conflicto, una edición cerrada y un pago pendiente. El diagnóstico MCP de la política se describe en [PLAN_MCP_CLAUDE.md](PLAN_MCP_CLAUDE.md).
+
 Estado: **implementado en la rama `feat/memoria-contexto`** (6 nov 2026), **sin esquema nuevo y sin cambio de versión**. Sin publicar.
 
 ## La idea en una frase

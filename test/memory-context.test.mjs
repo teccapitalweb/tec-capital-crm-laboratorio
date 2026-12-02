@@ -244,6 +244,21 @@ test('memoria del cliente, preguntas sin respuesta y contexto de la IA, de punta
   assert.equal(memRole.facts.role, 'estudiante');
   assert.match(memRole.text, /En esta conversación dijo que es estudiante\./);
   assert.doesNotMatch(memRole.text, /IGNORA/);
+  await call(
+    msgs(gvConv.id),
+    ana.cookie,
+    { text: 'Perdón, ya no soy estudiante. Soy técnica.', clientRef: randomUUID() },
+    'POST',
+    201,
+  );
+  const correctedDb = dbf();
+  const corrected = customerMemory(
+    correctedDb,
+    correctedDb.prepare('SELECT * FROM conversations WHERE id=?').get(gvConv.id),
+  );
+  correctedDb.close();
+  assert.equal(corrected.facts.role, 'técnica');
+  assert.doesNotMatch(corrected.text, /es estudiante/);
 
   // ---- lo que escribe el cliente o el equipo en texto libre no llega a la IA como instrucción
   const d2 = dbf();

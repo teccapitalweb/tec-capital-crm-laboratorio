@@ -4,6 +4,8 @@ Documento de entrega para continuar el CRM sin depender del historial del chat. 
 
 ## Producto y alcance acordado
 
+Trabajo local del 2 dic de 2026 en `feat/memoria-descuentos-venta`. [Memoria y descuentos por perfil](PLAN_MEMORIA_CONTEXTO.md) recoge el comportamiento del motor y [el plan del conector](PLAN_MCP_CLAUDE.md) documenta la consulta de diagnóstico. El equipo decide las políticas que se aprueban.
+
 TEC Capital opera varias consultoras que son marcas de su misma empresa. El objetivo es administrar conversaciones y ventas de cursos de unas 15 marcas, con ocho o más cursos por marca. El laboratorio permite practicar con siete personas o más; no tiene un cupo funcional fijo de siete cuentas, aunque su capacidad comercial todavía necesita medirse.
 
 Cada participante crea un perfil con nombre, usuario, contraseña e identificador de prueba. No necesita su número de WhatsApp. El cliente elige curso, edición y canal simulado y conversa en tiempo real con el equipo. Los asesores pueden trabajar sólo con sus marcas; administración tiene alcance general.

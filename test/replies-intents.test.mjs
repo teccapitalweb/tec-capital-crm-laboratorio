@@ -157,6 +157,33 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
       );
   }
   assert.deepEqual(wrong, []);
+  const question = '¿Hay descuento para estudiantes?';
+  const policyText = 'Sí, con credencial vigente. El equipo te confirma la tarifa de estudiante.';
+  const seedPolicy = db.prepare(
+    'INSERT INTO knowledge_entries(id,brand_id,topic,question,answer,status,created_at,updated_at) VALUES(?,?,?,?,?,?,1,1)',
+  );
+  seedPolicy.run('tarifa-estudiante', 'globalvet', 'general', question, policyText, 'draft');
+  assert.equal((await sim(question)).handoff, true, 'un borrador no autoriza la tarifa');
+  db.prepare("UPDATE knowledge_entries SET status='approved' WHERE id='tarifa-estudiante'").run();
+  for (const phrase of [
+    question,
+    '¿Cuál es el costo del curso para estudiantes?',
+    'desceunto estudiantil?',
+    '¿Con credencial escolar me sale más barato?',
+  ]) {
+    const result = await sim(phrase);
+    assert.equal(result.reply, policyText, phrase);
+    assert.ok(result.sources.some(s => s.type === 'knowledge' && s.id === 'tarifa-estudiante'));
+  }
+  const mixedDiscount = await sim('¿Cuál es el costo para estudiantes y cuándo inicia?');
+  assert.ok(mixedDiscount.reply.includes(policyText));
+  assert.ok(mixedDiscount.sources.some(s => s.type === 'catalogue'));
+  assert.equal((await sim('¿Hay descuento de ex alumno?')).handoff, true);
+  assert.ok(!(await sim('¿Sirve para estudiantes?')).reply.includes(policyText));
+  assert.ok(!(await sim('No soy estudiante, ¿cuánto cuesta el curso?')).reply.includes(policyText));
+  seedPolicy.run('otra-politica', 'globalvet', 'general', question, 'No aplica descuento.', 'approved');
+  assert.equal((await sim(question)).handoff, true, 'dos políticas distintas requieren revisión');
+  db.prepare("UPDATE knowledge_entries SET status='archived' WHERE id='otra-politica'").run();
   // dos respuestas que antes eran falsas, vistas completas
   const pay = await sim('cuanto tiempo tengo para pagar');
   assert.doesNotMatch(pay.reason, /Cuánto dura/, 'no se contesta con la duración del curso');
@@ -242,8 +269,15 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
     assert.fail('sin decisión del motor para «' + text + '»');
   };
   await say('¿Cuánto cuesta?');
+  await say('¿Y para estudiantes?');
+  assert.equal(
+    db.prepare('SELECT reply_text FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conv)
+      .reply_text,
+    policyText,
+    'la pregunta corta continúa el precio del turno anterior en este chat',
+  );
   await say('¿Qué temas incluye?');
-  // la segunda respuesta la «redactó la IA»: así queda en la bitácora cuando el motor acepta un borrador del proveedor
+  // La última respuesta la «redactó la IA»: así queda en la bitácora cuando el motor acepta un borrador del proveedor.
   {
     const last = db
       .prepare(
@@ -258,8 +292,8 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
     call('/api/conversations/' + conv + '/messages', u.cookie).then(r =>
       r.messages.filter(m => m.sender_kind === 'automation').map(m => m.ai_drafted),
     );
-  assert.deepEqual(await seen(admin), [0, 1], 'el equipo ve cuál respuesta redactó la IA');
-  assert.deepEqual(await seen(ana), [0, 1], 'y el cliente también');
+  assert.deepEqual(await seen(admin), [0, 0, 1], 'el equipo ve cuál respuesta redactó la IA');
+  assert.deepEqual(await seen(ana), [0, 0, 1], 'y el cliente también');
 
   // con un pedido vigente, «ya pagué» dice el estado del pedido, no confirma nada y deja el chat con una persona
   const ps = (await call('/api/payments/settings', admin.cookie)).settings.find(x => x.brand_id === 'globalvet');

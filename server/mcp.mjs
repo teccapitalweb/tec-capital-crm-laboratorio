@@ -8,6 +8,7 @@ import { PROPOSAL_TOOLS, createProposalTools } from './lib/mcp-proposals.mjs';
 import { UPLOAD_TOOLS, createUploadTools } from './lib/mcp-uploads.mjs';
 import { redactPersonal } from './lib/redact.mjs';
 import { bestMatch } from './ai-provider.mjs';
+import { approvedDiscount, matchesDiscountPolicy } from './lib/discount-policy.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md). Un servidor MCP remoto dentro del propio CRM, en POST /mcp (Streamable HTTP, sin estado:
 // cada petición es un JSON-RPC y se contesta con JSON). Claude se conecta con una llave de la API del CRM (`Authorization: Bearer tcw_…`), la misma de
@@ -110,6 +111,14 @@ const BASE_TOOLS = [
     inputSchema: obj({ conversacionId: { type: 'string' }, limite: { type: 'integer', minimum: 1, maximum: 100 } }, [
       'conversacionId',
     ]),
+  },
+  {
+    name: 'revisar_descuentos_por_perfil',
+    scope: 'knowledge',
+    annotations: read('Revisar políticas de descuento'),
+    description:
+      'Consulta qué respuesta aprobada utilizaría el motor para estudiantes y exalumnos. Identifica borradores pendientes y políticas sin resolver. Sin cursoId revisa sólo las políticas generales de la marca.',
+    inputSchema: obj({ cursoId: { type: 'string' } }),
   },
   {
     name: 'listar_conocimiento',
@@ -790,6 +799,28 @@ export function createMcp({
           fecha: iso(m.created_at),
         })),
       };
+    },
+    revisar_descuentos_por_perfil(key, a) {
+      const courseId = a.cursoId === undefined ? null : courseOf(key, a.cursoId).id;
+      const entries = db
+        .prepare(
+          "SELECT id,course_id,status,variants,answer,question FROM knowledge_entries WHERE brand_id=? AND (course_id IS NULL OR course_id=?) AND status IN ('approved','draft') ORDER BY course_id IS NULL,updated_at DESC",
+        )
+        .all(key.brand_id, courseId)
+        .map(e => ({ ...e, variants: JSON.parse(e.variants) }));
+      const perfiles = ['estudiante', 'exalumno'].map(perfil => {
+        const relevant = entries.filter(e => matchesDiscountPolicy(e, perfil));
+        const approved = relevant.filter(e => e.status === 'approved');
+        const entry = approvedDiscount(approved, perfil, courseId);
+        return {
+          perfil,
+          decision: entry ? 'usar_conocimiento' : 'consultar_equipo',
+          entradaAplicable: entry?.id ?? null,
+          aprobadas: approved.map(e => e.id),
+          borradores: relevant.filter(e => e.status === 'draft').map(e => e.id),
+        };
+      });
+      return { cursoId: courseId, perfiles };
     },
     listar_conocimiento(key, a) {
       const status = ['draft', 'approved', 'archived'].includes(a.estado) ? a.estado : null,
