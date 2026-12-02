@@ -111,6 +111,7 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     'messages',
     'reply_log',
     'orders',
+    'coupons',
     'jobs',
     'flow_runs',
     'conversation_quote_scope',
@@ -157,6 +158,12 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   const student = mensaje => ({ rol: 'alumno', mensaje });
   const advisor = mensaje => ({ rol: 'asesor', mensaje });
   const dermaQuote = 'Para Dermatología veterinaria, te confirmo el precio de estudiante de $600 MXN.';
+  const charge = amount => ({
+    rol: 'asesor',
+    mensaje: 'Preparar enlace',
+    accion: 'generar_enlace',
+    ...(amount === undefined ? {} : { cuponSimuladoCentavos: amount }),
+  });
   const mixed = [
     student(first),
     student(change),
@@ -165,8 +172,9 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     student(dermaQuote),
     advisor('Te confirmo el descuento.'),
     advisor(dermaQuote),
-    student('Pásame el enlace de nuevo.'),
-    advisor(dermaQuote),
+    charge(),
+    charge(5000),
+    charge(5000),
   ];
   const replay = turnos => tool(reader, 'probar_respuesta_asistente', { cursoId: 'cito', turnos });
   const pending = await replay(mixed.slice(0, 6));
@@ -175,6 +183,22 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   assert.equal(foreignCurrency.turnos.at(-1).precioPorConfirmar, true);
   assert.deepEqual(pending.enlacesSimulados, []);
   assert.ok(pending.turnos.slice(1).every(t => t.cursoId === 'derma' && t.precioPorConfirmar && !t.solicitariaPedido));
+  const noCoupon = await replay(mixed.slice(0, 8));
+  assert.deepEqual(noCoupon.enlacesSimulados, []);
+  assert.equal(noCoupon.turnos[6].estado, 'precio_confirmado');
+  assert.equal(noCoupon.turnos[6].tarifaConfirmadaCentavos, 60000);
+  assert.deepEqual(noCoupon.turnos[7].intentoCobro, {
+    importeCentavos: 65000,
+    descuentoCentavos: 0,
+    moneda: 'MXN',
+    bloqueado: true,
+  });
+  const wrong = await replay([...mixed.slice(0, 7), charge(3000)]);
+  assert.equal(wrong.turnos.at(-1).intentoCobro.importeCentavos, 62000);
+  assert.ok(wrong.turnos.at(-1).intentoCobro.bloqueado);
+  assert.deepEqual(wrong.enlacesSimulados, []);
+  assert.deepEqual((await replay([...mixed.slice(0, 3), charge(5000)])).enlacesSimulados, []);
+  assert.match((await replay([{ ...charge(5000), rol: 'alumno' }])).error, /asesor/);
   const sale = await replay(mixed);
   assert.equal(sale.enlacesSimulados.length, 1);
   const [link] = sale.enlacesSimulados;
@@ -184,10 +208,10 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   assert.equal(new URL(link.url).hostname, 'simulador.invalid');
   assert.deepEqual(
     sale.turnos.flatMap((t, i) => (t.solicitariaPedido ? [i] : [])),
-    [6],
+    [8],
   );
   assert.equal(sale.turnos[6].precioPorConfirmar, false);
-  assert.ok(sale.turnos[6].respuesta.includes(link.url));
+  assert.ok(sale.turnos[8].respuesta.includes(link.url));
   assert.equal(sale.turnos.at(-1).respuesta, null);
   assert.deepEqual((await replay(mixed)).enlacesSimulados, sale.enlacesSimulados);
   assert.match((await replay([{ rol: 'bot', mensaje: 'Hola' }])).error, /rol/);

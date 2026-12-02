@@ -13,6 +13,13 @@ const CODE = /^[A-Z0-9][A-Z0-9_-]{2,23}$/;
 export const money = (cents, currency = 'MXN') =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(cents / 100);
 
+export function couponAmounts(baseCents, kind, value) {
+  const off = kind === 'percent' ? Math.floor((baseCents * value) / 100) : value;
+  if (off <= 0) throw fail(409, 'El cupón no descuenta nada de este precio.');
+  if (off >= baseCents) throw fail(409, 'El descuento del cupón cubre todo el importe; no se puede aplicar.');
+  return { discountCents: off, finalCents: baseCents - off };
+}
+
 export function createCoupons({ db, crm, body, json, audit }) {
   const now = () => Date.now();
   const uses = id =>
@@ -87,10 +94,7 @@ export function createCoupons({ db, crm, body, json, audit }) {
         .get(r.id, contactId).n >= r.per_contact
     )
       throw fail(409, 'Esta persona ya usó el cupón «' + c + '».');
-    const off = r.kind === 'percent' ? Math.floor((baseCents * r.value) / 100) : r.value;
-    if (off <= 0) throw fail(409, 'El cupón no descuenta nada de este precio.');
-    if (off >= baseCents) throw fail(409, 'El descuento del cupón cubre todo el importe; no se puede aplicar.');
-    return { coupon: r, discountCents: off, finalCents: baseCents - off };
+    return { coupon: r, ...couponAmounts(baseCents, r.kind, r.value) };
   }
 
   function check(user, input, current = null) {

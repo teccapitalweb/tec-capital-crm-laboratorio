@@ -161,14 +161,23 @@ const BASE_TOOLS = [
     scope: 'knowledge',
     annotations: read('Probar mensajes en el motor del CRM'),
     description:
-      'Simula el motor de respuestas con el catálogo y el conocimiento vigentes. Envía cursoId y turnos con rol alumno o asesor, o usa mensaje e historial para mensajes del alumno. Cada llamada reproduce el hilo desde el principio. Tras el pase por precio, una cotización válida del asesor proyecta un enlace ficticio al total acordado, suponiendo aplicado el descuento. La simulación termina con el primer enlace. Requiere acceso a aperturas. Sin envíos, pedidos reales ni llamadas a la IA.',
+      'Simula el motor de respuestas con el catálogo y el conocimiento vigentes. Envía cursoId y turnos con rol alumno o asesor, o usa mensaje e historial para mensajes del alumno. Cada llamada reproduce el hilo desde el principio. Tras el pase por precio, el asesor confirma la tarifa por mensaje. En otro turno del asesor usa accion generar_enlace, con cuponSimuladoCentavos opcional (descuento fijo). Se compara el cobro contra la tarifa confirmada. La simulación termina con el primer enlace. Requiere acceso a aperturas. Sin envíos, pedidos reales ni llamadas a la IA.',
     inputSchema: obj(
       {
         cursoId: { type: 'string', description: 'Curso inicial del alumno.' },
         turnos: {
           type: 'array',
           items: obj(
-            { rol: { type: 'string', enum: ['alumno', 'asesor'] }, mensaje: { type: 'string', maxLength: 2000 } },
+            {
+              rol: { type: 'string', enum: ['alumno', 'asesor'] },
+              mensaje: { type: 'string', maxLength: 2000 },
+              accion: { type: 'string', enum: ['generar_enlace'] },
+              cuponSimuladoCentavos: {
+                type: 'integer',
+                minimum: 100,
+                description: 'Descuento de prueba en centavos al generar un enlace. Omitir para probar sin cupón.',
+              },
+            },
             ['rol', 'mensaje'],
           ),
           minItems: 1,

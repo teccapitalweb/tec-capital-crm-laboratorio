@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { couponAmounts, LIMITS } from '../coupons.mjs';
 import { conversationQuote, conversationQuotes } from './agreed-price.mjs';
 
-function advisorLink(db, catalogue, quoteProblem, c, agent) {
+function advisorPrice(db, catalogue, c, agent) {
   // La misma secuencia de cotizaciones que usa Pagos excluye las del curso anterior.
   // Una cotización más antigua tampoco puede autorizar este turno del asesor.
   const last = Array.from(conversationQuotes(db, c)).at(-1);
@@ -14,10 +15,26 @@ function advisorLink(db, catalogue, quoteProblem, c, agent) {
   const total = last.quote.total;
   if (ctx.reason || total > ctx.priceCents)
     return { motivo: ctx.reason || 'La tarifa de estudiante supera el precio vigente del curso.' };
-  const problem = quoteProblem(c, total, ctx.currency, ctx.priceCents - total, 'full');
-  if (problem) return { motivo: problem };
+  return { total, motivo: 'Precio confirmado para el curso actual. Falta preparar el cobro.' };
+}
+
+function tryLink(c, ctx, total, couponCents, quoteProblem) {
+  if (!total) return { motivo: 'Falta confirmar el precio para el curso actual.' };
+  let amount = ctx.priceCents;
+  if (couponCents) {
+    try {
+      amount = couponAmounts(amount, 'amount', couponCents).finalCents;
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      return { motivo: error.message };
+    }
+  }
+  const intento = { importeCentavos: amount, descuentoCentavos: couponCents, moneda: ctx.currency };
+  const problem = ctx.reason || quoteProblem(c, amount, ctx.currency, couponCents, 'full');
+  if (problem || total !== amount) return { intento, motivo: problem || 'El importe difiere de la tarifa confirmada.' };
   return {
-    motivo: 'Tarifa confirmada para el curso actual. Se proyectó el descuento en el enlace de prueba.',
+    intento,
+    motivo: 'El cobro coincide con la tarifa confirmada.',
     enlace: {
       url:
         'https://simulador.invalid/pago/' +
@@ -49,11 +66,18 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         typeof m.mensaje !== 'string' ||
         !m.mensaje.trim() ||
         m.mensaje.length > 2000 ||
-        Object.keys(m).some(k => !['rol', 'mensaje'].includes(k)),
+        Object.keys(m).some(k => !['rol', 'mensaje', 'accion', 'cuponSimuladoCentavos'].includes(k)) ||
+        (m.accion !== undefined && (m.rol !== 'asesor' || m.accion !== 'generar_enlace')) ||
+        (m.cuponSimuladoCentavos !== undefined &&
+          (m.accion !== 'generar_enlace' ||
+            !Number.isSafeInteger(m.cuponSimuladoCentavos) ||
+            m.cuponSimuladoCentavos < LIMITS.minAmountCents)),
     )
   )
     throw Object.assign(
-      new Error('Usa hasta diez mensajes no vacíos con rol alumno o asesor, de hasta 2000 caracteres cada uno.'),
+      new Error(
+        'Usa hasta diez mensajes no vacíos con rol alumno o asesor, de hasta 2000 caracteres cada uno. Sólo el rol asesor puede generar_enlace y aplicar un cupón simulado en centavos (mínimo 100).',
+      ),
       {
         status: 400,
       },
@@ -83,37 +107,50 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
     const turns = [];
     const enlacesSimulados = [];
     let esperaTarifa = false;
+    let tarifaConfirmada = null;
     let estado = 'bot';
-    for (const { rol, mensaje: raw } of script) {
+    for (const { rol, mensaje: raw, accion, cuponSimuladoCentavos = 0 } of script) {
       const mensaje = raw.trim();
       const c = current.get(id);
       let respuesta = null,
         intencion = null,
+        intentoCobro = null,
         motivo = null,
         solicitariaPedido = false,
         derivaAlEquipo = false;
       if (estado === 'pedido_simulado' && enlacesSimulados.length) {
         motivo = 'El enlace de prueba ya se emitió. La simulación ha terminado.';
-      } else if (rol === 'asesor' && (estado === 'bot' || estado === 'esperando_asesor')) {
+      } else if (accion === 'generar_enlace') {
+        const ctx = catalogue.info(c.course_id, c.edition_id);
+        const result = tryLink(c, ctx, tarifaConfirmada, cuponSimuladoCentavos, quoteProblem);
+        motivo = result.motivo;
+        intentoCobro = { ...result.intento, bloqueado: !result.enlace };
+        if (result.enlace) {
+          enlacesSimulados.push(result.enlace);
+          respuesta =
+            'Enlace de prueba por ' +
+            (result.enlace.importeCentavos / 100).toFixed(2) +
+            ' ' +
+            result.enlace.moneda +
+            ': ' +
+            result.enlace.url;
+          solicitariaPedido = true;
+          estado = 'pedido_simulado';
+        }
+      } else if (rol === 'asesor' && ['bot', 'esperando_asesor', 'precio_confirmado'].includes(estado)) {
         const agent = insert.get(randomUUID(), id, 'agent', mensaje, randomUUID(), at);
-        estado = 'esperando_asesor';
-        if (esperaTarifa) {
-          const result = advisorLink(db, catalogue, quoteProblem, c, agent);
+        if (esperaTarifa || tarifaConfirmada !== null) {
+          const result = advisorPrice(db, catalogue, c, agent);
           motivo = result.motivo;
-          if (result.enlace) {
-            enlacesSimulados.push(result.enlace);
-            respuesta =
-              'Enlace de prueba por ' +
-              (result.enlace.importeCentavos / 100).toFixed(2) +
-              ' ' +
-              result.enlace.moneda +
-              ': ' +
-              result.enlace.url;
-            solicitariaPedido = true;
-            esperaTarifa = false;
-            estado = 'pedido_simulado';
-          }
-        } else motivo = 'El asesor intervino en el chat.';
+          const last = Array.from(conversationQuotes(db, c)).at(-1);
+          // Un saludo o una cotización para otro curso dejan vigente el acuerdo anterior.
+          if (last?.seq === agent.seq) tarifaConfirmada = result.total ?? null;
+          esperaTarifa = tarifaConfirmada === null;
+          estado = esperaTarifa ? 'esperando_asesor' : 'precio_confirmado';
+        } else {
+          estado = 'esperando_asesor';
+          motivo = 'El asesor intervino en el chat.';
+        }
       } else if (rol === 'alumno' && estado === 'bot') {
         const trigger = insert.get(randomUUID(), id, 'customer', mensaje, randomUUID(), at);
         const p = plan(c, trigger, { simulateAutomaticPayments: true });
@@ -164,6 +201,8 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         curso: catalogue.info(actual.course_id, actual.edition_id).course.title,
         respuesta,
         intencion,
+        tarifaConfirmadaCentavos: tarifaConfirmada,
+        intentoCobro,
         estado,
         derivaAlEquipo,
         solicitariaPedido,
