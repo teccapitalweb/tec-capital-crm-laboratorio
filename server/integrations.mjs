@@ -31,6 +31,7 @@ export const SCOPES = {
   // Sólo los usa el conector de Claude (POST /mcp, docs/PLAN_MCP_CLAUDE.md); la API v1 no tiene rutas para ellos.
   conversations: 'Claude: ver conversaciones y mensajes (datos personales)',
   knowledge: 'Claude: leer el conocimiento del asistente y proponer borradores',
+  knowledge_review: 'Aprobar respuestas del asistente y archivar respuestas vigentes de esta marca',
   catalog_write: 'Claude: MODIFICAR cursos y aperturas (fecha, docente, precio, cupo, temario)',
   automation_drafts:
     'Claude: armar recorridos, reglas por mensaje, secuencias y accesos del curso en BORRADOR (sin contactos ni mensajes; nunca publica, activa, enciende, inscribe ni envía)',
@@ -57,6 +58,7 @@ export const SCOPE_KINDS = Object.freeze({
   editions: 'read',
   conversations: 'read',
   knowledge: 'read',
+  knowledge_review: 'write',
   catalog_write: 'write',
   automation_drafts: 'write',
   insights: 'read',

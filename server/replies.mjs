@@ -2580,29 +2580,52 @@ export function createReplies({
   }
   function setStatus(user, id, input, status) {
     if (user.role !== 'admin') throw fail(403, 'Aprobar o archivar conocimiento requiere un administrador.');
-    return transaction(db, () => {
+    return transaction(db, () => changeEntryStatus(user, id, input, status));
+  }
+  function changeEntryStatus(user, id, input, status) {
+    const e = entry(id);
+    guard(e, input);
+    crm.requireBrand(user, e.brand_id);
+    if (e.status === status) throw fail(409, 'La entrada ya está en ese estado.');
+    if (status === 'approved' && incompleteAnswer(e.answer))
+      throw fail(400, 'Completa la respuesta pendiente del equipo antes de aprobarla.');
+    if (status === 'archived' && e.created_by === null && e.approved_at === null && e.status === 'draft') {
+      db.prepare('DELETE FROM knowledge_versions WHERE entry_id=?').run(id);
+      db.prepare('DELETE FROM knowledge_entries WHERE id=?').run(id);
+      return { ...view(e), status: 'archived', deleted: true };
+    }
+    db.prepare(
+      'UPDATE knowledge_entries SET status=?,approved_by=?,approved_at=?,revision=revision+1,updated_at=? WHERE id=?',
+    ).run(
+      status,
+      status === 'approved' ? user.id : e.approved_by,
+      status === 'approved' ? now() : e.approved_at,
+      now(),
+      id,
+    );
+    snapshot(id, user.id);
+    return view(entry(id));
+  }
+  // El reemplazo se hace dentro de una sola transacción para que el bot siempre vea una política vigente.
+  function moderateKnowledge(user, brandId, { entradaId, revision, accion, reemplaza }) {
+    if (user.role !== 'admin') throw fail(403, 'Se requiere un administrador de la marca.');
+    crm.requireBrand(user, brandId);
+    function current(id, status) {
       const e = entry(id);
-      guard(e, input);
-      crm.requireBrand(user, e.brand_id);
-      if (e.status === status) throw fail(409, 'La entrada ya está en ese estado.');
-      if (status === 'approved' && incompleteAnswer(e.answer))
-        throw fail(400, 'Completa la respuesta pendiente del equipo antes de aprobarla.');
-      if (status === 'archived' && e.created_by === null && e.approved_at === null && e.status === 'draft') {
-        db.prepare('DELETE FROM knowledge_versions WHERE entry_id=?').run(id);
-        db.prepare('DELETE FROM knowledge_entries WHERE id=?').run(id);
-        return { ...view(e), status: 'archived', deleted: true };
+      if (!e || e.brand_id !== brandId) throw fail(404, 'Entrada no disponible en esta marca.');
+      if (e.status !== status) throw fail(409, 'El estado cambió. Revisa la entrada de nuevo.');
+      return e;
+    }
+    return transaction(db, () => {
+      const approve = accion === 'aprobar';
+      const target = current(entradaId, approve ? 'draft' : 'approved');
+      if (reemplaza) {
+        if (!approve) throw fail(400, 'Sólo una aprobación puede reemplazar otra respuesta.');
+        const old = current(reemplaza.entradaId, 'approved');
+        if (old.course_id !== target.course_id) throw fail(400, 'Ambas respuestas deben tener el mismo ámbito.');
+        changeEntryStatus(user, old.id, { expectedRevision: reemplaza.revision }, 'archived');
       }
-      db.prepare(
-        'UPDATE knowledge_entries SET status=?,approved_by=?,approved_at=?,revision=revision+1,updated_at=? WHERE id=?',
-      ).run(
-        status,
-        status === 'approved' ? user.id : e.approved_by,
-        status === 'approved' ? now() : e.approved_at,
-        now(),
-        id,
-      );
-      snapshot(id, user.id);
-      return view(entry(id));
+      return changeEntryStatus(user, target.id, { expectedRevision: revision }, approve ? 'approved' : 'archived');
     });
   }
   function setSettings(user, brandId, input) {
@@ -2811,6 +2834,7 @@ export function createReplies({
     history,
     test,
     createEntry,
+    moderateKnowledge,
     gapsFor,
     normalizeEntry,
     seedBrand: brandId => seedBrandKnowledge(db, brandId, now()),

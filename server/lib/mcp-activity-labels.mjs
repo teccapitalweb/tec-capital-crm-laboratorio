@@ -16,6 +16,8 @@ export const TOOL_LABELS = Object.freeze({
   consultar_habilidades: 'Consultó las habilidades del asistente',
   revisar_descuentos_por_perfil: 'Revisó las políticas de descuento por perfil',
   proponer_conocimiento: 'Propuso una respuesta al conocimiento (borrador)',
+  moderar_conocimiento: 'Cambió el estado de una respuesta del asistente',
+  probar_respuesta_asistente: 'Probó una pregunta en el motor del CRM',
   proponer_caso_evaluacion: 'Añadió un caso al banco de evaluación',
   preguntas_sin_respuesta: 'Consultó las preguntas sin respuesta',
   actualizar_apertura: 'Modificó una apertura',
