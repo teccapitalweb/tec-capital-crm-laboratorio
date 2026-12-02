@@ -154,4 +154,42 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     /fallo de prueba/,
   );
   assert.deepEqual(counts(), before);
+  const student = mensaje => ({ rol: 'alumno', mensaje });
+  const advisor = mensaje => ({ rol: 'asesor', mensaje });
+  const dermaQuote = 'Para Dermatología veterinaria, te confirmo el precio de estudiante de $600 MXN.';
+  const mixed = [
+    student(first),
+    student(change),
+    advisor('Para Citología veterinaria, te confirmo el precio de estudiante de $500 MXN.'),
+    student('Ya quiero pagar.'),
+    student(dermaQuote),
+    advisor('Te confirmo el descuento.'),
+    advisor(dermaQuote),
+    student('Pásame el enlace de nuevo.'),
+    advisor(dermaQuote),
+  ];
+  const replay = turnos => tool(reader, 'probar_respuesta_asistente', { cursoId: 'cito', turnos });
+  const pending = await replay(mixed.slice(0, 6));
+  const foreignCurrency = await replay([...mixed.slice(0, 2), advisor(dermaQuote.replace('MXN', 'USD'))]);
+  assert.deepEqual(foreignCurrency.enlacesSimulados, []);
+  assert.equal(foreignCurrency.turnos.at(-1).precioPorConfirmar, true);
+  assert.deepEqual(pending.enlacesSimulados, []);
+  assert.ok(pending.turnos.slice(1).every(t => t.cursoId === 'derma' && t.precioPorConfirmar && !t.solicitariaPedido));
+  const sale = await replay(mixed);
+  assert.equal(sale.enlacesSimulados.length, 1);
+  const [link] = sale.enlacesSimulados;
+  assert.equal(link.cursoId, 'derma');
+  assert.equal(link.importeCentavos, 60000);
+  assert.equal(link.moneda, 'MXN');
+  assert.equal(new URL(link.url).hostname, 'simulador.invalid');
+  assert.deepEqual(
+    sale.turnos.flatMap((t, i) => (t.solicitariaPedido ? [i] : [])),
+    [6],
+  );
+  assert.equal(sale.turnos[6].precioPorConfirmar, false);
+  assert.ok(sale.turnos[6].respuesta.includes(link.url));
+  assert.equal(sale.turnos.at(-1).respuesta, null);
+  assert.deepEqual((await replay(mixed)).enlacesSimulados, sale.enlacesSimulados);
+  assert.match((await replay([{ rol: 'bot', mensaje: 'Hola' }])).error, /rol/);
+  assert.deepEqual(counts(), before);
 });

@@ -161,10 +161,21 @@ const BASE_TOOLS = [
     scope: 'knowledge',
     annotations: read('Probar mensajes en el motor del CRM'),
     description:
-      'Simula el motor de respuestas con el catálogo y el conocimiento vigentes. Para varios turnos, envía el curso inicial, los mensajes previos del alumno en orden y su mensaje actual. Cada llamada reproduce el hilo con un número ficticio multicurso, el bot a cargo y pagos automáticos simulados. Indica si esperaría a un asesor o solicitaría un pedido. Requiere acceso a aperturas. La prueba se descarta al terminar, sin envíos, cobros ni llamadas a la IA.',
+      'Simula el motor de respuestas con el catálogo y el conocimiento vigentes. Envía cursoId y turnos con rol alumno o asesor, o usa mensaje e historial para mensajes del alumno. Cada llamada reproduce el hilo desde el principio. Tras el pase por precio, una cotización válida del asesor proyecta un enlace ficticio al total acordado, suponiendo aplicado el descuento. La simulación termina con el primer enlace. Requiere acceso a aperturas. Sin envíos, pedidos reales ni llamadas a la IA.',
     inputSchema: obj(
       {
         cursoId: { type: 'string', description: 'Curso inicial del alumno.' },
+        turnos: {
+          type: 'array',
+          items: obj(
+            { rol: { type: 'string', enum: ['alumno', 'asesor'] }, mensaje: { type: 'string', maxLength: 2000 } },
+            ['rol', 'mensaje'],
+          ),
+          minItems: 1,
+          maxItems: 10,
+          description:
+            'Conversación completa en orden. Puedes añadir mensaje como último turno del alumno, con diez turnos en total.',
+        },
         mensaje: { type: 'string', description: 'Mensaje actual del alumno.' },
         historial: {
           type: 'array',
@@ -174,7 +185,7 @@ const BASE_TOOLS = [
             'Hasta nueve mensajes anteriores del alumno en orden. Una lista vacía inicia la simulación de varios turnos.',
         },
       },
-      ['cursoId', 'mensaje'],
+      ['cursoId'],
     ),
   },
   {
@@ -1019,6 +1030,13 @@ export function createMcp({
       if (!has(key, 'editions')) throw fail(403, 'Para simular necesitas el permiso de aperturas.');
       const course = courseOf(key, a.cursoId);
       const cursoId = course.id;
+      if (a.turnos !== undefined) {
+        if (!a.turnos.length || a.historial !== undefined)
+          throw fail(400, 'Usa turnos con al menos un mensaje y sin historial.');
+        const messages = a.mensaje === undefined ? a.turnos : [...a.turnos, { rol: 'alumno', mensaje: a.mensaje }];
+        return replies.testThread(creatorOf(key), course, messages);
+      }
+      if (a.mensaje === undefined) throw fail(400, 'Falta: mensaje o turnos.');
       if (a.historial !== undefined) return replies.testThread(creatorOf(key), course, [...a.historial, a.mensaje]);
       const result = await replies.test(
         creatorOf(key),

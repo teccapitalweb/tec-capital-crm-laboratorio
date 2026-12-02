@@ -2932,7 +2932,11 @@ export function createReplies({
     test,
     testThread(user, course, messages) {
       crm.requireBrand(user, course.brand_id);
-      return simulateReplyThread({ db, catalogue, plan: planOrThrow, flows }, course, messages);
+      return simulateReplyThread(
+        { db, catalogue, plan: planOrThrow, flows, quoteProblem: payments?.quoteProblem },
+        course,
+        messages,
+      );
     },
     createEntry,
     moderateKnowledge,
