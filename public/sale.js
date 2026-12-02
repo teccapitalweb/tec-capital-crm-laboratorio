@@ -20,7 +20,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
   // Lo que la IA leyó del comprobante (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): monto, fecha, forma y referencia, cada uno
   // en verde si coincide con el pedido y en rojo si no. Sólo lee: confirmar sigue siendo de la persona. Sin IA, no se pinta nada.
   const VERDICT = {
-    match: ['Todo coincide con el pedido', 'good'],
+    match: ['Los datos visibles coinciden con el pedido', 'good'],
     mismatch: ['El monto no coincide', 'bad'],
     check: ['Hay datos que contabilidad debe revisar', 'warn'],
     unreadable: ['No se alcanza a leer', 'warn'],

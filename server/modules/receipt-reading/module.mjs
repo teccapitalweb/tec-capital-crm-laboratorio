@@ -10,6 +10,7 @@
 //   POST /api/receipt-reading/receipts/:id/retry   volver a intentar una lectura fallida o apagada (sales.charge)
 // Reloj: cada 2 s toma hasta 2 comprobantes pendientes sin leer (o atascados más de 3 min).
 import { readFile } from 'node:fs/promises';
+import { STATE_LABELS, receiptDate } from './reader.mjs';
 import { receiptEvidence } from './evidence.mjs';
 import { resolve } from 'node:path';
 
@@ -97,8 +98,10 @@ export function compare(read, order, now = Date.now()) {
     }
   }
   // Fecha
-  if (!read.date) checks.push({ key: 'date', label: 'Fecha', value: null, ok: null, detail: 'No se leyó la fecha' });
-  else {
+  if (!receiptDate(read.date)) {
+    checks.push({ key: 'date', label: 'Fecha', value: null, ok: null, detail: 'Fecha ausente o inválida' });
+    if (verdict === 'match') verdict = 'check';
+  } else {
     const [y, m, d] = read.date.split('-').map(Number);
     const t = Date.UTC(y, m - 1, d, 12);
     const inRange = t >= order.created_at - BEFORE_MS && t <= now + AFTER_MS;
@@ -132,6 +135,18 @@ export function compare(read, order, now = Date.now()) {
     ok: null,
     detail: read.ref4 ? 'Para buscarla en el banco' : 'No se leyó',
   });
+  const state = Object.hasOwn(STATE_LABELS, read.operationState) ? read.operationState : 'unknown';
+  checks.push({
+    key: 'state',
+    label: 'Operación',
+    value: STATE_LABELS[state],
+    ok: state === 'completed' ? true : null,
+    detail: 'Según el documento',
+  });
+  if (state !== 'completed') {
+    verdict = 'check';
+    suggestedReason = 'Con este documento aún debemos comprobar el movimiento. El equipo revisará el pago.';
+  }
   return { checks, verdict, suggestedReason };
 }
 
@@ -211,6 +226,7 @@ export default {
       const order = { amount_cents: r.amount_cents, currency: r.currency, created_at: r.order_created };
       const cmp = compare(read, order);
       store(r, 'done', {
+        operationState: read.operationState || 'unknown',
         legible: read.legible !== false,
         amountCents: read.amountCents ?? null,
         currency: read.currency ?? null,

@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseReceipt } from '../server/modules/receipt-reading/reader.mjs';
 import { compare, money } from '../server/modules/receipt-reading/module.mjs';
 import { assertSchemaCurrent } from './helpers/schema.mjs';
 import { startServer } from './helpers/server.mjs';
@@ -24,7 +25,15 @@ test('comparación con el pedido: monto, moneda, fecha, forma y referencia; nunc
   const now = Date.UTC(2026, 10, 28, 18);
   const order = { amount_cents: 59900, currency: 'MXN', created_at: now - 2 * DAY };
   const ok = compare(
-    { legible: true, amountCents: 59900, currency: 'MXN', date: '2026-11-28', method: 'transferencia', ref4: '4821' },
+    {
+      operationState: 'completed',
+      legible: true,
+      amountCents: 59900,
+      currency: 'MXN',
+      date: '2026-11-28',
+      method: 'transferencia',
+      ref4: '4821',
+    },
     order,
     now,
   );
@@ -37,34 +46,77 @@ test('comparación con el pedido: monto, moneda, fecha, forma y referencia; nunc
       ['date', true, '28 nov 2026'],
       ['method', true, 'Transferencia'],
       ['ref', null, '•••• 4821'],
+      ['state', true, 'El documento indica operación realizada'],
     ],
   );
-  const less = compare({ legible: true, amountCents: 39900, currency: 'MXN', date: '2026-11-28' }, order, now);
+  const less = compare(
+    { operationState: 'completed', legible: true, amountCents: 39900, currency: 'MXN', date: '2026-11-28' },
+    order,
+    now,
+  );
   assert.equal(less.verdict, 'mismatch');
   assert.equal(less.checks[0].ok, false);
   assert.match(less.checks[0].detail, /faltan \$200\.00 MXN/);
   assert.match(less.suggestedReason, /muestra \$399\.00 MXN y el pedido es de \$599\.00 MXN: faltan \$200\.00 MXN/);
-  const more = compare({ legible: true, amountCents: 69900, currency: 'MXN', date: '2026-11-28' }, order, now);
+  const more = compare(
+    { operationState: 'completed', legible: true, amountCents: 69900, currency: 'MXN', date: '2026-11-28' },
+    order,
+    now,
+  );
   assert.equal(more.verdict, 'check', 'el exceso requiere conciliación');
   assert.match(more.checks[0].detail, /\$100\.00 MXN de más/);
-  const usd = compare({ legible: true, amountCents: 59900, currency: 'USD', date: '2026-11-28' }, order, now);
+  const usd = compare(
+    { operationState: 'completed', legible: true, amountCents: 59900, currency: 'USD', date: '2026-11-28' },
+    order,
+    now,
+  );
   assert.equal(usd.verdict, 'mismatch');
   assert.match(usd.suggestedReason, /está en USD/);
-  const old = compare({ legible: true, amountCents: 59900, currency: 'MXN', date: '2026-10-01' }, order, now);
+  const old = compare(
+    { operationState: 'completed', legible: true, amountCents: 59900, currency: 'MXN', date: '2026-10-01' },
+    order,
+    now,
+  );
   assert.equal(old.verdict, 'check', 'una fecha vieja pide revisar, no rechaza');
   assert.equal(old.checks[1].ok, false);
   assert.match(old.suggestedReason, /La fecha del comprobante \(1 oct 2026\) no corresponde/);
-  const blank = compare({ legible: true, amountCents: null, date: null, method: null, ref4: null }, order, now);
+  const blank = compare(
+    { operationState: 'completed', legible: true, amountCents: null, date: null, method: null, ref4: null },
+    order,
+    now,
+  );
   assert.equal(blank.verdict, 'check', 'falta el importe');
-  assert.equal(compare({ legible: true, amountCents: 59900 }, order, now).verdict, 'check');
+  assert.equal(
+    compare({ operationState: 'completed', legible: true, amountCents: 59900 }, order, now).verdict,
+    'check',
+  );
   assert.deepEqual(
     blank.checks.map(c => c.ok),
-    [null, null, null, null],
+    [null, null, null, null, true],
   );
   const bad = compare({ legible: false }, order, now);
   assert.equal(bad.verdict, 'unreadable');
   assert.match(bad.suggestedReason, /foto más clara/);
   assert.equal(compare(null, order, now).verdict, 'unreadable');
+});
+
+test('un importe exacto no acredita estados pendientes, históricos sin estado ni fechas imposibles', () => {
+  const order = { amount_cents: 25125, currency: 'MXN', created_at: Date.UTC(2026, 11, 1) };
+  const base = { legible: true, amount_cents: 25125, currency: 'MXN', date: '2026-12-02' };
+  for (const state of ['pending', 'failed', 'reversed', 'instructions', 'unknown', '', null, undefined]) {
+    const read = parseReceipt({ ...base, operation_state: state });
+    assert.equal(compare(read, order, Date.UTC(2026, 11, 2)).verdict, 'check');
+  }
+  const invalid = parseReceipt({
+    ...base,
+    operation_state: 'completed',
+    date: '2026-02-31',
+    reference_last4: '12345678',
+    amount_cents: true,
+  });
+  assert.equal(invalid.date, null);
+  assert.equal(invalid.ref4, null);
+  assert.equal(invalid.amountCents, null);
 });
 
 // Claude de mentira (el SDK respeta ANTHROPIC_BASE_URL): devuelve lo que la prueba programe por comprobante, en orden.
@@ -171,6 +223,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   const cents = first.order.amount_cents ?? Number(String(first.order.amountLabel || '').replace(/[^0-9]/g, ''));
   claude.answers.push({
     legible: true,
+    operation_state: 'completed',
     amount_cents: cents,
     currency: 'MXN',
     date: new Date().toISOString().slice(0, 10),
@@ -192,6 +245,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
       ['date', true],
       ['method', true],
       ['ref', null],
+      ['state', true],
     ],
   );
   assert.equal(r.model, 'claude-sonnet-5-5');
@@ -225,6 +279,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   const second = await sale(bea);
   claude.answers.push({
     legible: true,
+    operation_state: 'completed',
     amount_cents: 10000,
     currency: 'MXN',
     date: '2026-11-28',
@@ -269,6 +324,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   });
   claude.answers.push({
     legible: true,
+    operation_state: 'completed',
     amount_cents: cents,
     currency: 'MXN',
     date: null,
@@ -284,8 +340,8 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
     'la segunda lectura',
     { logs: server.logs },
   );
-  assert.equal(state.receipt.reading.verdict, 'match');
-  assert.equal(state.receipt.reading.checks[1].ok, null, 'la fecha que no se leyó no decide');
+  assert.equal(state.receipt.reading.verdict, 'check');
+  assert.equal(state.receipt.reading.checks[1].ok, null, 'fecha ausente requiere revisión');
   assert.equal(claude.requests.length, 4);
   await call(origin, '/api/payments/receipts/' + (await chat(first.conv.id)).receipt.id + '/accept', {
     cookie: admin,
