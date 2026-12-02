@@ -439,3 +439,7 @@ Una apertura archivada no recibe sesiones; una apertura o sesión de otra marca 
 ## Casos al banco de evaluación · 1 dic 2026
 
 Herramienta `proponer_caso_evaluacion` (permiso `knowledge`): añade un caso al banco de evaluación de la marca (Operación → Evaluación) con el mensaje como lo escribe un cliente y lo que el motor debería hacer (`intencion`, `accion`, `fuente`, `debeIncluir`, `noDebeIncluir`, `cursoId`, `etiquetas`); exige al menos una expectativa. Sólo mide: no cambia cómo responde el asistente ni toca conversaciones, y correr la evaluación lo hace una persona. Reutiliza `evaluation.create` con la firma de quien creó la llave (`useEvaluation` desde `index.mjs`, porque el banco se crea después del conector). En la actividad aparece como «Añadió un caso al banco de evaluación» con la entidad «Caso del banco de evaluación». Nació para cargar las preguntas reales de la exportación de chats de GlobalVet (sin nombres ni teléfonos). Prueba en `test/mcp.test.mjs`.
+
+### Revisar un borrador de conocimiento
+
+Con el permiso de conocimiento, elige el ID en `listar_conocimiento` y consulta `revisar_borrador_conocimiento`. Verás el texto propuesto y las respuestas aprobadas que comparten pregunta o variante en ese mismo curso o ámbito general. La coincidencia es textual. La aprobación y el archivo de respuestas se hacen en Catálogo → Conocimiento.

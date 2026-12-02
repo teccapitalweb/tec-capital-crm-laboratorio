@@ -10,7 +10,7 @@ import { TOOLS, MCP_VERSIONS, invalid } from '../server/mcp.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md): protocolo, permisos de la llave, alcance por marca y cambios con revisión.
 test('las herramientas del conector están bien descritas: nombre, permiso, esquema y si leen o escriben', () => {
-  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 77);
+  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 78);
   assert.equal(new Set(TOOLS.map(t => t.name)).size, TOOLS.length);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]{3,40}$/);
@@ -281,6 +281,7 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     ['listar_pedidos', {}],
     ['buscar_contactos', {}],
     ['revisar_descuentos_por_perfil', {}],
+    ['revisar_borrador_conocimiento', { entradaId: 'oculto' }],
     ['consultar_habilidades', {}],
     ['listar_conversaciones', {}],
     ['listar_conocimiento', {}],
@@ -662,6 +663,29 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     pregunta: '¿Hay descuento para exalumnos?',
     respuesta: 'El equipo revisa tu inscripción anterior.',
   });
+  const inspect = (key, id) => tool(key, 'revisar_borrador_conocimiento', { entradaId: id });
+  assert.deepEqual((await inspect(knowledgeOnly, kb.entradaId)).coincidencias, []);
+  const insert = db.prepare(
+    "INSERT INTO knowledge_entries(id,brand_id,course_id,topic,question,variants,answer,status,revision,created_at,updated_at) VALUES(?,?,?,'general',?,?,'Texto vigente de ensayo',?,2,1,1)",
+  );
+  for (const [id, brand, course, status] of [
+    ['revision-vigente', 'globalvet', null, 'approved'],
+    ['revision-archivada', 'globalvet', null, 'archived'],
+    ['revision-otro-curso', 'globalvet', 'aves', 'approved'],
+    ['revision-otra-marca', 'odonteck', null, 'approved'],
+  ])
+    insert.run(id, brand, course, '¿Aceptan animales?', JSON.stringify(['¿Llevar  mascóta?']), status);
+  const review = await inspect(knowledgeOnly, kb.entradaId);
+  assert.equal(review.borrador.respuesta, entry.answer);
+  assert.deepEqual(
+    review.coincidencias.map(e => [e.entradaId, e.mismoTexto, e.preguntasCompartidas]),
+    [['revision-vigente', false, ['llevar mascota']]],
+  );
+  assert.equal(
+    (await inspect(knowledgeOnly, 'revision-vigente')).error,
+    (await inspect(knowledgeOnly, 'revision-otra-marca')).error,
+  );
+  assert.equal(db.prepare('SELECT status FROM knowledge_entries WHERE id=?').get(kb.entradaId).status, 'draft');
   const policies = await tool(knowledgeOnly, 'revisar_descuentos_por_perfil');
   const guide = await tool(knowledgeOnly, 'consultar_habilidades');
   assert.ok(guide.habilidades.every(s => s.version >= 1 && s.parada && s.fuente));
@@ -689,6 +713,7 @@ test('conector MCP de punta a punta: protocolo, llave por marca, permisos, consu
     'el dato se sustituye, no se recorta',
   );
   const otherKb = await keyFor('odonteck', ['knowledge', 'conversations']);
+  assert.equal((await inspect(otherKb, kb.entradaId)).error, (await inspect(otherKb, 'desconocido')).error);
   assert.deepEqual(
     (await tool(otherKb, 'preguntas_sin_respuesta', {})).grupos.filter(g => /beca/.test(g.ejemplo)),
     [],
