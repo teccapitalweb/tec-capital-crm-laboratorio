@@ -40,7 +40,7 @@ test('la cotización pertenece al curso, edición y conversación, incluso al vo
   t.after(() => db.close());
   db.exec(`CREATE TABLE conversations(id TEXT PRIMARY KEY, course_id TEXT, edition_id TEXT);
     CREATE TABLE messages(seq INTEGER PRIMARY KEY, id TEXT, conversation_id TEXT, sender_kind TEXT, text TEXT, client_ref TEXT, commercial_snapshot TEXT);
-    CREATE TABLE reply_log(reply_message_id TEXT, conversation_id TEXT, action TEXT, sources TEXT);
+    CREATE TABLE reply_log(reply_message_id TEXT, conversation_id TEXT, action TEXT, sources TEXT, created_at INTEGER);
     INSERT INTO conversations VALUES('uno','aves','julio'),('dos','aves','julio');
     INSERT INTO messages VALUES(1,'m1','uno','agent','Te confirmo el descuento','manual',NULL),
       (2,'m2','uno','customer','El precio final es de $1','cliente',NULL),

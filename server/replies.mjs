@@ -11,6 +11,7 @@ import { brandCourses, matchCourse, byNumber, candidates } from './course-match.
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
+import { awaitingChangedCourseRate, requestedStudentRate } from './lib/agreed-price.mjs';
 import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 
@@ -497,9 +498,16 @@ export function createReplies({
     const list = brandCourses(db, catalogue, c.brand_id),
       base = { multi: true, list, pending };
     if (pending && list.length === 1) return { ...base, course: list[0] };
+    // «Cambio de Citología a Dermatología» nombra ambos cursos, pero el destino es explícito.
+    const words = clean(trigger.text);
+    if (!pending && /\bno (?:me cambio|(?:quiero|voy a) cambiar(?:me)?)\b/.test(words)) return base;
+    const change = !pending && /\b(?:cambio|cambiar(?:me)?|cambiame) de (.+?) (?:a|al|por) (.+)/.exec(words);
+    const destination = change && matchCourse(list, change[1])?.id === c.course_id && matchCourse(list, change[2]);
     const shown = lastBot(c.id),
       hit =
-        (shown && byNumber(list, trigger.text, shown.text)) || matchCourse(list, trigger.text, { strict: !pending });
+        destination ||
+        (shown && byNumber(list, trigger.text, shown.text)) ||
+        matchCourse(list, trigger.text, { strict: !pending });
     if (hit && (pending || hit.id !== c.course_id)) {
       const verdict = courseSwitch(c, hit);
       if (verdict === 'taken') return { ...base, ask: pending && list.length > 1 };
@@ -593,6 +601,13 @@ export function createReplies({
       };
     }
   }
+  function needsStudentRequote(c, trigger, routed) {
+    if (c.id === 'simulacion') return false;
+    if (routed?.course && !routed.pending)
+      return requestedStudentRate(db, c, trigger.seq) || discountAudience(trigger.text, () => false) === 'estudiante';
+    return awaitingChangedCourseRate(db, c);
+  }
+
   // Plan síncrono: decide intención, texto, fuentes y si hace falta el proveedor. No escribe nada.
   // `opts.noFlow`: hay un recorrido en curso (docs/PLAN_RECORRIDOS.md); el flujo de bienvenida no decora esta respuesta.
   // `opts.forcedIntent`: la persona pulsó una opción del recorrido que contesta el asistente (precio, temario…).
@@ -702,6 +717,7 @@ export function createReplies({
       [
         'price',
         'objection',
+        'enroll',
         'unknown',
         'schedule',
         'syllabus',
@@ -1194,6 +1210,17 @@ export function createReplies({
       out.noFlow = true;
       out.reply = copy.switchBlocked(ctx, routed.blocked.title);
       out.reason = 'Pidió otro curso teniendo un pedido vigente: no se cambia solo.';
+    } else if (!OWN_PATH && !ctx.reason && needsStudentRequote(c, trigger, routed)) {
+      out.intent = 'price';
+      out.confidence = 1;
+      out.handoff = true;
+      out.reply =
+        'Anoté tu interés en ' +
+        course.title +
+        '. Un asesor revisará tu solicitud de descuento de estudiante y te confirmará el precio para este curso antes de enviarte el enlace de pago.';
+      out.reason = 'Confirmar el precio de estudiante para ' + course.title + ' antes de generar el enlace.';
+      out.sources.push({ type: 'student_rate_change', studentRateCourse: course.id });
+      out.skillDecision = skillTrace('tarifa_por_perfil', 'derivar', 'cambio_de_curso');
     } else if (pressed?.kind === 'step' && !ctx.reason) {
       out.intent = 'flow';
       out.confidence = 1;
@@ -1899,6 +1926,12 @@ export function createReplies({
       } else out.ifAnswered = null;
     }
     flowStep(out);
+    if (
+      discountGroup === 'estudiante' &&
+      out.skillDecision?.skill === 'tarifa_por_perfil' &&
+      out.skillDecision.reason !== 'cambio_de_curso'
+    )
+      out.sources.push({ type: 'student_rate_request', studentRateCourse: course.id });
     if (followed) out.reason = followed + ' ' + out.reason;
     out.course = { courseId: c.course_id, editionId: c.edition_id }; // el curso con el que se planeó: quien consulte a la IA debe darle ESTE curso
     if (routed?.course) {
@@ -2881,6 +2914,7 @@ export function createReplies({
     // ¿Este mensaje elige o cambia el curso? (número que atiende toda la marca). Sin escribir: lo usa también el motor
     // de recorridos para empezar ya con el curso que la persona nombró.
     routeCourse: route,
+    needsStudentRequote,
     // Las piezas de la pregunta «¿sobre qué curso?» para el paso «¿Qué curso te interesa?» de los recorridos: la lista que se ofrece (cursos
     // activos de la marca con una edición disponible), cómo se lee la respuesta y si se puede cambiar de curso. Ninguna escribe.
     courseList: brandId => brandCourses(db, catalogue, brandId),

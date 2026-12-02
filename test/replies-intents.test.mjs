@@ -171,7 +171,7 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.doesNotMatch(partial.reply, /apartar tu lugar/);
   assert.deepEqual(partial.context.skillDecision, {
     skill: 'tarifa_por_perfil',
-    version: 2,
+    version: 3,
     outcome: 'derivar',
     reason: 'falta_politica',
   });
@@ -321,7 +321,7 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
       .skill_decision,
   );
   assert.equal(savedSkill.reason, 'politica_aprobada');
-  assert.equal(savedSkill.version, 2);
+  assert.equal(savedSkill.version, 3);
   assert.equal(
     db.prepare('SELECT reply_text FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1').get(conv)
       .reply_text,

@@ -1,4 +1,6 @@
 import { reportsStudentDocument, studentDocument } from '../../lib/student-document.mjs';
+import { discountAudience } from '../../lib/discount-policy.mjs';
+import { requestedStudentRate } from '../../lib/agreed-price.mjs';
 import { skillTrace } from '../../lib/reply-skills.mjs';
 
 export default {
@@ -7,13 +9,17 @@ export default {
     dispatch?.register('student-document', {
       order: 10,
       inbound(c, m) {
+        // Un menú o una regla de venta no debe adelantar la inscripción mientras falta la nueva tarifa.
         const reportedOnly = !m.attachment_id;
-        if (
-          (reportedOnly && !reportsStudentDocument(m.text)) ||
-          services.contacts.isOptOutText(m.text) ||
-          !studentDocument(db, c, m.id, reportedOnly)
-        )
+        if (reportedOnly && !reportsStudentDocument(m.text)) {
+          if (
+            (discountAudience(m.text, () => false) === 'estudiante' || requestedStudentRate(db, c, m.seq)) &&
+            services.replies.needsStudentRequote(c, m, services.replies.routeCourse(c, m))
+          )
+            return { planOptions: { noFlow: true } };
           return null;
+        }
+        if (services.contacts.isOptOutText(m.text) || !studentDocument(db, c, m.id, reportedOnly)) return null;
         const { title } = db
           .prepare('SELECT title FROM courses WHERE id=? AND brand_id=?')
           .get(c.course_id, c.brand_id);

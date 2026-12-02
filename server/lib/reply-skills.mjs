@@ -11,12 +11,12 @@ export const REPLY_SKILLS = {
     parada: 'Una persona concilia el movimiento. La entrega automática requiere inscripción activa y accesos listos.',
   },
   tarifa_por_perfil: {
-    version: 2,
+    version: 3,
     entrada: 'Consulta comercial sobre estudiantes o exalumnos.',
     fuente: 'Política aprobada del curso, seguida de la política general de la marca.',
     salida: 'Explicar elegibilidad. El importe se consulta en el catálogo.',
     parada:
-      'Al recibir la credencial solicitada, pasar el archivo y el curso a un asesor para confirmar el precio. Derivar también si faltan condiciones, hay conflicto, el texto está incompleto o se mezclan perfiles.',
+      'Al recibir la credencial o cambiar de curso con una solicitud de descuento, pasar al asesor para confirmar el precio del curso elegido. Derivar también si faltan condiciones, hay conflicto, el texto está incompleto o se mezclan perfiles.',
   },
   duracion_por_clase: {
     version: 1,
