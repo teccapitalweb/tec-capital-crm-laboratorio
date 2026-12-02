@@ -632,28 +632,95 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
   // ---- marcar pagado: sólo con permiso, con cómo y referencia, una sola vez
   const paid = (cookie, body, expected = 200) =>
     call(origin, '/api/real-mode/orders/' + order.id + '/paid', { cookie, body, expected });
-  const revision = db.prepare('SELECT revision FROM orders WHERE id=?').get(order.id).revision;
+  const submitProof = () =>
+    call(origin, '/api/conversations/' + conv.id + '/messages', {
+      cookie: ana,
+      expected: 201,
+      body: {
+        clientRef: randomUUID(),
+        text: 'Ya pagué',
+        attachment: {
+          name: 'deposito.pdf',
+          type: 'application/pdf',
+          base64: Buffer.from('%PDF-1.4 comprobante de ensayo').toString('base64'),
+        },
+      },
+    });
+  const accountant = await register('contabilidad', 'Contabilidad');
+  const accountantId = db.prepare("SELECT id FROM users WHERE username='contabilidad'").get().id;
+  db.prepare(
+    "INSERT INTO roles(id,name,permissions,created_at,updated_at) VALUES('fin-prueba','Contabilidad',?,1,1)",
+  ).run(JSON.stringify(['sales.payments.confirm']));
+  db.prepare("UPDATE users SET role='agent',team_role_id='fin-prueba' WHERE id=?").run(accountantId);
+  db.prepare("INSERT INTO brand_members(user_id,brand_id) VALUES(?,'globalvet')").run(accountantId);
+  db.prepare('INSERT INTO finance_access(user_id,can_mark_paid,granted_by,created_at) VALUES(?,0,?,1)').run(
+    accountantId,
+    adminId,
+  );
+  await submitProof();
+  await submitProof();
+  assert.deepEqual(
+    db
+      .prepare("SELECT user_id FROM notifications WHERE conversation_id=? AND kind='receipt'")
+      .all(conv.id)
+      .map(r => r.user_id),
+    [accountantId],
+  );
+  assert.equal(
+    (await call(origin, '/api/course-access/conversations/' + conv.id, { cookie: accountant })).order.canMarkPaid,
+    true,
+  );
+  const proofs = db.prepare('SELECT * FROM receipts WHERE order_id=?').all(order.id);
+  assert.equal(proofs.length, 1);
+  const { revision, amount_cents: fullAmount } = db
+    .prepare('SELECT revision,amount_cents FROM orders WHERE id=?')
+    .get(order.id);
+  await call(origin, '/api/payments/receipts/' + proofs[0].id + '/accept', { cookie: agent, body: {}, expected: 403 });
+  await call(origin, '/api/payments/receipts/' + proofs[0].id + '/accept', { cookie: admin, body: {}, expected: 409 });
+  await paid(
+    admin,
+    { how: 'deposit', reference: 'OP-PARCIAL', receivedCents: fullAmount - 1, expectedRevision: revision },
+    409,
+  );
+  assert.equal(db.prepare('SELECT count(*) n FROM enrollments WHERE order_id=?').get(order.id).n, 0);
   await paid(ana, { how: 'transfer', reference: 'OP-1234', expectedRevision: revision }, 403);
   await paid(agent, { how: 'transfer', reference: 'OP-1234', expectedRevision: revision }, 403);
   await paid(admin, { how: 'bitcoin', reference: 'OP-1234', expectedRevision: revision }, 400);
   await paid(admin, { how: 'deposit', reference: '', expectedRevision: revision }, 400);
   await paid(admin, { how: 'deposit', reference: 'OP-1234', expectedRevision: revision + 7 }, 409);
+  await call(origin, '/api/course-access/editions/' + order.edition_id, {
+    cookie: admin,
+    method: 'PUT',
+    body: {
+      enabled: true,
+      expectedRevision: 0,
+      body: 'Hola {{nombre}}, tu acceso a {{curso}} está en https://clases.example.test/sala',
+    },
+  });
+  const deliveries = () =>
+    db
+      .prepare(
+        "SELECT d.id FROM course_access_deliveries d JOIN enrollments n ON n.id=d.enrollment_id WHERE n.order_id=? AND d.status='sent'",
+      )
+      .all(order.id);
+  assert.equal(deliveries().length, 0);
   const payRef = randomUUID();
   const done = (
-    await paid(admin, {
+    await paid(accountant, {
       how: 'deposit',
       reference: 'OP-1234',
+      receivedCents: fullAmount,
       note: 'Sucursal centro',
       expectedRevision: revision,
       clientRef: payRef,
     })
   ).order;
   assert.equal(done.status, 'paid');
-  assert.equal(done.confirmed_by, adminId);
+  assert.equal(done.confirmed_by, accountantId);
   assert.equal(done.method, 'transfer');
   assert.equal(
-    (await paid(admin, { how: 'deposit', reference: 'OP-1234', expectedRevision: revision, clientRef: payRef })).order
-      .id,
+    (await paid(accountant, { how: 'deposit', reference: 'OP-1234', expectedRevision: revision, clientRef: payRef }))
+      .order.id,
     order.id,
     'un reintento no registra dos veces',
   );
@@ -662,7 +729,7 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
     .prepare("SELECT details,actor_id FROM payment_events WHERE order_id=? AND kind='manual.recorded'")
     .all(order.id);
   assert.equal(manual.length, 1);
-  assert.equal(manual[0].actor_id, adminId);
+  assert.equal(manual[0].actor_id, accountantId);
   assert.deepEqual((({ how, reference, comment }) => ({ how, reference, comment }))(JSON.parse(manual[0].details)), {
     how: 'deposit',
     reference: 'OP-1234',
@@ -674,10 +741,30 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
     1,
   );
   for (const m of auto()) clean(m, 'confirmación del pago en modo real');
-  assert.match(auto().at(-1), /Pago confirmado/);
+  await until(() => deliveries().length === 1, 'acceso de la edición tras conciliar', { logs: server.logs });
+  assert.match(auto().join('\n'), /Pago confirmado/);
   view = (await call(origin, '/api/payments/orders/' + order.id + '/customer', { cookie: ana })).order;
   assert.equal(view.status, 'paid');
 
+  // Una referencia ya conciliada no cubre otro pedido de la misma marca.
+  const another = (
+    await call(origin, '/api/conversations', { cookie: luis, body: { courseId: 'aves', channel: 'whatsapp' } })
+  ).conversation;
+  const second = (
+    await call(origin, '/api/conversations/' + another.id + '/orders', { cookie: admin, body: {}, expected: 201 })
+  ).order;
+  const clash = await call(origin, '/api/real-mode/orders/' + second.id + '/paid', {
+    cookie: accountant,
+    body: {
+      how: 'transfer',
+      reference: 'op-1234',
+      receivedCents: second.amount_cents,
+      expectedRevision: second.revision,
+    },
+    expected: 409,
+  });
+  assert.match(clash.error, /referencia ya se utilizó/);
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(second.id).status, 'pending');
   // ---- la otra marca sigue en laboratorio y no se mezcla
   const lab = (
     await call(origin, '/api/conversations', { cookie: luis, body: { courseId: 'odontologia', channel: 'whatsapp' } })

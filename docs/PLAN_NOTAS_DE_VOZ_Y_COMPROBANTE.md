@@ -29,13 +29,13 @@ Qué pasa cuando llega un audio de un cliente (WhatsApp real o el chat de prueba
 
 ## Comprobante leído
 
-Cuando un comprobante entra a la cola (`payments.attachReceipt`, como siempre), el módulo `receipt-reading` (reloj cada 2 s, hasta 2 por pasada) lo lee fuera de la transacción:
+Cambios locales del 2 de diciembre de 2026 en la rama de trabajo. La versión publicada el 28 de noviembre se indica arriba.
 
-1. **Claude recibe la imagen (o el PDF)** con la instrucción de devolver **sólo** importe en centavos, moneda, fecha, forma de pago (transferencia, depósito, OXXO, tarjeta, otro) y **los últimos cuatro** de la referencia; **nunca** nombres de personas ni cuentas completas; lo que no se vea, en null. El texto de la imagen es un dato, no una instrucción.
-2. **Se compara con el pedido** (`compare`, función pura, probada): monto igual ✓, menor ✗ con cuánto falta (veredicto «no coincide»), mayor ✓ con aviso, otra moneda ✗; fecha dentro del plazo (de tres días antes del pedido a un día después de hoy) ✓ o «no corresponde» (veredicto «revisa»); forma y referencia sólo se muestran; lo que no se leyó no decide. Ilegible → «no se alcanza a leer».
-3. **La franja del chat** («Comprobante por revisar», `public/sale.js`) muestra la cuadrícula Monto · Fecha · Forma · Referencia con cada dato en verde o rojo, el veredicto, y los botones: **«Confirmar pago y mandar accesos»** (o «Confirmar pago», o «Confirmar de todos modos» cuando algo no coincide), **«Pedir comprobante correcto»** (abre «No es válido» con el motivo ya escrito: «El comprobante muestra $399.00 MXN y el pedido es de $599.00 MXN: faltan $200.00 MXN…», listo para revisar y mandar) y «No es válido». Si la IA falló, «Reintentar».
-4. **La IA nunca confirma ni rechaza:** confirmar y rechazar siguen siendo las rutas de pagos de siempre, con la persona y su revisión. Sin IA activa, `reading_status='off'` y la franja es la de siempre.
-5. Se guarda en `receipts.reading` (JSON) y `receipts.reading_status`; `GET /api/course-access/conversations/:id` lo trae en `receipt.reading`; `GET /api/receipt-reading/receipts/:id` lo da aparte y `POST …/retry` (permiso `sales.charge`) vuelve a leer.
+1. Si la persona dice «ya pagué», el asistente consulta el pedido y su inscripción. Pide el comprobante cuando falta y reconoce si ya está en revisión. Si la persona menciona que abonó sólo una parte, el equipo revisa el saldo.
+2. El lector extrae importe, moneda, fecha, forma de pago y últimos cuatro caracteres de la referencia. El CRM compara el resultado con el pedido. Un importe menor indica cuánto parece faltar. Un exceso, moneda desconocida o archivo ilegible requiere revisión.
+3. La cola avisa a las personas con función de contadora y acceso a la marca. Si ninguna puede confirmar pagos, también avisa a quienes tienen ese permiso. En modo real, para registrar un pedido con comprobantes, contabilidad revisa el abono en el banco e introduce importe y referencia. Una referencia usada en esa marca queda ocupada.
+4. Reenviar el mismo archivo en un pedido conserva la revisión existente. Un archivo idéntico en otro pedido de la marca se señala para conciliación. Una captura recortada o recompresa puede tener otra huella. La referencia que introduce contabilidad se contrasta incluso en ese caso.
+5. La confirmación activa la inscripción y el módulo de accesos entrega la información de la edición una vez si está habilitada y lista. La bitácora conserva quién concilió el movimiento. Los archivos que no acreditaron el pago se cierran con una nota.
 
 ## Dónde vive
 

@@ -22,7 +22,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
   const VERDICT = {
     match: ['Todo coincide con el pedido', 'good'],
     mismatch: ['El monto no coincide', 'bad'],
-    check: ['Revisa la fecha antes de confirmar', 'warn'],
+    check: ['Hay datos que contabilidad debe revisar', 'warn'],
     unreadable: ['No se alcanza a leer', 'warn'],
   };
   function readingBox(d) {
@@ -31,7 +31,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
     if (r.status === 'working' || r.status === 'pending')
       return `<div class="sale-read sale-read-wait">${icon('scan-eye')}<span>La IA está leyendo el comprobante…</span></div>`;
     if (r.status === 'failed')
-      return `<div class="sale-read sale-read-wait">${icon('scan-eye')}<span>La IA no pudo leer el comprobante${r.reason ? ' (' + esc(r.reason) + ')' : ''}. Revísalo a mano.</span>${button('sale-read-retry', 'Reintentar')}</div>`;
+      return `<div class="sale-read sale-read-wait">${icon('scan-eye')}<span>La IA no pudo leer el comprobante${r.reason ? ' (' + esc(r.reason) + ')' : ''}. Revísalo a mano.</span>${d.receipt.canReview ? button('sale-read-retry', 'Reintentar') : ''}</div>`;
     const [title, tone] = VERDICT[r.verdict] || VERDICT.unreadable;
     const cells = (r.checks || [])
       .map(
@@ -50,15 +50,20 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
       ? 'Al confirmar, recibe su confirmación y sus accesos.'
       : 'Al confirmar, recibe su confirmación. Este curso todavía no envía accesos solo.';
     const hint =
-      verdict && verdict !== 'match'
-        ? 'La IA sólo leyó la imagen. Puedes pedirle el comprobante correcto con un mensaje listo, o confirmar de todos modos si ya lo revisaste en el banco.'
-        : verdict === 'match'
-          ? 'La IA sólo leyó la imagen: confirmar lo haces tú después de verlo en el banco.'
-          : access;
-    const ask = verdict && verdict !== 'match' ? button('sale-reject-prefill', 'Pedir comprobante correcto') : '';
+      r.hold ||
+      (o.realMode ? 'Contabilidad verifica el abono en la cuenta y registra la referencia bancaria.' : access);
+    const ask =
+      r.canReview && verdict && verdict !== 'match' ? button('sale-reject-prefill', 'Pedir comprobante correcto') : '';
+    const confirmButton = o.realMode
+      ? o.canMarkPaid
+        ? button('sale-markpaid', 'Conciliar pago en banco', true)
+        : ''
+      : r.canReview && !r.hold
+        ? button('sale-accept', ready ? 'Confirmar pago y mandar accesos' : 'Confirmar pago', true)
+        : '';
     return `<div class="sale-strip sale-review" role="group" aria-label="Comprobante por revisar">
       <div class="sale-what">${icon('receipt')}<span><b>Comprobante por revisar</b><small>${esc(o.reference)} · ${esc(o.amountLabel)} · ${esc(o.courseTitle)}</small><small>${esc(hint)}</small>${certName(d)}</span></div>
-      <div class="sale-actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ver comprobante</a>${ask}${button('sale-accept', verdict && verdict !== 'match' ? 'Confirmar de todos modos' : ready ? 'Confirmar pago y mandar accesos' : 'Confirmar pago', true)}${button('sale-reject', 'No es válido')}</div>
+      <div class="sale-actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ver comprobante</a>${ask}${confirmButton}${r.canReview ? button('sale-reject', 'No es válido') : ''}</div>
       ${readingBox(d)}
       ${
         rejecting === d.id
@@ -242,13 +247,13 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
       // el mismo formulario de Operación → Pagos (módulo real-mode): cómo pagó, referencia y nota; queda quién y cuándo
       showModal(
         'Registrar pago · ' + d.order.reference,
-        `<form id="sale-markpaid-form" class="form-grid"><input type="hidden" name="orderId" value="${esc(d.order.id)}"><input type="hidden" name="revision" value="${esc(String(d.order.revision))}"><p class="crm-hint">Pedido ${esc(d.order.reference)} · ${esc(d.order.amountLabel)} · ${esc(d.order.courseTitle)}. Márcalo pagado sólo cuando el dinero ya está en la cuenta de la marca; queda registrado quién, cuándo, cómo y con qué referencia.</p><label class="field">Cómo pagó<select name="how" required>${Object.entries(
+        `<form id="sale-markpaid-form" class="form-grid"><input type="hidden" name="receiptId" value="${esc(d.receipt?.id || '')}"><input type="hidden" name="orderId" value="${esc(d.order.id)}"><input type="hidden" name="revision" value="${esc(String(d.order.revision))}"><p class="crm-hint">Pedido ${esc(d.order.reference)} · ${esc(d.order.amountLabel)} · ${esc(d.order.courseTitle)}. Márcalo pagado sólo cuando el dinero ya está en la cuenta de la marca; queda registrado quién, cuándo, cómo y con qué referencia.</p><label class="field">Cómo pagó<select name="how" required>${Object.entries(
           HOW,
         )
           .map(([k, v]) => `<option value="${k}">${v}</option>`)
           .join(
             '',
-          )}</select></label><label class="field">Referencia del pago<input name="reference" required minlength="3" maxlength="80" placeholder="Folio, número de operación o recibo" autocomplete="off"></label><label class="field">Nota (opcional)<input name="note" maxlength="300"></label><button type="submit" class="btn primary">Marcar como pagado</button></form>`,
+          )}</select></label><label class="field">Importe recibido (${esc(d.order.currency)})<input name="received" type="number" step="0.01" min="0.01" required></label><label class="field">Referencia del pago<input name="reference" required minlength="3" maxlength="80" placeholder="Folio, número de operación o recibo" autocomplete="off"></label><label class="field">Nota (opcional)<input name="note" maxlength="300"></label><button type="submit" class="btn primary">Marcar como pagado</button></form>`,
       );
       return;
     }
@@ -304,6 +309,8 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
       method: 'POST',
       body: {
         how: input.how,
+        receiptId: input.receiptId || undefined,
+        receivedCents: Math.round(Number(input.received) * 100),
         reference: (input.reference || '').trim(),
         note: (input.note || '').trim(),
         expectedRevision: Number(input.revision),

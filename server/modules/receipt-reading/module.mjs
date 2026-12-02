@@ -10,6 +10,7 @@
 //   POST /api/receipt-reading/receipts/:id/retry   volver a intentar una lectura fallida o apagada (sales.charge)
 // Reloj: cada 2 s toma hasta 2 comprobantes pendientes sin leer (o atascados más de 3 min).
 import { readFile } from 'node:fs/promises';
+import { receiptEvidence } from './evidence.mjs';
 import { resolve } from 'node:path';
 
 const LIMIT = 2;
@@ -44,9 +45,19 @@ export function compare(read, order, now = Date.now()) {
     };
   }
   // Monto
-  if (read.amountCents === null || read.amountCents === undefined)
+  if (read.amountCents === null || read.amountCents === undefined) {
+    verdict = 'check';
     checks.push({ key: 'amount', label: 'Monto', value: null, ok: null, detail: 'No se leyó el importe' });
-  else {
+  } else if (!read.currency) {
+    verdict = 'check';
+    checks.push({
+      key: 'amount',
+      label: 'Monto',
+      value: String(read.amountCents / 100),
+      ok: null,
+      detail: 'No se leyó la moneda',
+    });
+  } else {
     const cur = read.currency || order.currency;
     const value = money(read.amountCents, cur);
     if (cur !== order.currency) {
@@ -73,15 +84,17 @@ export function compare(read, order, now = Date.now()) {
         money(order.amount_cents, cur) +
         ': faltan ' +
         money(missing, cur) +
-        '. ¿Nos mandas el comprobante por el total, por favor?';
-    } else
+        '. Si hiciste otro abono, envíanos también ese comprobante para que el equipo revise ambos.';
+    } else {
+      verdict = 'check';
       checks.push({
         key: 'amount',
         label: 'Monto',
         value,
-        ok: true,
+        ok: null,
         detail: 'Pagó ' + money(read.amountCents - order.amount_cents, cur) + ' de más: revísalo',
       });
+    }
   }
   // Fecha
   if (!read.date) checks.push({ key: 'date', label: 'Fecha', value: null, ok: null, detail: 'No se leyó la fecha' });
@@ -127,6 +140,12 @@ export default {
   create(host) {
     const { db, fail, json, dataDir } = host;
     const ai = () => host.services.aiProvider;
+    const evidence = receiptEvidence(db, dataDir);
+    host.services.payments.useReceiptEvidence({
+      fingerprint: evidence.fingerprint,
+      readerActive: () => ai()?.name === 'claude' && ai().configured,
+      readingOf,
+    });
     const crm = () => host.services.crm;
     let busy = false;
     const parse = s => {
@@ -137,10 +156,15 @@ export default {
       }
     };
     function readingOf(receiptId) {
-      const r = db.prepare('SELECT reading_status,reading FROM receipts WHERE id=?').get(receiptId);
+      const r = db
+        .prepare(
+          'SELECT r.reading_status,r.reading,o.amount_cents,o.currency,o.created_at FROM receipts r JOIN orders o ON o.id=r.order_id WHERE r.id=?',
+        )
+        .get(receiptId);
       if (!r || !r.reading_status) return null;
       const data = parse(r.reading) || {};
-      return { status: r.reading_status, ...data, startedAt: undefined };
+      const comparison = r.reading_status === 'done' ? compare(data, r, data.at) : {};
+      return { status: r.reading_status, ...data, ...comparison, startedAt: undefined };
     }
     function pick() {
       return db
@@ -178,7 +202,6 @@ export default {
         read = await provider.readReceipt({
           mime: r.mime,
           base64: buffer.toString('base64'),
-          expected: { amountLabel: money(r.amount_cents, r.currency) },
         });
       } catch (e) {
         console.error('Receipt reading failed', e?.name || 'Error');
@@ -203,6 +226,7 @@ export default {
       if (busy) return;
       busy = true;
       try {
+        await evidence.indexOlder();
         for (const r of pick()) await one(r);
       } finally {
         busy = false;
@@ -218,7 +242,8 @@ export default {
     }
     function retry(user, id) {
       const { r, c } = receiptFor(user, id);
-      host.access.require(user, 'sales.charge', c.brand_id);
+      if (!host.access.can(user, 'sales.payments.confirm', c.brand_id))
+        host.access.require(user, 'sales.charge', c.brand_id);
       if (r.status !== 'pending') throw fail(409, 'Este comprobante ya fue revisado.');
       db.prepare(
         "UPDATE receipts SET reading_status=NULL,reading=NULL WHERE id=? AND reading_status IN ('failed','off','done')",

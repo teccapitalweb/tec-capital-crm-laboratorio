@@ -259,13 +259,31 @@ test('venta con pago simulado: apagada por omisión, cobro desde el chat, pago s
   assert.equal(rejected.status, 'pending');
   assert.match((await call(msgs(conv2.id), other.cookie)).messages.at(-1).text, /No pudimos validar/);
   await call('/api/payments/receipts/' + r1 + '/reject', admin.cookie, { reason: 'Otra vez' }, 'POST', 409);
+  await call(
+    msgs(conv2.id),
+    other.cookie,
+    {
+      text: 'Te reenvío el mismo',
+      clientRef: randomUUID(),
+      attachment: { name: 'renombrado.png', type: 'image/png', base64: PNG },
+    },
+    'POST',
+    201,
+  );
+  const unchanged = await call('/api/payments/orders/' + o2.id, admin.cookie);
+  assert.equal(unchanged.order.status, 'pending');
+  assert.equal(unchanged.receipts.length, 1);
   const up2 = await call(
     msgs(conv2.id),
     other.cookie,
     {
       text: 'Aquí va el correcto',
       clientRef: randomUUID(),
-      attachment: { name: 'comprobante2.png', type: 'image/png', base64: PNG },
+      attachment: {
+        name: 'corregido.pdf',
+        type: 'application/pdf',
+        base64: Buffer.from('%PDF-1.4 comprobante corregido').toString('base64'),
+      },
     },
     'POST',
     201,

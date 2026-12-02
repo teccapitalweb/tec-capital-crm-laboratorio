@@ -143,7 +143,7 @@ export function createRepo(db) {
       ),
     pendingReceipt: orderId =>
       one(
-        `SELECT r.id,r.created_at,r.attachment_id,a.filename,a.mime FROM receipts r JOIN attachments a ON a.id=r.attachment_id
+        `SELECT r.*,a.filename,a.mime FROM receipts r JOIN attachments a ON a.id=r.attachment_id
          WHERE r.order_id=? AND r.status='pending' ORDER BY r.created_at DESC LIMIT 1`,
         orderId,
       ),

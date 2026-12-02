@@ -3,6 +3,13 @@ import { durationFacts } from './sales-replies.mjs';
 
 // La versión identifica el comportamiento desplegado. Los cambios de conocimiento tienen su propia revisión.
 export const REPLY_SKILLS = {
+  revision_de_pago: {
+    version: 1,
+    entrada: 'La persona avisa que ya pagó.',
+    fuente: 'Pedido del chat e inscripción asociada.',
+    salida: 'Pedir el comprobante pendiente o comunicar el estado registrado.',
+    parada: 'Una persona concilia el movimiento. La entrega automática requiere inscripción activa y accesos listos.',
+  },
   tarifa_por_perfil: {
     version: 1,
     entrada: 'Consulta comercial sobre estudiantes o exalumnos.',

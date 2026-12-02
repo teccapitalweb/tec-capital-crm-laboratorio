@@ -68,6 +68,36 @@ export function createPayments({
   // que no cobra (p. ej. «Coordinador» o «Sólo atención») le responde 403/404. La automatización (sin `user`) no pasa
   // por aquí. Sin `access` inyectado (arnés de prueba) no bloquea: la marca sigue protegida por crm.requireBrand.
   let access = null;
+  let evidence;
+  const reviewPermission = brand => (isRealBrand(db, brand) ? 'sales.payments.confirm' : 'sales.charge');
+  function receiptHold(r) {
+    if (!r.file_digest || r.file_digest === 'missing') return 'Falta verificar el archivo del comprobante.';
+    const other = db
+      .prepare(
+        `SELECT 1 FROM receipts x JOIN orders ox ON ox.id=x.order_id JOIN orders o ON o.id=?
+      WHERE ox.brand_id=o.brand_id AND x.order_id<>o.id AND x.file_digest=? AND (x.status IN ('pending','accepted') OR ox.status='paid') LIMIT 1`,
+      )
+      .get(r.order_id, r.file_digest);
+    if (other)
+      return 'El mismo archivo aparece en otro pedido. Contabilidad debe identificar el movimiento en el banco.';
+    const unindexed = db
+      .prepare(
+        `SELECT 1 FROM receipts x JOIN attachments a ON a.id=x.attachment_id
+      JOIN orders ox ON ox.id=x.order_id JOIN orders o ON o.id=?
+      WHERE x.file_digest IS NULL AND ox.brand_id=o.brand_id AND x.order_id<>o.id
+      AND x.status IN ('pending','accepted') AND a.size=(SELECT size FROM attachments WHERE id=?) LIMIT 1`,
+      )
+      .get(r.order_id, r.attachment_id);
+    if (unindexed) return 'Se están comparando comprobantes anteriores. Vuelve a revisar en unos instantes.';
+    if ((!r.reading_status || r.reading_status === 'working') && evidence?.readerActive())
+      return 'La lectura del comprobante está en curso.';
+    if (r.reading_status === 'done' && evidence.readingOf(r.id)?.verdict !== 'match')
+      return 'El comprobante necesita aclaración. Revisa el importe, la moneda y la fecha antes de registrar el pago.';
+    return null;
+  }
+  function receiptReview(user, brand, r) {
+    return { hold: receiptHold(r), canReview: access?.can(user, reviewPermission(brand), brand) ?? false };
+  }
   const get = id => db.prepare('SELECT * FROM orders WHERE id=?').get(id);
   const linkFor = o => (env.APP_ORIGIN || '').replace(/\/$/, '') + '/?pay=' + o.id; // enlace propio y estable; si hay pasarela real, la página /?pay= lleva a su URL de cobro
   let connectorOf = null;
@@ -120,9 +150,9 @@ export function createPayments({
       )
       .all(brandId)
       .map(u => u.id);
-  function notifyStaff(c, kind, title, key) {
+  function notifyStaff(c, kind, title, key, recipients = staffOf(c.brand_id)) {
     const t = now();
-    for (const id of staffOf(c.brand_id))
+    for (const id of recipients)
       db.prepare(
         'INSERT OR IGNORE INTO notifications(id,user_id,brand_id,conversation_id,kind,title,event_key,created_at) VALUES(?,?,?,?,?,?,?,?)',
       ).run(randomUUID(), id, c.brand_id, c.id, kind, title, key, t);
@@ -351,6 +381,15 @@ export function createPayments({
         .run(method, providerRef, t, actor?.id || null, text(note, 500), t, o.id).changes
     )
       throw fail(409, 'El pedido cambió de estado mientras se confirmaba. Recárgalo.');
+    // Los adjuntos restantes no acreditaron el pago. Cierra su revisión al liquidar el pedido por cualquier vía.
+    db.prepare(
+      "UPDATE receipts SET status='rejected',reviewed_by=?,review_note=?,reviewed_at=? WHERE order_id=? AND status='pending'",
+    ).run(
+      actor?.id || null,
+      'Archivo no usado para validar. El pedido quedó cubierto por otra evidencia de pago.',
+      t,
+      o.id,
+    );
     if (o.kind === 'session') {
       // pago de una sesión (plan por sesión): no inscribe ni mueve la oportunidad; marca la sesión pagada
       const s = sessionOf(o);
@@ -664,6 +703,25 @@ export function createPayments({
       t = now(),
       id = randomUUID(),
       n = names(o);
+    const fingerprint = evidence.fingerprint(a.storage_name);
+    const repeat = db
+      .prepare(
+        "SELECT id,status FROM receipts WHERE order_id=? AND file_digest=? ORDER BY (status='pending') DESC,rowid DESC LIMIT 1",
+      )
+      .get(o.id, fingerprint);
+    if (repeat) {
+      const ref = 'receipt:' + repeat.id + ':repeat:' + repeat.status;
+      if (!db.prepare('SELECT 1 FROM messages WHERE conversation_id=? AND client_ref=?').get(c.id, ref))
+        say(
+          c,
+          repeat.status === 'rejected'
+            ? 'Este archivo ya se revisó. Si tienes otro comprobante, envíalo aquí. Si crees que hay un error, pide al equipo que revise el movimiento.'
+            : 'Ya recibimos este mismo archivo. Tu comprobante sigue en revisión.',
+          ref,
+          'service',
+        );
+      return repeat.id;
+    }
     const prelecture = {
       status: 'simulada',
       checks: [
@@ -672,25 +730,33 @@ export function createPayments({
         { name: 'Pedido vigente al recibirlo', ok: o.expires_at > t },
         { name: 'Importe esperado ' + money(o.amount_cents, o.currency), ok: null },
       ],
-      note: 'La lectura automática del importe, la fecha y la cuenta llegará con el proveedor de IA; por ahora lo valida una persona.',
+      note: 'El equipo contrasta este archivo con el pedido y el movimiento recibido antes de confirmar.',
     };
     db.prepare(
-      'INSERT INTO receipts(id,order_id,conversation_id,message_id,attachment_id,status,prelecture,created_at) VALUES(?,?,?,?,?,?,?,?)',
-    ).run(id, o.id, c.id, messageId, attachmentId, 'pending', JSON.stringify(prelecture), t);
+      'INSERT INTO receipts(id,order_id,conversation_id,message_id,attachment_id,status,prelecture,created_at,file_digest) VALUES(?,?,?,?,?,?,?,?,?)',
+    ).run(id, o.id, c.id, messageId, attachmentId, 'pending', JSON.stringify(prelecture), t, fingerprint);
     db.prepare("UPDATE orders SET status='review',revision=revision+1,updated_at=? WHERE id=?").run(t, o.id);
     event(o.id, 'receipt.received', { receiptId: id, filename: a.filename, mime: a.mime, size: a.size }, null, t);
     emit('comprobante.recibido', o, { receiptId: id, filename: a.filename }, null, 'comprobante.recibido:' + id);
     say(
       c,
-      `Recibimos tu comprobante del pedido ${o.reference}. Una persona del equipo lo revisa y te confirmamos por aquí. (Laboratorio: no se realizan cobros reales.)`,
+      `Recibimos tu comprobante del pedido ${o.reference}. El equipo revisará el movimiento y te confirmará el resultado por aquí. (Laboratorio: no se realizan cobros reales.)`,
       'order:' + o.id + ':receipt:' + id,
       'service',
     );
+    // La función de contadora da lectura. La marca y el permiso para confirmar se comprueban por separado.
+    const members = staffOf(c.brand_id);
+    const accountants = members.filter(id => db.prepare('SELECT 1 FROM finance_access WHERE user_id=?').get(id));
+    const confirmers = members.filter(id => access?.can({ id }, 'sales.payments.confirm', c.brand_id));
+    const recipients = accountants.some(id => confirmers.includes(id))
+      ? accountants
+      : [...new Set([...accountants, ...confirmers])];
     notifyStaff(
       c,
       'receipt',
       'Comprobante por revisar · ' + n.contact + ' · ' + o.reference + ' · ' + money(o.amount_cents, o.currency),
       'receipt:' + id,
+      recipients,
     );
     return id;
   }
@@ -699,11 +765,16 @@ export function createPayments({
     const o = get(r.order_id),
       c = accessConversation(o.conversation_id, user);
     crm.requireBrand(user, c.brand_id);
+    access?.require(user, reviewPermission(c.brand_id), c.brand_id);
+    if (isRealBrand(db, c.brand_id))
+      throw fail(409, 'Registra el pago con el importe recibido y la referencia del movimiento bancario.');
     if (r.status !== 'pending') throw fail(409, 'Este comprobante ya fue revisado.');
     if (o.status !== 'review')
       throw fail(409, 'El pedido ya no está en revisión: ' + STATUS[o.status].toLowerCase() + '.');
     const t = now(),
       out = transaction(db, () => {
+        const hold = receiptHold(receipt(r.id));
+        if (hold) throw fail(409, hold);
         if (
           !db
             .prepare(
@@ -726,6 +797,7 @@ export function createPayments({
     const o = get(r.order_id),
       c = accessConversation(o.conversation_id, user);
     crm.requireBrand(user, c.brand_id);
+    access?.require(user, reviewPermission(c.brand_id), c.brand_id);
     const reason = text(input.reason, 500);
     if (r.status !== 'pending') throw fail(409, 'Este comprobante ya fue revisado.');
     if (reason.length < 5) throw fail(400, 'Explica al cliente por qué no se valida (mínimo 5 caracteres).');
@@ -1251,7 +1323,7 @@ export function createPayments({
     accessConversation(o.conversation_id, user);
     crm.requireBrand(user, o.brand_id);
     return {
-      order: view(o),
+      order: { ...view(o), canMarkPaid: access?.can(user, 'sales.payments.confirm', o.brand_id) ?? false },
       events: db
         .prepare(
           'SELECT e.kind,e.details,e.created_at,u.name actor_name FROM payment_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.order_id=? ORDER BY e.seq',
@@ -1263,7 +1335,12 @@ export function createPayments({
           'SELECT r.*,a.filename,a.mime,a.size,u.name reviewer_name FROM receipts r JOIN attachments a ON a.id=r.attachment_id LEFT JOIN users u ON u.id=r.reviewed_by WHERE r.order_id=? ORDER BY r.created_at',
         )
         .all(o.id)
-        .map(r => ({ ...r, prelecture: JSON.parse(r.prelecture), attachmentUrl: '/api/files/' + r.attachment_id })),
+        .map(({ file_digest, ...r }) => ({
+          ...r,
+          ...receiptReview(user, o.brand_id, { ...r, file_digest }),
+          prelecture: JSON.parse(r.prelecture),
+          attachmentUrl: '/api/files/' + r.attachment_id,
+        })),
     };
   }
   function customerView(o, user) {
@@ -1441,10 +1518,11 @@ export function createPayments({
     }
     if ((x = path.match(/^\/api\/payments\/receipts\/([a-f0-9-]{36})\/(accept|reject)$/)) && req.method === 'POST') {
       requireStaff(user);
+      const input = await body(req);
       const r = receipt(x[1]);
       if (!r) throw fail(404, 'Comprobante no disponible.');
       json(res, 200, {
-        order: view(x[2] === 'accept' ? accept(r, user, await body(req)) : reject(r, user, await body(req))),
+        order: view(x[2] === 'accept' ? accept(r, user, input) : reject(r, user, input)),
       });
       return true;
     }
@@ -1459,6 +1537,10 @@ export function createPayments({
     confirm,
     attachReceipt,
     useAccessHint,
+    receiptReview,
+    useReceiptEvidence: service => {
+      evidence = service;
+    },
     tick,
     openOrder,
     view,

@@ -232,6 +232,10 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.match(paid.reply, /revisará tu pago/);
   assert.match(paid.reply, /no confirmamos pagos de forma automática/);
   assert.doesNotMatch(paid.reply, /Puedes pagar con|formas de pago/i);
+  const deposit = await sim('Ya aboné la mitad');
+  assert.equal(deposit.handoff, true);
+  assert.match(deposit.reply, /abono.*saldo pendiente/);
+  assert.doesNotMatch((await sim('todavía no aboné')).reply, /Gracias por avisar del abono/);
   const how = await sim('disculpa y cuantos metodos de pago tienen');
   assert.equal(how.intent, 'payment');
   assert.equal(how.handoff, false);
@@ -365,4 +369,14 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
     { ...db.prepare('SELECT status,bot_enabled FROM conversations WHERE id=?').get(conv) },
     { status: 'waiting', bot_enabled: 0 },
   );
+  const current = db.prepare('SELECT id FROM orders WHERE conversation_id=?').get(conv);
+  await call('/api/payments/orders/' + current.id + '/pay', ana.cookie, { method: 'card' });
+  await call('/api/conversations/' + conv + '/action', admin.cookie, { action: 'automate' });
+  await say('Ya pagué');
+  const afterPayment = db
+    .prepare('SELECT reply_text,skill_decision FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1')
+    .get(conv);
+  assert.match(afterPayment.reply_text, /pago confirmado y tu inscripción/);
+  assert.equal(JSON.parse(afterPayment.skill_decision).reason, 'paid');
+  assert.equal(db.prepare('SELECT count(*) n FROM enrollments WHERE order_id=?').get(current.id).n, 1);
 });

@@ -5,10 +5,6 @@ import { adminContext, expectNiebla, settled, watch } from './helpers.mjs';
 // Cierre de la venta en el chat (docs/PLAN_CIERRE_DE_VENTA.md): con un comprobante por revisar, el chat del equipo
 // muestra una franja con «Ver comprobante», «Validar pago» y «No es válido»; al validar, la franja pasa a decir que el
 // pago quedó confirmado y qué pasa con los accesos. En computadora y en celular, sin errores y cumpliendo las reglas.
-const PNG = Buffer.from([
-  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137,
-]).toString('base64');
-
 test('chat: comprobante por revisar, validar el pago y estado de los accesos', async ({ browser }, testInfo) => {
   const base = testInfo.project.use.baseURL;
   const headers = { Origin: base };
@@ -44,7 +40,11 @@ test('chat: comprobante por revisar, validar el pago y estado de los accesos', a
     data: {
       text: '',
       clientRef: randomUUID(),
-      attachment: { name: 'comprobante.png', type: 'image/png', base64: PNG },
+      attachment: {
+        name: 'comprobante.pdf',
+        type: 'application/pdf',
+        base64: Buffer.from('%PDF-1.4 ensayo ' + order.reference).toString('base64'),
+      },
     },
   });
   expect(sent.status(), await sent.text()).toBe(201);

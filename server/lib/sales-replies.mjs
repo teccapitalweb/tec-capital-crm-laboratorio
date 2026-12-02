@@ -56,18 +56,21 @@ export function durationFacts(entry) {
 // Ya pagó (verbo en pasado o un comprobante a la vista). Lo usan también el pase obligatorio a una persona y la reanudación.
 const PAID_PAST =
   /\b(pague|pagamos|ya pague|transferi|transferimos|deposite|depositamos|(hice|hicimos|realice|ya hice) (la|el|mi|los) (transferencia|deposito|pago|pagos)|listo (el|mi) (pago|deposito)|ya (quedo|esta|estan) (el|mi|los) (pago|deposito|pagos)|(ahi|aqui) (va|esta|te va|le va|les va|van|estan) (la|el|mi|los) (captura|foto|comprobante|comprobantes|voucher|baucher|bauche|ticket))\b/;
+const PARTIAL_PAID =
+  /\b(?:abone|abonamos|(?:di|dimos|pague|depositamos|deposite|transferi|transferimos|pagamos) (?:solo |solamente )?(?:(?:un|el|mi) (?:anticipo|abono)|(?:la|una) (?:mitad|parte)|(?:el )?primer pago))\b/;
+export const reportsPartial = t => PARTIAL_PAID.test(withoutDenied(t));
 const RECEIPT =
   /\b(comprobante|comprobantes|voucher|baucher|bauche|captura del pago|ficha de deposito|(les |te |le )?(mande|envie|mandamos|enviamos) (el|mi|la|los|las) (captura|capturas|foto|fotos|ticket|recibo))\b/;
 // «Todavía no pagué», «aún no deposité», «nunca me llegó el comprobante»: una negación delante del verbo no es un aviso de
 // pago (revisión independiente, M2).
 const DENIED =
-  /\b(no|todavia no|aun no|nunca|ni)( (me|le|les|te|lo|la|he|hemos|han|ha|se))* (pague|pagamos|transferi|transferimos|deposite|depositamos|hice|hicimos|realice|mande|envie|mandamos|enviamos|llego|llega|ha llegado|han llegado)\b/;
+  /\b(no|todavia no|aun no|nunca|ni)( (me|le|les|te|lo|la|he|hemos|han|ha|se))* (abone|abonamos|di|dimos|pague|pagamos|transferi|transferimos|deposite|depositamos|hice|hicimos|realice|mande|envie|mandamos|enviamos|llego|llega|ha llegado|han llegado)\b/;
 export const deniesPaid = t => DENIED.test(t);
 // Lo negado se quita antes de buscar el aviso: «pagué pero no me llegó nada» sí avisa un pago; «todavía no pagué», no.
 const withoutDenied = t => t.replace(new RegExp(DENIED.source, 'g'), ' ');
 export const claimsPaid = t => {
   const rest = withoutDenied(t);
-  return PAID_PAST.test(rest) || (RECEIPT.test(rest) && !NOT_ARRIVED.test(t));
+  return PAID_PAST.test(rest) || PARTIAL_PAID.test(rest) || (RECEIPT.test(rest) && !NOT_ARRIVED.test(t));
 };
 // «Nunca me llegó el comprobante de pago»: algo que no le llegó; lo ve una persona sin decir que se revisa un pago.
 const NOT_ARRIVED = /\b(no|nunca|todavia no|aun no)( me)? (llego|llega|ha llegado|han llegado)\b/;

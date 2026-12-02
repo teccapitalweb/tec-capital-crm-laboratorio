@@ -45,7 +45,7 @@ test('comparación con el pedido: monto, moneda, fecha, forma y referencia; nunc
   assert.match(less.checks[0].detail, /faltan \$200\.00 MXN/);
   assert.match(less.suggestedReason, /muestra \$399\.00 MXN y el pedido es de \$599\.00 MXN: faltan \$200\.00 MXN/);
   const more = compare({ legible: true, amountCents: 69900, currency: 'MXN', date: '2026-11-28' }, order, now);
-  assert.equal(more.verdict, 'match', 'pagar de más no frena, pero se avisa');
+  assert.equal(more.verdict, 'check', 'el exceso requiere conciliación');
   assert.match(more.checks[0].detail, /\$100\.00 MXN de más/);
   const usd = compare({ legible: true, amountCents: 59900, currency: 'USD', date: '2026-11-28' }, order, now);
   assert.equal(usd.verdict, 'mismatch');
@@ -55,7 +55,8 @@ test('comparación con el pedido: monto, moneda, fecha, forma y referencia; nunc
   assert.equal(old.checks[1].ok, false);
   assert.match(old.suggestedReason, /La fecha del comprobante \(1 oct 2026\) no corresponde/);
   const blank = compare({ legible: true, amountCents: null, date: null, method: null, ref4: null }, order, now);
-  assert.equal(blank.verdict, 'match', 'lo que no se leyó no decide');
+  assert.equal(blank.verdict, 'check', 'falta el importe');
+  assert.equal(compare({ legible: true, amountCents: 59900 }, order, now).verdict, 'check');
   assert.deepEqual(
     blank.checks.map(c => c.ok),
     [null, null, null, null],
@@ -140,13 +141,17 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
     ).order;
     return { conv, order };
   };
-  const sendReceipt = (cookie, conv) =>
+  const sendReceipt = (cookie, conv, fileKey = conv.id) =>
     call(origin, '/api/conversations/' + conv.id + '/messages', {
       cookie,
       body: {
         text: '',
         clientRef: randomUUID(),
-        attachment: { name: 'comprobante.png', type: 'image/png', base64: PNG },
+        attachment: {
+          name: 'comprobante.png',
+          type: 'image/png',
+          base64: Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.from(fileKey)]).toString('base64'),
+        },
       },
       expected: 201,
     });
@@ -161,7 +166,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
       { logs: server.logs },
     );
 
-  // 1) coincide: la IA recibe la imagen con el importe esperado, y la franja trae monto, fecha, forma y referencia en verde
+  // 1) coincide: la IA recibe la imagen sin sugerirle el importe, y la franja trae monto, fecha, forma y referencia en verde
   const first = await sale(ana);
   const cents = first.order.amount_cents ?? Number(String(first.order.amountLabel || '').replace(/[^0-9]/g, ''));
   claude.answers.push({
@@ -193,7 +198,7 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   const req = claude.requests[0];
   assert.equal(req.messages[0].content[0].type, 'image');
   assert.equal(req.messages[0].content[0].source.media_type, 'image/png');
-  assert.match(req.messages[0].content[1].text, /debería corresponder es de \$/);
+  assert.doesNotMatch(req.messages[0].content[1].text, /[0-9$]|importe esperado/);
   assert.match(req.system, /NO transcribas nombres de personas/);
   assert.equal(
     db.prepare("SELECT count(*) n FROM audit WHERE action='ai.call' AND entity_id LIKE '%receipt%'").get().n,
@@ -206,6 +211,14 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
     'match',
   );
   await call(origin, '/api/receipt-reading/receipts/' + state.receipt.id, { cookie: ana, expected: 403 });
+
+  await sendReceipt(ana, first.conv);
+  assert.equal(db.prepare('SELECT count(*) n FROM receipts WHERE order_id=?').get(first.order.id).n, 1);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM payment_events WHERE order_id=? AND kind='receipt.received'").get(first.order.id)
+      .n,
+    1,
+  );
 
   // 2) no coincide: el monto en rojo, cuánto falta y el motivo listo para pedir el comprobante correcto
   const bea = await register('bea', 'Bea Soto');
@@ -225,6 +238,12 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   assert.equal(r.checks[0].ok, false);
   assert.match(r.checks[0].detail, /faltan/);
   assert.match(r.suggestedReason, /muestra \$100\.00 MXN y el pedido es de/);
+  await call(origin, '/api/payments/receipts/' + state.receipt.id + '/accept', {
+    cookie: admin,
+    body: {},
+    expected: 409,
+  });
+  assert.equal(db.prepare('SELECT count(*) n FROM enrollments WHERE order_id=?').get(second.order.id).n, 0);
   // rechazar con ese motivo sigue siendo la ruta de pagos de siempre, y la persona lo recibe
   await call(origin, '/api/payments/receipts/' + state.receipt.id + '/reject', {
     cookie: admin,
@@ -268,6 +287,19 @@ test('chat de prueba: el comprobante queda leído y comparado, la franja lo mues
   assert.equal(state.receipt.reading.verdict, 'match');
   assert.equal(state.receipt.reading.checks[1].ok, null, 'la fecha que no se leyó no decide');
   assert.equal(claude.requests.length, 4);
+  await call(origin, '/api/payments/receipts/' + (await chat(first.conv.id)).receipt.id + '/accept', {
+    cookie: admin,
+    body: {},
+  });
+  await sendReceipt(bea, second.conv, first.conv.id);
+  const duplicate = await chat(second.conv.id);
+  assert.match(duplicate.receipt.hold, /mismo archivo/);
+  await call(origin, '/api/payments/receipts/' + duplicate.receipt.id + '/accept', {
+    cookie: admin,
+    body: {},
+    expected: 409,
+  });
+  assert.equal((await chat(second.conv.id)).enrollment, null);
 });
 
 test('sin IA activa: el comprobante se valida a mano, como siempre, y la franja no inventa una lectura', async t => {

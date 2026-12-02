@@ -1298,9 +1298,31 @@ export function createReplies({
       // Quien avisa que YA pagó no pregunta cómo pagar: se le agradece, se le dice el estado de su pedido y pasa a una persona, que es quien valida.
       // Nunca se confirma un pago desde aquí.
       const open = payments?.openOrder(c.id);
-      out.reply = copy.paidAck({ reference: open?.reference || null, status: open?.status || null });
-      out.handoff = true;
-      out.reason = 'Menciona un pago realizado: lo valida una persona.';
+      const order = open || (c.id !== 'simulacion' && lastOrder(c));
+      if (order?.status === 'paid') {
+        const active = Boolean(
+          db.prepare("SELECT 1 FROM enrollments WHERE order_id=? AND status='enrolled'").get(order.id),
+        );
+        out.reply = copy.payStatus(active ? 'paid' : 'cancelled', { reference: order.reference, course: course.title });
+        out.handoff = !active;
+        out.reason = 'Se consultaron el pago registrado y la inscripción de este pedido.';
+      } else {
+        out.reply = copy.paidAck({ reference: open?.reference || null, status: open?.status || null });
+        if (sales.reportsPartial(said))
+          out.reply =
+            'Gracias por avisar del abono. ' +
+            (open?.status === 'review'
+              ? 'Tu comprobante ya está en revisión.'
+              : 'Envíanos el comprobante por este chat.') +
+            ' Contabilidad revisará lo recibido y te confirmará si queda saldo pendiente.';
+        out.handoff = true;
+        out.reason = 'Menciona un pago realizado: lo valida una persona.';
+      }
+      out.skillDecision = skillTrace(
+        'revision_de_pago',
+        out.handoff ? 'derivar' : 'responder',
+        order?.status || 'sin_pedido',
+      );
     } else if (payKind === 'status') {
       // «¿Ya verificaron mi pago?»: el estado real del pedido. En revisión (o sin pedido) se avisa al equipo.
       const o = c.id === 'simulacion' ? null : lastOrder(c),

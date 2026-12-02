@@ -716,7 +716,7 @@ export function createAiProvider({ env = process.env, log = console, timeoutMs =
   // ni guarda el nombre del titular ni cuentas completas. Quien llama compara con el pedido; aquí no se decide nada.
   // El simulado no llama a nadie: devuelve available:false y el comprobante se valida a mano, como hasta ahora.
   const receiptModel = env.AI_RECEIPT_MODEL || model;
-  async function readReceipt({ mime, base64, expected = null }) {
+  async function readReceipt({ mime, base64 }) {
     if (name !== 'claude') return { available: false, reason: 'Motor simulado: la lectura la hace una persona.' };
     if (!hasCredentials) return { available: false, reason: 'Falta la clave de la IA en el entorno.' };
     const blocked = budget?.check();
@@ -743,11 +743,7 @@ export function createAiProvider({ env = process.env, log = console, timeoutMs =
             isPdf ? { type: 'document', source } : { type: 'image', source },
             {
               type: 'text',
-              text:
-                'Lee este comprobante.' +
-                (expected?.amountLabel
-                  ? ' El pedido al que debería corresponder es de ' + expected.amountLabel + '.'
-                  : ''),
+              text: 'Lee únicamente los datos visibles de este comprobante.',
             },
           ],
         },

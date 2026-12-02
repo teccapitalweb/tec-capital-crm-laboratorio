@@ -40,11 +40,11 @@ export default {
         host.realtime.emit('real_mode.changed', { brandId, data: { brandId } });
       } catch {}
     };
-    const once = (user, input, run) => {
+    const once = (user, resource, input, run) => {
       const ref = input.clientRef;
       if (ref !== undefined && (typeof ref !== 'string' || !REF.test(ref)))
         throw fail(400, 'clientRef no válido.', { code: 'invalid_client_ref' });
-      const key = ref ? user.id + ':' + ref : null;
+      const key = ref ? user.id + ':' + resource + ':' + ref : null;
       if (key && replies.has(key)) return replies.get(key);
       const out = run();
       if (key) {
@@ -94,7 +94,7 @@ export default {
     function setMode(user, brandId, input) {
       if (!repo.brandName(brandId)) throw fail(404, 'Marca no encontrada.', { code: 'not_found' });
       host.access.require(user, MANAGE, brandId);
-      return once(user, input, () => {
+      return once(user, brandId, input, () => {
         const current = realModeOf(db, brandId);
         if (!Number.isInteger(input.expectedRevision) || input.expectedRevision !== current.revision)
           throw fail(409, 'El modo real de esta marca cambió. Recarga la pantalla.', { code: 'stale_record' });
@@ -174,7 +174,7 @@ export default {
       const o = repo.order(orderId);
       if (!o) throw fail(404, 'Pedido no disponible.', { code: 'not_found' });
       host.access.require(user, CONFIRM_PAID, o.brand_id);
-      return once(user, input, () => {
+      return once(user, o.id, input, () => {
         if (realModeOf(db, o.brand_id).enabled !== 1)
           throw fail(
             409,
@@ -209,10 +209,34 @@ export default {
           const fresh = repo.order(o.id);
           if (fresh.revision !== o.revision || !['pending', 'review'].includes(fresh.status))
             throw fail(409, 'El pedido cambió. Recárgalo antes de marcarlo pagado.', { code: 'stale_record' });
-          repo.closeReceipts(o.id, user.id, 'Pago registrado a mano: ' + label, t);
+          if (
+            (repo.hasReceipts(fresh.id) || input.receivedCents !== undefined) &&
+            (!Number.isSafeInteger(input.receivedCents) || input.receivedCents !== fresh.amount_cents)
+          )
+            throw fail(
+              409,
+              'El importe recibido debe coincidir con el total del pedido. Comprueba el abono en la cuenta.',
+            );
+          if (repo.usedReference(o.brand_id, reference))
+            throw fail(409, 'Esa referencia ya se utilizó para registrar otro pago de esta marca.');
+          // Se vincula como válido únicamente el archivo identificado, leído y sin alertas.
+          if (input.receiptId) {
+            if (typeof input.receiptId !== 'string') throw fail(400, 'El comprobante indicado no es válido.');
+            const proof = repo.pendingReceipt(o.id, input.receiptId);
+            if (!proof) throw fail(409, 'Ese comprobante ya cambió. Actualiza el pedido.');
+            if (proof.reading_status === 'done' && !payments.receiptReview(user, o.brand_id, proof).hold)
+              repo.acceptReceipt(proof.id, user.id, label, t);
+          }
           repo.logPayment(
             o.id,
-            { how: input.how, howLabel: HOW[input.how], reference, comment: note, note: label },
+            {
+              receivedCents: input.receivedCents ?? null,
+              how: input.how,
+              howLabel: HOW[input.how],
+              reference,
+              comment: note,
+              note: label,
+            },
             user.id,
             t,
           );

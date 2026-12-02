@@ -391,6 +391,7 @@ export default {
           status: o.status,
           statusLabel: v.statusLabel,
           amountLabel: v.amountLabel,
+          currency: o.currency,
           courseTitle: v.courseTitle,
           editionName: v.editionName,
           editionId: o.edition_id,
@@ -416,6 +417,7 @@ export default {
         receipt: r
           ? {
               id: r.id,
+              ...payments.receiptReview(user, c.brand_id, r),
               filename: r.filename,
               mime: r.mime,
               url: '/api/files/' + r.attachment_id,

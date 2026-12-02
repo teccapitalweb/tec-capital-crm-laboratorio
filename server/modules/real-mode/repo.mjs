@@ -93,10 +93,21 @@ export function createRepo(db) {
     },
 
     // ---- pago registrado a mano (dentro de la transacción del llamador)
-    closeReceipts(orderId, userId, note, at) {
+    hasReceipts: id => Boolean(one('SELECT 1 FROM receipts WHERE order_id=? LIMIT 1', id)),
+    usedReference(brand, reference) {
+      return one(
+        `SELECT 1 FROM payment_events e JOIN orders o ON o.id=e.order_id WHERE o.brand_id=?
+        AND e.kind='manual.recorded' AND lower(trim(json_extract(e.details,'$.reference')))=lower(trim(?)) LIMIT 1`,
+        brand,
+        reference,
+      );
+    },
+    pendingReceipt: (orderId, id) =>
+      one("SELECT * FROM receipts WHERE order_id=? AND id=? AND status='pending'", orderId, id),
+    acceptReceipt(id, userId, note, at) {
       db.prepare(
-        "UPDATE receipts SET status='accepted',reviewed_by=?,review_note=?,reviewed_at=? WHERE order_id=? AND status='pending'",
-      ).run(userId, note.slice(0, 500), at, orderId);
+        "UPDATE receipts SET status='accepted',reviewed_by=?,review_note=?,reviewed_at=? WHERE id=? AND status='pending'",
+      ).run(userId, note, at, id);
     },
     logPayment(orderId, details, userId, at) {
       db.prepare('INSERT INTO payment_events(order_id,kind,details,actor_id,created_at) VALUES(?,?,?,?,?)').run(
