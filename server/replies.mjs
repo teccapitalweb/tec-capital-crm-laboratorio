@@ -7,7 +7,7 @@ import { rankKnowledge } from './retrieval.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
-import { brandCourses, matchCourse, byNumber, candidates } from './course-match.mjs';
+import { brandCourses, correctedCourse, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
@@ -507,6 +507,7 @@ export function createReplies({
     const shown = lastBot(c.id),
       hit =
         destination ||
+        correctedCourse(list, trigger.text) ||
         (shown && byNumber(list, trigger.text, shown.text)) ||
         matchCourse(list, trigger.text, { strict: !pending });
     if (hit && (pending || hit.id !== c.course_id)) {

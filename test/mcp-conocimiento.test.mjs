@@ -121,6 +121,19 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   const simulate = (historial, mensaje, cursoId = 'cito') =>
     tool(reader, 'probar_respuesta_asistente', { cursoId, historial, mensaje });
   const first = '¿Hay descuento de estudiante para Citología veterinaria?';
+  const correction = 'Perdón, me equivoqué, era Dermatología veterinaria. ¿Cuánto cuesta ese?';
+  const amended = await simulate(['¿Cuánto cuesta Citología veterinaria?'], correction);
+  assert.equal(amended.turnos.at(-1).cursoId, 'derma');
+  assert.match(amended.turnos.at(-1).respuesta, /650\.00/);
+  assert.equal(amended.turnos.at(-1).solicitariaPedido, false);
+  const enrollment = await simulate(['¿Cuánto cuesta Citología veterinaria?', correction], 'Quiero inscribirme');
+  assert.equal(enrollment.turnos.at(-1).cursoId, 'derma');
+  assert.equal(enrollment.turnos.at(-1).solicitariaPedido, true);
+  const amendedDiscount = await simulate([first], correction);
+  assert.equal(amendedDiscount.turnos.at(-1).precioPorConfirmar, true);
+  assert.equal(amendedDiscount.turnos.at(-1).cursoId, 'derma');
+  const unchanged = await simulate(['Hola'], 'No me refería a Dermatología veterinaria. ¿Cuánto cuesta?');
+  assert.equal(unchanged.turnos.at(-1).cursoId, 'cito');
   const change = 'Cambio de Citología veterinaria a Dermatología veterinaria.';
   const result = await simulate([first, change], 'Ya quiero pagar, pásame el enlace.');
   assert.ok(result.turnos, JSON.stringify(result));
