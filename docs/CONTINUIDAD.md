@@ -1,5 +1,13 @@
 # Estado del proyecto y decisiones
 
+## 3 dic 2026 · Coordinación y conciliación por MCP en producción
+
+Railway completó el despliegue `7e6b3521-bec7-4b41-a43a-f631ec69b304` de [5487e71](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/commit/5487e71), que incluye ffceecc. Salud correcta, versión 0.34.0 y esquema 41+50.c85db1d8. La consulta inicial sin sesión devolvió 401. Al consultar los paquetes en paralelo con la primera carga se observaron dos 404. Tras cargar /crm, sus dos paquetes JavaScript y el arranque del kit respondieron 200. Se volvió a comprobar la página y ambos paquetes después de que pasaran las [pruebas de servidor e interfaz en GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47229162935).
+
+La persona autorizó los cuatro permisos adicionales para GlobalVet. Una conexión nueva del cliente MCP confirmó 97 herramientas, 38 de 38 operaciones y 32 de 32 consultas con permiso. Se verificaron 31 consultas con respuesta de datos, incluidas las académicas y financieras por registro y por edición. La consulta restante bloqueó la simulación de una macro sin plantilla vigente. La autorización no sustituye la confirmación de cambios concretos. Si un cliente abierto muestra permisos anteriores, comprobar el inventario desde una conexión nueva antes de volver a pedir autorización.
+
+El diagnóstico confirmó que la macro está apagada y su plantilla archivada. Se mantuvieron ambas intactas. El 4444 figuraba conectado a GlobalVet. Los tres flyers v3 y el carrusel seguían en borrador. La simulación de cambio a Dermatología esperó el nuevo precio sin enlaces. No se ejecutaron operaciones comerciales de escritura ni se enviaron mensajes o generaron cobros. [Alcance y pruebas locales](MCP_COORDINACION.md).
+
 ## 3 dic 2026 · Agenda, macros y horarios por MCP en producción
 
 Railway completó el despliegue `b859960b-f36b-47d5-9c3f-06ab01f5b1e5` de [a69d538](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/commit/a69d538). Salud correcta, versión 0.34.0, esquema 41+50.c85db1d8. El CRM, sus dos paquetes y el arranque del kit dieron 200. La consulta inicial sin sesión dio 401.

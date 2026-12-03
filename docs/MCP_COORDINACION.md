@@ -1,6 +1,6 @@
 # Coordinación y conciliación por MCP
 
-Esta ampliación está preparada en local sobre la entrega de agenda. Mantiene 97 herramientas. El inventario de gestión pasa a 32 consultas y 38 operaciones. La conexión determina la marca. El servidor comprueba permisos y revisiones al aplicar cada cambio.
+Esta ampliación se publicó en 5487e71 sobre la entrega de agenda. Mantiene 97 herramientas. El inventario de gestión pasa a 32 consultas y 38 operaciones. La conexión determina la marca. El servidor comprueba permisos y revisiones al aplicar cada cambio.
 
 ## Consultas
 

@@ -164,6 +164,6 @@ La nueva ampliación añade siete operaciones y dieciséis consultas dentro de l
 
 Validación local con bases temporales. Pasaron 899 de 899 pruebas y `npm run check` terminó sin errores, con las 48 advertencias previas. La prueba de gestión compara mensajes, programaciones, pedidos, movimientos y números antes y después. La simulación también verifica que la plantilla se personalice sin modificar tareas, notas, conversaciones, oportunidades ni macros. Railway publicó el commit a69d538. En GlobalVet se verificaron 20 consultas generales y el historial de macros. La plantilla de la macro existente requiere revisión. Ver CONTINUIDAD.md.
 
-## Coordinación, conciliación y diagnóstico de macros — local, pendiente de publicación
+## Coordinación, conciliación y diagnóstico de macros — publicada — 2026-12-03
 
-El commit ffceecc amplía la gestión a 38 operaciones y 32 consultas. Incluye asistencia, revisión por edición, nombre de certificados, permisos por integrante, conciliación interna y diagnóstico de plantillas. Pasaron 900 pruebas locales y 13 pruebas de vistas. La prueba de Catálogo pasó además ocho repeticiones. Consultar [alcance y permisos](MCP_COORDINACION.md). Esta entrega aún no se ha desplegado.
+El commit ffceecc amplía la gestión a 38 operaciones y 32 consultas. Incluye asistencia, revisión por edición, nombre de certificados, permisos por integrante, conciliación interna y diagnóstico de plantillas. Pasaron 900 pruebas locales y 13 pruebas de vistas. La prueba de Catálogo pasó además ocho repeticiones. Consultar [alcance y permisos](MCP_COORDINACION.md). Railway desplegó 5487e71, que incluye ffceecc. GlobalVet autorizó las 38 operaciones y 32 consultas. Se confirmó que la plantilla de su macro está archivada. La macro sigue apagada.
