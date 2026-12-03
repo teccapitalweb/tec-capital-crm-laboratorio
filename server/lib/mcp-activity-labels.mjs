@@ -5,6 +5,8 @@
 // nueva) se describe con su título: «Consultó: …» si sólo lee, «Usó: …» si escribe.
 export const TOOL_LABELS = Object.freeze({
   resumen: 'Consultó el resumen de la marca',
+  listar_imagenes_catalogo: 'Consultó los flyers existentes de la marca',
+  preparar_reemplazo_imagen: 'Preparó el reemplazo de un flyer en borrador',
   previsualizar_consultora: 'Revisó la importación de borradores de una consultora',
   importar_consultora_borradores: 'Importó los borradores de una consultora',
   ver_consultora_borradores: 'Revisó los borradores de una consultora',

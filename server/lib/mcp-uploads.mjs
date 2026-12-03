@@ -53,6 +53,28 @@ const DRAFT_ID = { type: 'string', maxLength: 64 };
 
 export const UPLOAD_TOOLS = [
   {
+    name: 'listar_imagenes_catalogo',
+    scope: CONFIG_SCOPE,
+    annotations: {
+      title: 'Consultar flyers existentes',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    description:
+      'Consulta hasta 500 flyers existentes de esta marca (aprobados, borradores y archivados), con imagenId, revisión y archivo. Filtra por aperturaId. No crea ni cambia nada. Para corregir el archivo de una ficha existente usa preparar_reemplazo_imagen.',
+    inputSchema: obj({ aperturaId: DRAFT_ID }),
+  },
+  {
+    name: 'preparar_reemplazo_imagen',
+    scope: CONFIG_SCOPE,
+    annotations: write('Preparar el reemplazo de un flyer existente', true),
+    description:
+      'Prepara una dirección de un solo uso (10 minutos) para reemplazar el archivo del flyer indicado por imagenId y revisión. Conserva la misma ficha, curso, edición, promoción, canal e historial; queda en BORRADOR, sin aprobar ni enviar. JPEG o PNG hasta 4 MB. No crea otro flyer. Los archivos anteriores se conservan para mensajes históricos. Rechaza una revisión antigua, un flyer archivado o de otra marca. Confirma la corrección con la persona antes de subir; consulta primero listar_imagenes_catalogo. Subir los mismos bytes a un borrador actualizado no duplica archivo ni revisión.',
+    inputSchema: obj({ imagenId: DRAFT_ID, revision: { type: 'integer', minimum: 1 } }, ['imagenId', 'revision']),
+  },
+  {
     name: 'crear_curso_borrador',
     scope: CONFIG_SCOPE,
     annotations: write('Crear un curso en borrador', false, true),
@@ -126,6 +148,31 @@ export function createUploadTools({ module, actorOf, audit }) {
   };
   const drafts = () => api().courseDrafts;
   const run = {
+    listar_imagenes_catalogo(key, a) {
+      actorOf(key);
+      return { aviso: AVISO, imagenes: api().listFlyers(key, a.aperturaId), limite: 500 };
+    },
+    preparar_reemplazo_imagen(key, a) {
+      const actor = actorOf(key);
+      const made = api().prepare(key, actor, { flyerId: a.imagenId, revision: a.revision });
+      audit(actor, 'mcp.upload.prepare_replace', made.id);
+      return {
+        direccion: made.url,
+        metodo: 'POST',
+        vence: new Date(made.expiresAt).toISOString(),
+        usos: 1,
+        imagenId: made.replacement.id,
+        revision: made.replacement.revision,
+        aperturaId: made.edition.id,
+        cursoId: made.edition.course_id,
+        estadoAlGuardar: 'draft',
+        conservaFicha: true,
+        comando: `curl --fail-with-body -X POST --data-binary @"RUTA/DEL/ARCHIVO.png" -H "Content-Type: image/png" "${made.url}"`,
+        limites: { formatos: ['JPEG', 'PNG'], tamanoMaximo: '4 MB' },
+        aviso: AVISO,
+        nota: 'Dirección secreta de un solo uso. Reemplaza únicamente el archivo de esta ficha y la deja en BORRADOR. Conserva versiones históricas. No aprueba ni envía nada.',
+      };
+    },
     crear_curso_borrador(key, a) {
       const actor = actorOf(key);
       const made = drafts().create(key, actor, a);

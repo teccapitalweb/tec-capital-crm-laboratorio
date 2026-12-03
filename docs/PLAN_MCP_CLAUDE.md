@@ -443,3 +443,13 @@ Herramienta `proponer_caso_evaluacion` (permiso `knowledge`): añade un caso al 
 ### Revisar un borrador de conocimiento
 
 Con el permiso de conocimiento, elige el ID en `listar_conocimiento` y consulta `revisar_borrador_conocimiento`. Verás el texto propuesto y las respuestas aprobadas que comparten pregunta o variante en ese mismo curso o ámbito general. La coincidencia es textual. La aprobación y el archivo de respuestas se hacen en Catálogo → Conocimiento.
+
+### Reemplazar un flyer existente · 3 dic 2026
+
+Con el permiso existente `config_drafts`, `listar_imagenes_catalogo` consulta hasta 500 fichas de la marca, incluyendo aprobadas, borradores y archivadas; permite filtrar por `aperturaId` y devuelve IDs, revisiones, archivo actual, canal, promoción y disponibilidad. Para corregir una imagen se llama `preparar_reemplazo_imagen` con `imagenId` y `revision`, tras confirmar la corrección con la persona. La dirección secreta dura diez minutos y acepta una sola subida JPEG/PNG de hasta 4 MB; se verifica el formato por bytes.
+
+La subida conserva el ID de la ficha, título, curso, edición, promoción, canal, caducidad e historial. Guarda la corrección en **borrador** y retira cualquier aprobación previa; nunca envía ni aprueba. Un archivo distinto crea una versión física nueva, necesaria para conservar los mensajes e históricos anteriores, pero no otro flyer. Subir los mismos bytes al borrador actualizado reutiliza el archivo y la revisión. La respuesta identifica `archivoId`, `imagenId`, `revision`, `estado`, `reemplazoEnMismaFicha` y `sinCambios`.
+
+Se comprueban marca, administración, conexión y permiso al preparar y al guardar. La revisión de la ficha y las versiones del curso, edición y promoción quedan ligadas al token; si cambian, se rechaza la operación. El archivo se escribe fuera de la transacción, y su registro y la nueva revisión se guardan juntos. Si una operación simultánea gana, se retira el archivo temporal del intento rechazado. Los tokens anteriores siguen funcionando con su comportamiento de alta; esa ruta no archiva fichas corregidas por reemplazo.
+
+Migración aditiva `mcp-uploads/0003-replace-flyer`, esquema `41+49.b9cce64a`. Pruebas en `test/mcp-flyer-replacement.test.mjs`: actualización sobre esquema previo con token existente, marca y permisos, revisión antigua, dos subidas simultáneas, reintentos idénticos, edición cambiada, archivo incorrecto, ficha archivada, conexión revocada, historial y ausencia de archivos huérfanos, mensajes, cobros o cambios de números. La vista del carrusel reutiliza la misma ficha en borrador; la aprobación y los envíos permanecen separados.

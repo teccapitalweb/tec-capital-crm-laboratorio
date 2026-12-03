@@ -154,7 +154,11 @@ export default {
       const source = sourceOf(key);
       let e = null;
       let draft = null;
-      if (target?.draftId !== undefined) {
+      let replacement = null;
+      if (target?.flyerId !== undefined) {
+        replacement = catalogue.flyerReplacementTarget(actor, brandId, target.flyerId, target.revision);
+        e = repo.edition(brandId, replacement.edition.id);
+      } else if (target?.draftId !== undefined) {
         draft = drafts.own(key, source, target.draftId);
         if (draft.status !== 'draft') throw fail(409, 'Ese curso ya no está en borrador.', { code: 'not_draft' });
         if (draft.course_id)
@@ -196,6 +200,9 @@ export default {
           brandId,
           editionId: e?.id ?? null,
           draftId: draft?.id ?? null,
+          flyerId: replacement?.flyer.id,
+          revision: replacement?.flyer.revision,
+          binding: replacement?.binding,
           hash: sha(token),
           ...source,
           createdBy: actor.id,
@@ -209,6 +216,7 @@ export default {
         expiresAt: t + UPLOAD_LIMITS.tokenMs,
         edition: e,
         draft,
+        replacement: replacement?.flyer ?? null,
       };
     }
 
@@ -253,24 +261,30 @@ export default {
 
     // ---- guardar la imagen por las rutas del catálogo, ya gastada la ficha
     async function store(row, bytes, real) {
-      if (typeof sourceCheck !== 'function')
-        throw fail(503, 'La subida no está disponible ahora. Inténtalo más tarde.');
-      if (sourceCheck(row.source_kind, row.source_id, row.brand_id) !== true)
-        throw fail(
-          403,
-          'La llave o conexión que pidió esta dirección ya no está activa o perdió el permiso de preparar configuración.',
-          { code: 'source_inactive' },
-        );
-      const actor = signer(row.created_by, row.brand_id);
-      if (!actor) throw fail(403, 'Quien creó la llave ya no administra la marca.', { code: 'forbidden' });
+      const checkAccess = () => {
+        if (typeof sourceCheck !== 'function')
+          throw fail(503, 'La subida no está disponible ahora. Inténtalo más tarde.');
+        if (sourceCheck(row.source_kind, row.source_id, row.brand_id) !== true)
+          throw fail(
+            403,
+            'La llave o conexión que pidió esta dirección ya no está activa o perdió el permiso de preparar configuración.',
+            { code: 'source_inactive' },
+          );
+        const actor = signer(row.created_by, row.brand_id);
+        if (!actor) throw fail(403, 'Quien creó la llave ya no administra la marca.', { code: 'forbidden' });
+        return actor;
+      };
+      const actor = checkAccess();
       if (row.course_draft_id) return storeForDraft(row, actor, bytes, real);
       const e = repo.edition(row.brand_id, row.edition_id);
       if (!e) throw fail(404, 'La apertura ya no existe en esta marca.', { code: 'not_found' });
       if (e.status === 'archived' || !e.course_active)
         throw fail(409, 'La apertura o su curso se archivaron.', { code: 'archived' });
       // Sólo se sustituye el borrador que dejó este mismo origen; el tope por apertura cuenta todos los demás.
-      const replace = repo.connectorDrafts(row.brand_id, e.id, row.source_kind, row.source_id);
-      const except = replace.map(f => f.id);
+      const replace = row.target_flyer_id
+        ? []
+        : repo.connectorDrafts(row.brand_id, e.id, row.source_kind, row.source_id);
+      const except = row.target_flyer_id ? [row.target_flyer_id] : replace.map(f => f.id);
       if (repo.draftsOfEdition(row.brand_id, e.id, except) >= UPLOAD_LIMITS.draftsPerEdition)
         throw fail(
           409,
@@ -284,6 +298,19 @@ export default {
           { code: 'draft_limit' },
         );
       dailyQuota(row.brand_id, bytes.length);
+      if (row.target_flyer_id) {
+        const result = await catalogue.replaceFlyerFile({
+          user: actor,
+          brandId: row.brand_id,
+          flyerId: row.target_flyer_id,
+          expectedRevision: row.target_revision,
+          expectedBinding: row.target_binding,
+          file: { name: fileName(e.course_title, real.ext), type: real.mime, base64: bytes.toString('base64') },
+          checkAccess,
+        });
+        if (!result.duplicate) audit(actor, 'mcp.flyer.replace', result.flyer.id);
+        return { ...result, edition: e, replaced: 0, replacement: true };
+      }
       const file = await routes.call(actor, 'catalogue', 'POST', '/api/catalogue/files', {
         brandId: row.brand_id,
         file: { name: fileName(e.course_title, real.ext), type: real.mime, base64: bytes.toString('base64') },
@@ -385,6 +412,10 @@ export default {
       json(res, 201, {
         guardada: true,
         imagenId: out.flyer.id,
+        archivoId: out.fileId,
+        revision: out.flyer.revision,
+        reemplazoEnMismaFicha: out.replacement === true,
+        sinCambios: out.duplicate === true,
         estado: out.flyer.status,
         aperturaId: out.edition.id,
         cursoId: out.edition.course_id,
@@ -429,6 +460,23 @@ export default {
       handle: async () => false,
       handlePublic,
       prepare,
+      listFlyers: (key, editionId) =>
+        repo.flyers(key.brand_id, editionId).map(f => ({
+          imagenId: f.id,
+          aperturaId: f.edition_id,
+          cursoId: f.course_id,
+          titulo: f.title,
+          estado: f.status,
+          revision: f.revision,
+          archivoId: f.file_id,
+          archivo: f.filename,
+          formato: f.mime,
+          canal: f.channel,
+          promocionId: f.promotion_id,
+          caducidad: f.expires_at,
+          rutaArchivo: '/api/library/files/' + f.file_id,
+          disponibilidad: catalogue.flyerState(f),
+        })),
       sweep,
       useSourceCheck,
       courseDrafts,

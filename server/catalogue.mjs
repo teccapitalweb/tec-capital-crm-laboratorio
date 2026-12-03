@@ -980,6 +980,83 @@ export function createCatalogue({
       );
   }
   let contentGate = null;
+  // Internal MCP operation: same flyer/history, new immutable file version, always draft.
+  function flyerReplacementTarget(user, brandId, flyerId, expectedRevision) {
+    admin(user);
+    crm.requireBrand(user, brandId);
+    const old = db.prepare('SELECT * FROM flyers WHERE id=? AND brand_id=?').get(flyerId, brandId);
+    if (!old) throw fail(404, 'Ese flyer no existe en esta marca.');
+    if (old.status === 'archived') throw fail(409, 'Ese flyer está archivado.');
+    if (!Number.isSafeInteger(expectedRevision) || old.revision !== expectedRevision)
+      throw fail(409, 'El flyer cambió. Consulta su revisión antes de reemplazarlo.');
+    const e = edition(old.edition_id);
+    if (e.status === 'archived' || !course(e.course_id).active)
+      throw fail(409, 'La apertura o su curso están archivados.');
+    const p = old.promotion_id ? scoped('promotions', old.promotion_id, user) : null;
+    return { flyer: old, edition: e, binding: JSON.stringify(binding(e, p)) };
+  }
+  async function replaceFlyerFile({ user, brandId, flyerId, expectedRevision, expectedBinding, file, checkAccess }) {
+    const check = () => {
+      checkAccess();
+      const target = flyerReplacementTarget(user, brandId, flyerId, expectedRevision);
+      if (target.binding !== expectedBinding)
+        throw fail(409, 'La fecha, precio o edición cambiaron. Revisa el arte y pide otro reemplazo.');
+      return target;
+    };
+    const target = check();
+    const incoming = attachmentData(file);
+    if (!incoming || !['image/jpeg', 'image/png'].includes(incoming.mime))
+      throw fail(400, 'Elige una imagen JPEG o PNG.');
+    const previous = scoped('library_files', target.flyer.file_id, user);
+    // Repeating the same image reuses its bytes; old files remain for historical messages.
+    const oldBytes = previous.storage_name ? await readFile(resolve(dataDir, 'library', previous.storage_name)) : null;
+    const same = oldBytes?.equals(incoming.buffer) === true;
+    const fileId = same ? previous.id : randomUUID();
+    const filePath = same ? null : resolve(dataDir, 'library', incoming.storageName);
+    if (filePath) {
+      await mkdir(resolve(dataDir, 'library'), { recursive: true });
+      await writeFile(filePath, incoming.buffer, { flag: 'wx' });
+    }
+    let result;
+    try {
+      result = transaction(db, () => {
+        const { flyer: old, binding: currentBinding } = check();
+        if (same && old.status === 'draft' && old.binding === currentBinding)
+          return { flyer: old, duplicate: true, fileId };
+        if (!same)
+          db.prepare(
+            'INSERT INTO library_files(id,brand_id,filename,mime,size,storage_name,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          ).run(
+            fileId,
+            brandId,
+            incoming.filename,
+            incoming.mime,
+            incoming.buffer.length,
+            incoming.storageName,
+            user.id,
+            Date.now(),
+          );
+        const row = {
+          ...old,
+          file_id: fileId,
+          status: 'draft',
+          binding: currentBinding,
+          revision: old.revision + 1,
+          approved_by: null,
+          approved_at: null,
+          updated_at: Date.now(),
+        };
+        save('flyers', row, old);
+        record('flyer', row, user, 'updated');
+        return { flyer: row, duplicate: false, fileId };
+      });
+    } catch (error) {
+      if (filePath) await unlink(filePath).catch(() => {});
+      throw error;
+    }
+    if (!result.duplicate) changed(brandId);
+    return result;
+  }
   // Avisos al equipo (Mis avisos) cuando una edición se agota, se libera un lugar, quedan pocos o cambia su precio. Se suscriben al índice
   // de eventos, así que ocurren fuera de la transacción que hizo el cambio y se reintentan solos.
   if (events) {
@@ -1048,6 +1125,8 @@ export function createCatalogue({
   }
   return {
     handle,
+    flyerReplacementTarget,
+    replaceFlyerFile,
     info,
     styleOf, // emojis y tono de la marca, para textos armados fuera del catálogo (p. ej. el cobro)
     prepare,

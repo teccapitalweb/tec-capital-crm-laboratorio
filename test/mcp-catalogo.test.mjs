@@ -25,7 +25,11 @@ import { assertSchemaCurrent } from './helpers/schema.mjs';
 import { startServer } from './helpers/server.mjs';
 import { PASSWORD, call, openDb, registerAdmin } from './helpers/crm.mjs';
 
-const MIGRATIONS = ['mcp-uploads/0001-upload-tokens', 'mcp-uploads/0002-course-drafts'];
+const MIGRATIONS = [
+  'mcp-uploads/0001-upload-tokens',
+  'mcp-uploads/0002-course-drafts',
+  'mcp-uploads/0003-replace-flyer',
+];
 const ref = () => 'mcp-cat-' + randomUUID();
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const png = tag => Buffer.concat([Buffer.from(PNG_SIG), Buffer.from('imagen-de-prueba-' + tag + '-' + randomUUID())]);
@@ -37,6 +41,8 @@ test('subidas: herramienta, permiso, rutas cerradas y lectura con tope', async (
   assert.deepEqual(
     UPLOAD_TOOLS.map(t => t.name),
     [
+      'listar_imagenes_catalogo',
+      'preparar_reemplazo_imagen',
       'crear_curso_borrador',
       'actualizar_curso_borrador',
       'listar_cursos_borrador',
@@ -50,7 +56,7 @@ test('subidas: herramienta, permiso, rutas cerradas y lectura con tope', async (
   assert.ok(TOOLS.includes(tool));
   // el asistente lee el orden completo en la descripción
   assert.match(tool.description, /crear_curso_borrador.*preparar_subida_imagen.*cursoBorradorId.*dar_de_alta_curso/s);
-  assert.match(UPLOAD_TOOLS[0].description, /NO entra al catálogo/);
+  assert.match(UPLOAD_TOOLS.find(t => t.name === 'crear_curso_borrador').description, /NO entra al catálogo/);
   assert.deepEqual(Object.keys(tool.inputSchema.properties), ['aperturaId', 'cursoBorradorId']);
   // la subida sólo toca tres rutas del catálogo: archivo, imagen en borrador y archivar el borrador anterior
   assert.equal(UPLOAD_ROUTES.length, 3);

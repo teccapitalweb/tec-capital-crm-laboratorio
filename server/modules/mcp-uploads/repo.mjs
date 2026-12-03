@@ -19,7 +19,7 @@ export function createRepo(db) {
     insert(t) {
       db.prepare(
         `INSERT INTO mcp_upload_tokens(id,brand_id,edition_id,course_draft_id,token_hash,source_kind,source_id,created_by,
-           status,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,'open',?,?)`,
+           status,created_at,expires_at,target_flyer_id,target_revision,target_binding) VALUES(?,?,?,?,?,?,?,?,'open',?,?,?,?,?)`,
       ).run(
         t.id,
         t.brandId,
@@ -31,6 +31,9 @@ export function createRepo(db) {
         t.createdBy,
         t.at,
         t.expiresAt,
+        t.flyerId ?? null,
+        t.revision ?? null,
+        t.binding ?? null,
       );
     },
 
@@ -151,8 +154,8 @@ export function createRepo(db) {
     // Bytes que el conector ya guardó en la biblioteca de la marca desde `since` (por lo que dejó cada subida).
     bytesSince: (brandId, since) =>
       one(
-        `SELECT COALESCE(sum(l.size),0) n FROM mcp_upload_tokens t JOIN library_files l ON l.id=t.file_id
-         WHERE t.brand_id=? AND t.used_at>=?`,
+        `SELECT COALESCE(sum(l.size),0) n FROM library_files l WHERE l.id IN
+         (SELECT t.file_id FROM mcp_upload_tokens t WHERE t.brand_id=? AND t.used_at>=?)`,
         brandId,
         since,
       ).n,
@@ -178,7 +181,8 @@ export function createRepo(db) {
       all(
         `SELECT f.id,f.revision FROM flyers f
          WHERE f.brand_id=? AND f.edition_id=? AND f.status='draft'
-           AND f.id IN (SELECT flyer_id FROM mcp_upload_tokens WHERE brand_id=? AND edition_id=? AND status='done'
+           AND NOT EXISTS (SELECT 1 FROM mcp_upload_tokens r WHERE r.target_flyer_id=f.id AND r.status='done')
+           AND f.id IN (SELECT flyer_id FROM mcp_upload_tokens WHERE brand_id=? AND edition_id=? AND status='done' AND target_flyer_id IS NULL
                           AND source_kind=? AND source_id=?)`,
         brandId,
         editionId,
@@ -188,6 +192,14 @@ export function createRepo(db) {
         sourceId,
       ),
     flyer: (brandId, id) => one('SELECT * FROM flyers WHERE id=? AND brand_id=?', id, brandId),
+    flyers: (brandId, editionId) =>
+      all(
+        `SELECT f.*,l.filename,l.mime FROM flyers f JOIN library_files l ON l.id=f.file_id AND l.brand_id=f.brand_id
+       WHERE f.brand_id=? AND (? IS NULL OR f.edition_id=?) ORDER BY f.updated_at DESC,f.id LIMIT 500`,
+        brandId,
+        editionId ?? null,
+        editionId ?? null,
+      ),
 
     // ---- limpieza: las abiertas que vencieron se marcan fallidas; las de más de `keepMs` se borran por trozos.
     expire: at =>
