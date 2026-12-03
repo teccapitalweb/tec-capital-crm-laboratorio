@@ -176,6 +176,19 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     /¿Te refieres al enlace/,
   );
   const first = '¿Hay descuento de estudiante para Citología veterinaria?';
+  for (const text of [
+    'soy estudiante, ¿en cuanto me keda con credensial?',
+    'soy estudihambre jaja, ¿en cuánto me queda derma con mi credencial?',
+  ]) {
+    const reply = await simulate([], text, 'derma');
+    assert.match(reply.turnos[0].respuesta, /credencial/);
+    assert.doesNotMatch(reply.turnos[0].respuesta, /650\.00/);
+    assert.equal(reply.turnos[0].solicitariaPedido, false);
+    const changed = await simulate([text], 'Cambio de Dermatología veterinaria a Citología veterinaria.', 'derma');
+    assert.equal(changed.turnos.at(-1).precioPorConfirmar, true);
+    assert.equal(changed.turnos.at(-1).solicitariaPedido, false);
+    t.diagnostic(text + ' → ' + reply.turnos[0].respuesta);
+  }
   const correction = 'Perdón, me equivoqué, era Dermatología veterinaria. ¿Cuánto cuesta ese?';
   const amended = await simulate(['¿Cuánto cuesta Citología veterinaria?'], correction);
   assert.equal(amended.turnos.at(-1).cursoId, 'derma');

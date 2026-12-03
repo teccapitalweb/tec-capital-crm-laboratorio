@@ -4,7 +4,7 @@ import { skillTrace } from './reply-skills.mjs';
 const student = /\b(?:estudiant(?:e|es|il|iles)|estudientes?|credencial (?:de (?:la )?escuela|escolar))\b/;
 const alumni = /\b(?:ex\s*alumn[oa]s?|egresad[oa]s?|ya (?:tome|curse) (?:un |otro |el )?curso con ustedes)\b/;
 const price =
-  /\b(?:descuentos?|descueto|desceunto|deskuento|precios?|costos?|tarifas?|cuanto (?:me )?(?:cuesta|sale|pago|vale)|(?:sale|queda) mas barato|promo(?:cion(?:es)?)?)\b/;
+  /\b(?:descuentos?|descueto|desceunto|deskuento|precios?|costos?|tarifas?|cuanto (?:me )?(?:cuesta|sale|pago|vale)|en cuanto (?:me )?queda|(?:sale|queda) mas barato|promo(?:cion(?:es)?)?)\b/;
 const followup =
   /^(?:y )?(?:(?:para|si soy|si somos|como) )?(?:los |las |un |una )?(?:estudiantes?|ex\s*alumn[oa]s?|egresad[oa]s?)$/;
 
@@ -16,7 +16,12 @@ function audience(text) {
 }
 
 export function discountAudience(text, previousPrice) {
-  const clean = normalize(text).replace(/\s+/g, ' ').trim();
+  const clean = normalize(text)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\bestudih?ambre\b/g, 'estudiante')
+    .replace(/\bcredensial\b/g, 'credencial')
+    .replace(/\bkeda\b/g, 'queda');
   const group = audience(clean);
   if (!group || /\b(?:no soy|no somos|sin ser|ya no soy) (?:un[ao]? )?(?:estudiante|ex\s*alumn|egresad)/.test(clean))
     return null;
