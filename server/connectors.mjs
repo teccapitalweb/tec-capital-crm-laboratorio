@@ -906,6 +906,21 @@ export function metaChannel({
     configured: missing.length === 0,
     missing,
     webhooksEnabled: () => Boolean(env.META_APP_SECRET),
+    async typing(m) {
+      if (missing.length) throw fail(503, 'Conector de Meta sin configurar.');
+      const from = String(m?.from || env.META_PHONE_NUMBER_ID || '').trim();
+      if (!/^\d{5,25}$/.test(from) || !m?.messageId) throw fail(400, 'Falta el número o mensaje entrante.');
+      return graph('/' + from + '/messages', {
+        method: 'POST',
+        timeout: 3000,
+        payload: {
+          messaging_product: 'whatsapp',
+          status: 'read',
+          message_id: m.messageId,
+          typing_indicator: { type: 'text' },
+        },
+      });
+    },
     // m: {to, from?, text, buttons?, media?:{buffer,mime,filename}, template?:{name,language,params}}. Devuelve la referencia de Meta (wamid); el estado «entregado»/«leído» llega después por webhook.
     async send(m) {
       if (missing.length) throw fail(503, 'Conector de Meta sin configurar: faltan ' + missing.join(', ') + '.');
@@ -1569,6 +1584,15 @@ export function createConnectors({
         recipient: m?.recipient ?? null,
       });
       return send.call(meta, m);
+    };
+    const typing = meta.typing;
+    meta.typing = async m => {
+      sendGate?.({
+        from: String(m?.from || env.META_PHONE_NUMBER_ID || '').trim(),
+        to: m?.to ?? null,
+        recipient: m?.recipient ?? null,
+      });
+      return typing.call(meta, m);
     };
   }
   // Un proveedor real sin configurar no rompe el laboratorio: el envío cae al simulado y el estado lo dice claramente.

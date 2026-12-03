@@ -118,8 +118,16 @@ export function matchCourse(list, text, { strict = false } = {}) {
 
 // Una rectificación identifica su destino antes de la siguiente pregunta, que puede volver a mencionar el curso anterior.
 export function correctedCourse(list, text) {
+  // En una ráfaga, la última rectificación explícita prevalece sobre el primer curso.
+  if (String(text).includes('\n')) {
+    for (const line of String(text).split('\n').reverse()) {
+      const found = correctedCourse(list, line);
+      if (found) return found;
+    }
+    return null;
+  }
   const correction =
-    /^\s*(?:perd[oó]n\s*[,.:]?\s*)?(?:me equivoqu[eé]\s*[,.:]?\s*era|quise decir|me refer[ií]a a)\s+(?:(?:el curso de|el de)\s+)?([^.,;¿?!\n]+)/iu.exec(
+    /^\s*(?:perd[oó]n\s*[,.:]?\s*)?(?:me equivoqu[eé]\s*[,.:]?\s*era|quise decir|me refer[ií]a a|mejor)\s+(?:(?:el curso de|el de)\s+)?([^.,;¿?!\n]+)/iu.exec(
       text,
     );
   if (!correction) return null;

@@ -176,6 +176,10 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     /¿Te refieres al enlace/,
   );
   const first = '¿Hay descuento de estudiante para Citología veterinaria?';
+  const burst = await simulate([], first + '\nMejor Dermatología veterinaria.\nCon credencial, quiero pagar.');
+  assert.equal(burst.turnos.at(-1).cursoId, 'derma');
+  assert.equal(burst.turnos.at(-1).solicitariaPedido, false);
+  assert.doesNotMatch(burst.turnos.at(-1).respuesta || '', /650\.00/);
   for (const [history, message, expected] of [
     [[missingLink, 'el de pago', 'Gracias'], 'no me yego el enlase', /enlace de pago/],
     [[recorded, term, 'Gracias'], term, /durante 15 días/],

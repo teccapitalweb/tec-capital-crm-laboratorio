@@ -4,6 +4,7 @@ import { normalize, bestMatch, validateDraft, tokens, stem } from './ai-provider
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { isOpen, openingLabel } from './service-hours.mjs';
 import { fitKnowledge, rankKnowledge } from './retrieval.mjs';
+import { replyIsStale } from './lib/reply-rhythm.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
@@ -2235,6 +2236,8 @@ export function createReplies({
   }
 
   function commit(c, trigger, p, draft = null) {
+    if (trigger.replyVersion && replyIsStale(db, c.id, trigger.replyVersion))
+      return { action: 'skipped', reason: 'Llegó otro mensaje mientras se preparaba la respuesta.' };
     const ref = 'automation:' + trigger.id;
     if (db.prepare('SELECT id FROM messages WHERE client_ref=?').get(ref))
       return { action: 'skipped', reason: 'Ya existía una respuesta para este mensaje.' };

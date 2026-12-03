@@ -222,7 +222,7 @@ test('en el servidor: ajustes propios, «mandarme uno ahora», el reloj a la hor
     () =>
       db
         .prepare(
-          "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+          "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND brand_id='globalvet' AND user_id=(SELECT id FROM users WHERE username='admin')",
         )
         .get().n >= 1,
     'el envío del reloj',
@@ -230,7 +230,7 @@ test('en el servidor: ajustes propios, «mandarme uno ahora», el reloj a la hor
   );
   const scheduled = db
     .prepare(
-      "SELECT * FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+      "SELECT * FROM digest_runs WHERE run_key LIKE '%:scheduled' AND brand_id='globalvet' AND user_id=(SELECT id FROM users WHERE username='admin')",
     )
     .all();
   assert.equal(scheduled.length, 1);
@@ -240,7 +240,7 @@ test('en el servidor: ajustes propios, «mandarme uno ahora», el reloj a la hor
   assert.equal(
     db
       .prepare(
-        "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+        "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND brand_id='globalvet' AND user_id=(SELECT id FROM users WHERE username='admin')",
       )
       .get().n,
     1,

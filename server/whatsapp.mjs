@@ -9,6 +9,7 @@ import { findThread } from './lib/conversation-thread.mjs';
 import { createIdentity, peerOf } from './lib/identity.mjs';
 import { createListen } from './lib/wa-listen.mjs';
 import { transcriptionEnabled } from './lib/transcribe.mjs';
+import { settleMilliseconds } from './lib/reply-rhythm.mjs';
 
 // WhatsApp real (Meta · Cloud API). docs/PLAN_WHATSAPP_REAL.md
 // Convierte un mensaje que llega a un número real en cliente, conversación y mensaje del CRM —el mismo camino que sigue un
@@ -439,7 +440,7 @@ export function createWhatsApp({
               randomUUID(),
               c.id,
               messageId,
-              t + 700,
+              t + Math.max(700, settleMilliseconds(process.env)),
             );
         }
         return { c: fresh, created, userId, messageId, receipt: Boolean(receiptId) };

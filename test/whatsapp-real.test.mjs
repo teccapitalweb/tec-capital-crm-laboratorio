@@ -298,6 +298,7 @@ test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, s
       NODE_ENV: 'test',
       AI_PROVIDER: '',
       CHANNEL_CONNECTOR: 'meta',
+      REPLY_SETTLE_MS: '1200',
       META_ACCESS_TOKEN: TOKEN,
       META_APP_SECRET: SECRET,
       META_VERIFY_TOKEN: 'verifica-123',
@@ -820,6 +821,41 @@ test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, s
   );
   assert.equal(sent.filter(m => m.to === '5215500000002').length, toRosa);
 
+  // Ráfaga por webhook real contra Meta simulado: tres originales, una respuesta.
+  await textIn('5215500000099', 'Hola', { name: 'Prueba ritmo' });
+  await textIn('5215500000099', 'me interesa el curso', { name: 'Prueba ritmo' });
+  await textIn('5215500000099', '¿Cuánto cuesta?', { name: 'Prueba ritmo' });
+  const burstChat = db.prepare("SELECT * FROM conversations WHERE wa_peer='5215500000099'").get();
+  await until(
+    () =>
+      db
+        .prepare(
+          "SELECT 1 FROM messages WHERE conversation_id=? AND sender_kind='automation' AND provider_ref IS NOT NULL",
+        )
+        .get(burstChat.id),
+    'una respuesta para la ráfaga',
+  );
+  await until(
+    () => !db.prepare("SELECT 1 FROM jobs WHERE conversation_id=? AND state='pending'").get(burstChat.id),
+    'los trabajos de la ráfaga terminan',
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM messages WHERE conversation_id=? AND sender_kind='customer'").get(burstChat.id)
+      .n,
+    3,
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM messages WHERE conversation_id=? AND sender_kind='automation'").get(burstChat.id)
+      .n,
+    1,
+  );
+  const delayedJob = db
+    .prepare(
+      'SELECT j.due_at,m.created_at FROM jobs j JOIN messages m ON m.id=j.message_id WHERE j.conversation_id=? LIMIT 1',
+    )
+    .get(burstChat.id);
+  assert.ok(delayedJob.due_at - delayedJob.created_at >= 1100);
+
   // 13) el laboratorio sigue simulado aunque Meta esté activo: el perfil de prueba conversa sin que nada salga a Meta
   const total = sent.length,
     lab = (await call('/api/conversations', stranger.cookie, { courseId: 'aves', channel: 'whatsapp' })).conversation;
@@ -886,8 +922,8 @@ test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, s
   assert.equal(convs[1].wa_number, OTHER);
   assert.equal(
     db.prepare('SELECT count(*) n FROM wa_identities').get().n,
-    3,
-    'María, Luis y Rosa: escribir a otra marca no crea otra persona',
+    4,
+    'María, Luis, Rosa y la prueba de ráfaga: escribir a otra marca no crea otra persona',
   );
   assert.equal(db.prepare('SELECT count(*) n FROM contacts WHERE source_user_id=?').get(person.id).n, 2);
   await until(
