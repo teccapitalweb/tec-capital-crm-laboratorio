@@ -15,6 +15,7 @@ import { simulateReplyThread } from './lib/simulate-reply-thread.mjs';
 import { awaitingChangedCourseRate, requestedStudentRate } from './lib/agreed-price.mjs';
 import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
+import { conversationFollowup, followupQuestions, recordingTermEntry } from './lib/conversation-followup.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const incompleteAnswer = answer => /^\s*por completar\b/i.test(answer);
@@ -713,6 +714,16 @@ export function createReplies({
       }
     }
     const said = clean(trigger.text);
+    const followup =
+      !forced && !pressed && !routed?.course && !['human', 'refund', 'opt_out'].includes(intent)
+        ? conversationFollowup(db, c, trigger, said)
+        : null;
+    if (followup) {
+      intent =
+        { payment: 'payment', access: 'access', recording_term: 'recording', recording_link: 'recording' }[followup] ||
+        'help';
+      confidence = 0.9;
+    }
     const discountGroup =
       !forced &&
       !pressed &&
@@ -795,7 +806,7 @@ export function createReplies({
       topicAnswer = true;
       followed = 'Contesta a «¿Qué tema te interesa?» del mensaje anterior.';
     }
-    const payKind = intent === 'payment' ? sales.paymentKind(said) : null;
+    const payKind = intent === 'payment' ? (followup === 'payment' ? 'link' : sales.paymentKind(said)) : null;
     // ¿El cliente pregunta algo concreto? (un tema del conocimiento, o una pregunta sin intención reconocida)
     const asks = TOPIC_INTENTS.includes(intent) || (intent === 'unknown' && looksLikeQuestion(trigger.text));
     const out = {
@@ -1268,6 +1279,26 @@ export function createReplies({
         intent === 'refund'
           ? 'Queja o reembolso: siempre lo atiende una persona.'
           : 'El cliente pidió hablar con una persona.';
+    } else if (followupQuestions[followup]) {
+      out.reply = followupQuestions[followup];
+      out.sources.push({ type: 'followup_question', kind: followup });
+      out.noFlow = true;
+      out.reason = 'El mensaje admite varios referentes: se pide una aclaración antes de actuar.';
+    } else if (followup === 'recording_term') {
+      const policy = recordingTermEntry(entries, c.course_id);
+      if (policy) {
+        out.reply = policy.answer;
+        out.sources.push({ type: 'knowledge', id: policy.id, revision: policy.revision, question: policy.question });
+        out.reason = 'Plazo de acceso a la grabación según la política aprobada.';
+      } else {
+        out.reply = 'Voy a pedirle al equipo que te confirme por cuánto tiempo puedes ver la grabación de este curso.';
+        out.handoff = true;
+        out.reason = 'Falta una política aprobada e inequívoca sobre el plazo de la grabación.';
+      }
+    } else if (followup === 'recording_link') {
+      out.reply = 'Le paso tu mensaje al equipo para que revise el enlace de la grabación de tu curso.';
+      out.handoff = true;
+      out.reason = 'Falta el enlace de la grabación.';
     } else if (intent === 'access') {
       // Posventa: con una inscripción activa y los accesos de la apertura listos, se reenvían; si no, una persona.
       const st = c.id === 'simulacion' ? null : accessApi?.forConversation(c) || null,
@@ -1486,7 +1517,12 @@ export function createReplies({
       if (payKind === 'link') {
         // «no me llegó el enlace de pago»: el de su pedido vigente, o el camino para pedirlo
         const open = payments?.openOrder(c.id);
-        if (open && payments.orderQuoteProblem(c, open)) {
+        if (followup === 'payment' && bought) {
+          out.reply =
+            'Voy a pedirle al equipo que revise el estado de tu inscripción antes de enviarte un enlace de pago.';
+          out.handoff = true;
+          out.reason = 'Pidió un enlace de pago con inscripción activa o pago en revisión o confirmado.';
+        } else if (open && payments.orderQuoteProblem(c, open)) {
           out.handoff = true;
           out.reply = 'Un asesor revisará el importe acordado antes de enviarte el cobro.';
           out.reason = 'El pedido vigente no respeta la tarifa acordada en el chat.';

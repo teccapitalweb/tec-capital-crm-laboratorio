@@ -120,6 +120,61 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   const before = counts();
   const simulate = (historial, mensaje, cursoId = 'cito') =>
     tool(reader, 'probar_respuesta_asistente', { cursoId, historial, mensaje });
+  const term = '¿Y por cuánto tiempo la puedo ver?';
+  const recorded = 'Si no llego al vivo, ¿puedo ver la grabación?';
+  const missingLink = 'No me llegó el enlace.';
+  async function follow(history, message) {
+    const result = await simulate(history, message, 'derma');
+    const turn = result.turnos.at(-1);
+    assert.equal(turn.solicitariaPedido, false);
+    assert.deepEqual(result.enlacesSimulados, []);
+    t.diagnostic([...history, message].join(' → ') + ' ⇒ ' + turn.respuesta);
+    return turn;
+  }
+  const recordingDraft = await propose(
+    '¿Por cuánto tiempo puedo ver la grabación?',
+    'Puedes ver la grabación durante 15 días.',
+    'recording',
+  );
+  const missingPolicy = await follow([recorded], term);
+  assert.equal(missingPolicy.derivaAlEquipo, true);
+  assert.match(missingPolicy.respuesta, /equipo.*cuánto tiempo.*grabación/);
+  assert.match((await follow([], term)).respuesta, /¿Te refieres.*grabación/);
+  assert.match((await follow([term], 'Sí, esa.')).respuesta, /equipo.*grabación/);
+  assert.equal(
+    (
+      await moderate(reviewer, {
+        entradaId: recordingDraft.entradaId,
+        revision: 1,
+        accion: 'aprobar',
+      })
+    ).estado,
+    'approved',
+  );
+  assert.match((await follow([recorded], term)).respuesta, /durante 15 días/);
+  const paymentContext = 'Pásame el enlace para pagar Dermatología veterinaria.';
+  const classContext = '¿Con cuánta anticipación llega el enlace de cada clase?';
+  assert.match((await follow([paymentContext], missingLink)).respuesta, /Quiero inscribirme.*enlace de pago/);
+  assert.match(
+    (await follow([paymentContext, 'Gracias.'], missingLink)).respuesta,
+    /Quiero inscribirme.*enlace de pago/,
+  );
+  assert.match(
+    (await follow([paymentContext, '¿Cuánto cuesta la clase?'], missingLink)).respuesta,
+    /¿Te refieres al enlace/,
+  );
+  const classLink = await follow([classContext], missingLink);
+  assert.equal(classLink.derivaAlEquipo, true);
+  assert.match(classLink.respuesta, /inscripción activa/);
+  assert.match((await follow([], missingLink)).respuesta, /¿Te refieres al enlace para pagar o al de la clase\?/);
+  assert.match((await follow(['¿Cuánto cuesta la clase?'], missingLink)).respuesta, /¿Te refieres al enlace/);
+  assert.match((await follow([missingLink], 'El de pago')).respuesta, /Quiero inscribirme.*enlace de pago/);
+  assert.match((await follow([missingLink], 'El de la clase')).respuesta, /inscripción activa/);
+  assert.match((await follow([classContext], 'No me llegó el enlace de pago')).respuesta, /enlace de pago/);
+  assert.match(
+    (await follow(['¿El enlace es para pagar o para la clase?'], missingLink)).respuesta,
+    /¿Te refieres al enlace/,
+  );
   const first = '¿Hay descuento de estudiante para Citología veterinaria?';
   const correction = 'Perdón, me equivoqué, era Dermatología veterinaria. ¿Cuánto cuesta ese?';
   const amended = await simulate(['¿Cuánto cuesta Citología veterinaria?'], correction);
