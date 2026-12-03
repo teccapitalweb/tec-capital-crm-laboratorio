@@ -1,6 +1,6 @@
 # Gestión del CRM por MCP — 3 de diciembre de 2026
 
-## Agenda, macros y horarios · ampliación local pendiente de publicación
+## Agenda, macros y horarios · publicada en a69d538
 
 El conector conserva 97 herramientas. Dentro de ellas, la gestión pasa de 29 a 36 operaciones y de 8 a 24 consultas. `capacidades_crm` devuelve los permisos de cada consulta y distingue la posibilidad de preparar una operación de la de aplicarla. El servidor vuelve a comprobar la cuenta administradora, la marca y los registros al atender la solicitud.
 

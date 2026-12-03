@@ -158,8 +158,12 @@ npm start
 
 Se añaden capacidades_crm, consultar_gestion_crm, preparar_operacion_crm, ejecutar_operacion_crm, ver_operacion_crm, revisar_propuesta y ejecutar_propuesta: 97 herramientas, 29 operaciones administrativas y 12 acciones confirmables de propuestas. Los nuevos permisos crm_manage/crm_publish son explícitos; las conexiones antiguas no ganan facultades. Detalle de cobertura, áreas pendientes, seguridad y pruebas en [AUDITORIA_MCP_GESTION.md](AUDITORIA_MCP_GESTION.md). La ampliación no activa borradores ni cambia números, envía WhatsApp o genera cobros.
 
-## Agenda, macros y horarios por MCP — local, pendiente de publicar — 2026-12-03
+## Agenda, macros y horarios por MCP — publicada — 2026-12-03
 
 La nueva ampliación añade siete operaciones y dieciséis consultas dentro de las mismas 97 herramientas. Incluye disponibilidad, citas sin recordatorio, macros apagadas con simulación, festivos, horarios y captura de pauta. Los permisos opcionales nuevos son `operations_write` y `finance_read`. Ver [cobertura y comprobaciones](AUDITORIA_MCP_GESTION.md). No cambiar la asignación del 4444, activar automatizaciones, enviar mensajes ni cobrar para comprobar el despliegue.
 
-Validación local con bases temporales. Pasaron 899 de 899 pruebas y `npm run check` terminó sin errores, con las 48 advertencias previas. La prueba de gestión compara mensajes, programaciones, pedidos, movimientos y números antes y después. La simulación también verifica que la plantilla se personalice sin modificar tareas, notas, conversaciones, oportunidades ni macros. Falta verificar la versión en producción cuando se autorice su publicación.
+Validación local con bases temporales. Pasaron 899 de 899 pruebas y `npm run check` terminó sin errores, con las 48 advertencias previas. La prueba de gestión compara mensajes, programaciones, pedidos, movimientos y números antes y después. La simulación también verifica que la plantilla se personalice sin modificar tareas, notas, conversaciones, oportunidades ni macros. Railway publicó el commit a69d538. En GlobalVet se verificaron 20 consultas generales y el historial de macros. La plantilla de la macro existente requiere revisión. Ver CONTINUIDAD.md.
+
+## Coordinación, conciliación y diagnóstico de macros — local, pendiente de publicación
+
+El commit ffceecc amplía la gestión a 38 operaciones y 32 consultas. Incluye asistencia, revisión por edición, nombre de certificados, permisos por integrante, conciliación interna y diagnóstico de plantillas. Pasaron 900 pruebas locales y 13 pruebas de vistas. La prueba de Catálogo pasó además ocho repeticiones. Consultar [alcance y permisos](MCP_COORDINACION.md). Esta entrega aún no se ha desplegado.

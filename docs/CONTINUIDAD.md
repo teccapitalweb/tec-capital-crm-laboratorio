@@ -1,5 +1,19 @@
 # Estado del proyecto y decisiones
 
+## 3 dic 2026 · Agenda, macros y horarios por MCP en producción
+
+Railway completó el despliegue `b859960b-f36b-47d5-9c3f-06ab01f5b1e5` de [a69d538](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/commit/a69d538). Salud correcta, versión 0.34.0, esquema 41+50.c85db1d8. El CRM, sus dos paquetes y el arranque del kit dieron 200. La consulta inicial sin sesión dio 401.
+
+La conexión autorizada de GlobalVet reconoce 97 herramientas, 24 consultas y 36 operaciones. Puede aplicar 34 operaciones con los permisos actuales, previa confirmación de cada cambio. OAuth anuncia `operations_write` para aplicar horario y pauta y `finance_read` para leer movimientos y comisiones. Ambas autorizaciones siguen pendientes y son opcionales.
+
+Se comprobaron 20 consultas y el historial de una macro. La disponibilidad devolvió 25 opciones de media hora sin reservar. Se contrastaron inicio y final de tres opciones con el horario de la marca. El servidor rechazó un intervalo demasiado largo y la lectura de comisiones sin permiso.
+
+La única macro consultada referencia una plantilla que no figura en la lista de textos sin archivar. Las simulaciones revisadas bloquearon plantillas incompatibles, cursos archivados o ediciones iniciadas. Falta identificar el estado de esa plantilla antes de proponer una sustitución. La simulación positiva con texto personalizado se validó en la base temporal.
+
+En producción el carrusel y los tres flyers v3 de GlobalVet seguían en borrador. La simulación de Citología a Dermatología conservó la solicitud de descuento y dejó el precio pendiente sin enlaces. El 4444 figuraba conectado a GlobalVet. No se cambiaron asignaciones, permisos ni registros comerciales. No se activaron flujos, enviaron mensajes ni generaron cobros.
+
+Las [pruebas de servidor e interfaz en GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47222693197) finalizaron correctamente. La primera ejecución de interfaz falló al navegar a Catálogo antes de cargar el usuario en móvil. Pasó al repetirla sobre el mismo commit. La espera explícita en la prueba está en el bloque local siguiente.
+
 ## 3 dic 2026 · Gestión del CRM por MCP publicada
 
 Se publicó el commit `632d480` en main. Railway confirmó el despliegue `4be57867-1769-4d58-9ca7-d6df74121f63`. El servidor respondió con versión 0.34.0 y esquema `41+50.c85db1d8`. El CRM y su paquete JavaScript respondieron 200. La consulta protegida de inicio sin sesión respondió 401.
