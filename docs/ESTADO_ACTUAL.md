@@ -1,5 +1,7 @@
 # Estado actual del CRM
 
+**3 dic 2026 · local, sin publicar:** auditoría de los 60 recorridos importados de doce consultoras. 288 escenarios aislados pasan: cambios de curso, errores, preguntas repetidas y separación por marca. Correcciones preparadas para 24 grafos y herramientas MCP para consultar, simular y corregir sólo borradores importados. GlobalVet y el 4444 protegidos. [Resultados y límites](AUDITORIA_RECORRIDOS_CONSULTORAS.md).
+
 **Distribución de Conversaciones · local, 2 dic 2026.** Rama `fix/conversaciones-distribucion`: atención separada de herramientas, chips sin recorte, lista adaptable y rejilla corregida en celular. Sólo CSS; conserva acciones y lógica. Maqueta previa y capturas de navegador con datos ficticios; validación de seis anchos. Publicación autorizada por el dueño; comprobar el despliegue de este commit. [Plan](PLAN_ORDEN_CONVERSACIONES.md).
 
 **Devolución del saldo a favor · 2 dic 2026 (v0.34.0, esquema `41+47.3b00feda`).** En el detalle de una transferencia conciliada, contabilidad puede registrar una devolución completa ya realizada en el banco. El comprobante de salida queda identificado por su referencia, importe, persona y hora de registro. El bot puede consultar el estado del excedente del pedido del alumno. El registro conserva el importe de la venta y la inscripción originales.

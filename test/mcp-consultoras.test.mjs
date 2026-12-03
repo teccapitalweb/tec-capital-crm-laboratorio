@@ -189,3 +189,17 @@ test('marca ambigua y lote con segundo grafo inválido no dejan altas parciales'
   db.prepare('INSERT INTO brands(id,name,created_at) VALUES(?,?,?)').run('dup', 'DERMALISEE', 1);
   assert.throws(() => tools.previsualizar_consultora(key, payload('Dermalysse')), { status: 409 });
 });
+
+test('revisión, simulación y corrección administrativas conservan el permiso de empresa y protegen GlobalVet', async t => {
+  const { db, key, tools } = lab(t);
+  const args = { marca: 'Bioterra', clientRef: 'contexto-auditoria-local', revision: 1, grafo: graph };
+  const names = ['ver_consultora_borradores', 'probar_consultora_recorrido', 'corregir_consultora_borrador'];
+  for (const name of names) {
+    await assert.rejects(async () => tools[name]({ ...key, scopes: ['automation_drafts'] }, args), { status: 403 });
+    await assert.rejects(async () => tools[name](key, { ...args, marca: 'GlobalVet' }), { status: 400 });
+  }
+  db.prepare("UPDATE users SET role='agent' WHERE id='admin'").run();
+  for (const name of names) await assert.rejects(async () => tools[name](key, args), { status: 403 });
+  db.prepare("UPDATE users SET role='admin',disabled=1 WHERE id='admin'").run();
+  for (const name of names) await assert.rejects(async () => tools[name](key, args), { status: 403 });
+});

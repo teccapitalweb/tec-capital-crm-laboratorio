@@ -4,6 +4,7 @@ import { createAccess } from './access.mjs';
 import { createRepo } from '../modules/chatflows/repo.mjs';
 import { normalizeGraph, normalizeSettings, validateGraph, referencesOf } from '../../public/kit/shared/flow-model.js';
 import { unsupportedProblems } from '../../public/kit/shared/flow-support.js';
+import { createDraftTools } from './mcp-drafts.mjs';
 
 export const CONSULTORA_SCOPE = 'consultora_drafts';
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -62,6 +63,62 @@ export const CONSULTORA_TOOLS = [
       openWorldHint: false,
     },
   },
+  {
+    name: 'ver_consultora_borradores',
+    scope: CONSULTORA_SCOPE,
+    description:
+      'Administración de empresa: consulta sólo los recorridos borrador importados de una consultora admitida y sus cursos activos. No consulta clientes ni modifica nada. GlobalVet excluida.',
+    inputSchema: obj({ marca: str }, ['marca']),
+    annotations: {
+      title: 'Revisar borradores de una consultora',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: 'probar_consultora_recorrido',
+    scope: CONSULTORA_SCOPE,
+    description:
+      'Prueba un borrador importado de la consultora con varios mensajes. Mismo simulador, sin IA externa, mensajes reales, cobros ni cambios de conversación. GlobalVet excluida. El resultado avisa cuando termina en asesor y qué mensajes no se procesaron.',
+    inputSchema: obj(
+      {
+        marca: str,
+        clientRef: str,
+        cursoId: str,
+        respuestas: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 2000 } },
+      },
+      ['marca', 'clientRef'],
+    ),
+    annotations: {
+      title: 'Probar un recorrido de consultora',
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: 'corregir_consultora_borrador',
+    scope: CONSULTORA_SCOPE,
+    description:
+      'Tras revisar el cambio, corrige el grafo de un recorrido importado que siga en BORRADOR sin versión publicada, con la revisión vigente. Sólo pasos seguros sin referencias externas. No cambia marca, nombre, inicio, ajustes ni números. Nunca publica, activa, envía o cobra. Repetir el mismo grafo no crea otra revisión.',
+    inputSchema: obj(
+      {
+        marca: str,
+        clientRef: str,
+        revision: { type: 'integer', minimum: 1 },
+        grafo: properties.recorridos.items.properties.grafo,
+      },
+      ['marca', 'clientRef', 'revision', 'grafo'],
+    ),
+    annotations: {
+      title: 'Corregir un borrador de consultora',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
 ];
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const keyOf = s =>
@@ -114,9 +171,10 @@ const settings = normalizeSettings({
   reentry: 'once_conversation',
 });
 
-export function createConsultoraTools({ db, crm, actorOf, audit }) {
+export function createConsultoraTools({ db, crm, actorOf, audit, module }) {
   const access = createAccess({ db, crm });
   const repo = createRepo(db);
+  const drafts = createDraftTools({ db, crm, actorOf, audit, module }).run;
   function authorize(key) {
     let scopes = key.scopes;
     if (typeof scopes === 'string') {
@@ -133,8 +191,8 @@ export function createConsultoraTools({ db, crm, actorOf, audit }) {
     access.require(actor, 'developer.keys.manage', { company: true });
     return actor;
   }
-  function plan(a) {
-    const name = names.find(n => canonical(n) === canonical(a.marca));
+  function locateBrand(marca) {
+    const name = names.find(n => canonical(n) === canonical(marca));
     if (!name) throw fail(400, 'Consultora no admitida. GlobalVet y sus números están fuera de esta importación.');
     const matches = db
       .prepare('SELECT id,name FROM brands')
@@ -144,6 +202,31 @@ export function createConsultoraTools({ db, crm, actorOf, audit }) {
       throw fail(409, 'Hay más de una marca equivalente: resuelve la duplicidad antes de importar.');
     const brand = matches[0] || null;
     if (brand?.id === 'globalvet') throw fail(400, 'GlobalVet está protegida, aunque cambie su nombre visible.');
+    return { name, brand };
+  }
+  function editable(marca, clientRef) {
+    const { brand } = locateBrand(marca);
+    const flow =
+      brand && typeof clientRef === 'string' && /^contexto-[a-zA-Z0-9-]{8,92}$/.test(clientRef)
+        ? repo.flowByRef(brand.id, clientRef)
+        : null;
+    if (!flow) throw fail(404, 'No se encontró un borrador importado de esa consultora.');
+    if (flow.status !== 'draft' || flow.published_version)
+      throw fail(409, 'Sólo se pueden revisar borradores importados sin versión publicada.');
+    return { brand, flow };
+  }
+  function safeGraph(raw, graphSettings = settings) {
+    if (Buffer.byteLength(JSON.stringify(raw || {})) > 100000) throw fail(400, 'Grafo demasiado grande.');
+    const graph = normalizeGraph(raw);
+    if (graph.nodes.some(n => !allowed.has(n.type)) || referencesOf(graph).length)
+      throw fail(400, 'Este importador sólo acepta pasos sin referencias externas, cobros ni envíos programados.');
+    const issues = validateGraph(graph, { settings: graphSettings });
+    if (issues.errors.length || unsupportedProblems(graph, { settings: graphSettings }).length)
+      throw fail(400, 'El recorrido no supera la validación.');
+    return { graph, issues };
+  }
+  function plan(a) {
+    const { name, brand } = locateBrand(a.marca);
     if (!Array.isArray(a.recorridos) || !a.recorridos.length || a.recorridos.length > 5)
       throw fail(400, 'Manda de uno a cinco recorridos.');
     const refs = new Set();
@@ -157,13 +240,7 @@ export function createConsultoraTools({ db, crm, actorOf, audit }) {
         throw fail(400, 'Descripción demasiado larga.');
       refs.add(f.clientRef);
       titles.add(keyOf(f.nombre));
-      if (Buffer.byteLength(JSON.stringify(f.grafo || {})) > 100000) throw fail(400, 'Grafo demasiado grande.');
-      const graph = normalizeGraph(f.grafo);
-      if (graph.nodes.some(n => !allowed.has(n.type)) || referencesOf(graph).length)
-        throw fail(400, 'Este importador sólo acepta pasos sin referencias externas, cobros ni envíos programados.');
-      const issues = validateGraph(graph, { settings });
-      if (issues.errors.length || unsupportedProblems(graph, { settings }).length)
-        throw fail(400, 'El recorrido no supera la validación.');
+      const { graph, issues } = safeGraph(f.grafo);
       const old = brand ? repo.flowByRef(brand.id, f.clientRef) : null;
       const content = {
         name: f.nombre.trim(),
@@ -222,6 +299,76 @@ export function createConsultoraTools({ db, crm, actorOf, audit }) {
   }
   return {
     run: {
+      ver_consultora_borradores(key, a) {
+        authorize(key);
+        const { name, brand } = locateBrand(a.marca);
+        if (!brand) throw fail(404, 'La consultora todavía no existe.');
+        return {
+          marca: name,
+          marcaId: brand.id,
+          recorridos: repo
+            .flows([brand.id])
+            .filter(
+              f => f.status === 'draft' && !f.published_version && f.client_ref?.startsWith(brand.id + ':contexto-'),
+            )
+            .map(f => ({
+              clientRef: f.client_ref.slice(brand.id.length + 1),
+              recorridoId: f.id,
+              nombre: f.name,
+              revision: f.revision,
+              estado: f.status,
+              versionPublicada: f.published_version,
+              grafo: f.draft,
+              inicio: f.start,
+              ajustes: f.settings,
+            })),
+          cursos: db.prepare('SELECT id,title FROM courses WHERE brand_id=? AND active=1 ORDER BY title').all(brand.id),
+          aviso: 'Sólo borradores importados. Las políticas y el catálogo deben validarse por marca antes de activar.',
+        };
+      },
+      async probar_consultora_recorrido(key, a) {
+        authorize(key);
+        const { brand, flow } = editable(a.marca, a.clientRef);
+        // Explicit administrative exception: only this wrapper may choose the target brand.
+        return drafts.probar_recorrido(
+          { ...key, brand_id: brand.id },
+          {
+            recorridoId: flow.id,
+            cursoId: a.cursoId,
+            respuestas: a.respuestas,
+            canal: 'whatsapp',
+          },
+        );
+      },
+      corregir_consultora_borrador(key, a) {
+        const actor = authorize(key);
+        return transaction(db, () => {
+          const { brand, flow } = editable(a.marca, a.clientRef);
+          const { graph, issues } = safeGraph(a.grafo, flow.settings);
+          if (digest(graph) === digest(flow.draft))
+            return {
+              guardado: true,
+              duplicado: true,
+              revision: flow.revision,
+              estado: 'draft',
+              avisos: issues.warnings,
+            };
+          if (!Number.isInteger(a.revision) || flow.revision !== a.revision)
+            throw fail(409, 'La revisión cambió: vuelve a leer el borrador antes de corregirlo.');
+          if (!repo.updateFlow(brand.id, flow.id, a.revision, { draft: graph }, actor.id, Date.now()))
+            throw fail(409, 'La revisión cambió: vuelve a leer el borrador antes de corregirlo.');
+          audit(actor, 'mcp.consultora.flow_corrected', flow.id);
+          return {
+            guardado: true,
+            duplicado: false,
+            revision: flow.revision + 1,
+            estado: 'draft',
+            avisos: issues.warnings,
+            activaciones: 0,
+            numerosModificados: 0,
+          };
+        });
+      },
       previsualizar_consultora(key, a) {
         authorize(key);
         return view(plan(a));

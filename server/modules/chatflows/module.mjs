@@ -446,12 +446,13 @@ export default {
           ? input.courseId
           : courses[0]?.id || null;
       const offered = () => svc.replies.courseList(brandId);
+      const currentInfo = () => svc.catalogue.info(courseId, offered().find(c => c.id === courseId)?.editionId || null);
       const channel = ['whatsapp', 'instagram', 'facebook'].includes(input.channel) ? input.channel : 'whatsapp';
       const conv = {
         id: 'simulacion',
         brand_id: brandId,
         course_id: courseId,
-        edition_id: null,
+        edition_id: offered().find(c => c.id === courseId)?.editionId || null,
         channel,
         customer_id: user.id,
         status: 'open',
@@ -464,7 +465,7 @@ export default {
         const card = kind => {
           if (!courseId) return { reason: 'La marca no tiene cursos' };
           try {
-            const info = svc.catalogue.info(courseId);
+            const info = currentInfo();
             if (info.reason) return { reason: info.reason };
             return { ctx: info, prepared: svc.catalogue.prepare(conv, { kind }) };
           } catch (error) {
@@ -475,10 +476,10 @@ export default {
           copy: { ...copy, invalidAnswer: 'No logré entender tu respuesta. ¿Me la escribes de nuevo, por favor?' },
           values() {
             try {
-              const info = svc.catalogue.info(courseId);
+              const info = currentInfo();
               return { base: { ...templateValues(info, ''), nombre: '' }, contacto: {} };
             } catch {
-              return { base: {}, contacto: {} };
+              return { base: { curso: courses.find(c => c.id === courseId)?.title || '', nombre: '' }, contacto: {} };
             }
           },
           conditionRecord: () => ({
@@ -613,6 +614,7 @@ export default {
           chooseCourse(course) {
             courseId = course.id;
             conv.course_id = course.id;
+            conv.edition_id = course.editionId || null;
             known = true;
             notes.push(
               `La conversación quedaría en el curso «${course.title}» (en la prueba no se cambia ninguna conversación).`,
@@ -699,6 +701,7 @@ export default {
             {
               brandId,
               courseId,
+              editionId: conv.edition_id,
               text: message.text,
               channel,
             },

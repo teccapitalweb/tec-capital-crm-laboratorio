@@ -63,6 +63,45 @@ const graphOf = (nodes, edges) =>
 const session = env => newSession({ id: 's1', flowId: 'f1', version: 1, graph: env.graph, now: NOW });
 const classify = text => ({ intent: /asesor/.test(text) ? 'human' : 'unknown' });
 
+test('menú aclaratorio: cambiar de curso respeta el bloqueo y conserva la prioridad de botones explícitos', () => {
+  const graph = graphOf(
+    [
+      [
+        'menu',
+        'buttons',
+        {
+          text: '¿Qué necesitas?',
+          onUnexpected: 'repeat',
+          options: [
+            { id: 'human', label: 'Asesor', do: { type: 'goto' } },
+            { id: 'price', label: 'Precio', do: { type: 'goto' } },
+          ],
+        },
+      ],
+      ['human', 'handoff', { to: 'queue', text: 'Un asesor revisará tu pedido actual.' }],
+    ],
+    [
+      ['n1', 'next', 'menu'],
+      ['menu', 'opt:human', 'human'],
+      ['menu', 'opt:price', 'human'],
+      ['menu', 'default', 'human'],
+    ],
+  );
+  const f = fakeIo({
+    courseFrom: () => ({ id: 'new', title: 'Dermatología' }),
+    chooseCourse: () => ({ blocked: { current: 'Citología', other: 'Dermatología' } }),
+  });
+  const env = makeEnv({ graph, io: f.io, now: NOW });
+  const s = session(env);
+  advance(s, env);
+  assert.equal(route(s, env, { text: 'Asesor' }, classify).kind, 'consume');
+  const correction = route(s, env, { text: 'mejor Dermatología' }, classify);
+  assert.equal(correction.kind, 'course_change');
+  input(s, env, correction);
+  assert.equal(s.outcome, 'handoff');
+  assert.match(f.sent.at(-1).text, /pedido actual/);
+});
+
 test('al publicar se rechaza con su motivo cada tipo de paso que el servidor todavía no ejecuta', () => {
   const graph = graphOf(
     [

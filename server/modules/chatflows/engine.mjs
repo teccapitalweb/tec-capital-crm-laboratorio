@@ -8,6 +8,7 @@
 // El grafo y sus tipos de paso son los del modelo compartido (public/kit/shared/flow-model.js): el servidor valida y
 // limpia con ese mismo archivo, no con una copia.
 import { defineFields, evaluate, normalizeText } from '../../lib/conditions.mjs';
+import { matchOfferedText } from './choice-text.mjs';
 import {
   LIMITS,
   matchesPattern,
@@ -754,7 +755,13 @@ export function route(s, env, message, classify) {
     const cls = classify(text);
     if (INTERRUPT.includes(cls.intent) || (cls.intent === 'payment' && PAID.test(key))) return { kind: 'interrupt' };
     if (w.narrowed && SEE_ALL.test(key)) return { kind: 'course_all' };
-    const course = env.io.courseFrom(text, { titles: w.titles, strict: false });
+    const course =
+      env.io.courseFrom(text, { titles: w.titles, strict: false }) ||
+      matchOfferedText(
+        (env.io.courses?.().list || []).filter(c => (w.titles || []).includes(c.title)),
+        text,
+        c => c.title,
+      );
     if (course) return { kind: 'course', course };
     return cls.intent === 'decline' ? { kind: 'course_none' } : { kind: 'invalid' };
   }
@@ -763,13 +770,23 @@ export function route(s, env, message, classify) {
     return value === null ? { kind: 'invalid' } : { kind: 'answer', value };
   }
   const index = /^\d{1,2}$/.test(key) ? Number(key) - 1 : -1;
-  const option = pressed(w, message) || w.options.find(o => normalizeText(o.label) === key) || w.options[index] || null;
+  const explicit = pressed(w, message) || w.options.find(o => normalizeText(o.label) === key) || w.options[index];
+  if (explicit) {
+    if (explicit.do?.type === 'intent') return { kind: 'intent', option: explicit, stay: explicit.do.stay !== false };
+    return { kind: 'consume', port: 'opt:' + explicit.id, option: explicit };
+  }
+  const cls = classify(text);
+  if (INTERRUPT.includes(cls.intent) || (cls.intent === 'payment' && PAID.test(key))) return { kind: 'interrupt' };
+  // In an explicit clarification menu, a course correction must update the context BEFORE selecting a material.
+  if (w.onUnexpected === 'repeat' && /\b(?:mejor|cambiar|cambiame|cambio|me referia)\b/.test(key)) {
+    const course = env.io.courseFrom?.(text, { strict: true });
+    if (course) return { kind: 'course_change', course };
+  }
+  const option = w.onUnexpected === 'repeat' ? matchOfferedText(w.options, text) : null;
   if (option) {
     if (option.do?.type === 'intent') return { kind: 'intent', option, stay: option.do.stay !== false };
     return { kind: 'consume', port: 'opt:' + option.id, option };
   }
-  const cls = classify(text);
-  if (INTERRUPT.includes(cls.intent) || (cls.intent === 'payment' && PAID.test(key))) return { kind: 'interrupt' };
   if (w.onUnexpected === 'repeat') return { kind: 'repeat' };
   if (w.onUnexpected === 'default') return { kind: 'default' };
   return { kind: 'detour' };
@@ -780,6 +797,18 @@ export function input(s, env, r) {
   s.unanswered = 0;
   const w = s.waiting;
   env.io.log('input', { nodeId: s.nodeId, detail: r.kind });
+  if (r.kind === 'course_change') {
+    const taken = takeCourse(env, s, r.course, 'correction');
+    if (taken?.next === 'next') {
+      s.waiting = null;
+      s.state = 'running';
+      return advance(s, env);
+    }
+    // Respect the same paid-order/conversation safeguards as choosing a course normally.
+    if (env.target(s.nodeId, 'default')) return follow(s, env, 'default');
+    end(s, env, 'handoff');
+    return {};
+  }
   if (r.kind === 'consume') {
     rememberChoice(s, w, r.option);
     return follow(s, env, r.port);

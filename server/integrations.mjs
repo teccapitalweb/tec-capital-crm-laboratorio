@@ -25,7 +25,7 @@ export const API_VERSION = '1';
 export const SUBSCRIBER = 'webhooks.out';
 export const SCOPES = {
   consultora_drafts:
-    'ADMINISTRACIÓN DE EMPRESA: crear consultoras y cargar recorridos en BORRADOR entre marcas (excluye GlobalVet; no activa, asigna números, envía ni cobra)',
+    'ADMINISTRACIÓN DE EMPRESA: crear consultoras, cargar, revisar, simular y corregir recorridos en BORRADOR entre marcas (excluye GlobalVet; no activa, asigna números, envía ni cobra)',
   events: 'Eventos del negocio',
   orders: 'Pedidos (importes y estados)',
   contacts: 'Contactos (con teléfono y correo)',
