@@ -24,6 +24,8 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const API_VERSION = '1';
 export const SUBSCRIBER = 'webhooks.out';
 export const SCOPES = {
+  consultora_drafts:
+    'ADMINISTRACIÓN DE EMPRESA: crear consultoras y cargar recorridos en BORRADOR entre marcas (excluye GlobalVet; no activa, asigna números, envía ni cobra)',
   events: 'Eventos del negocio',
   orders: 'Pedidos (importes y estados)',
   contacts: 'Contactos (con teléfono y correo)',
@@ -52,6 +54,7 @@ export const SCOPES = {
 };
 // Lectura o escritura de cada permiso, para agruparlos en pantalla y en /api/v1/me.
 export const SCOPE_KINDS = Object.freeze({
+  consultora_drafts: 'write',
   events: 'read',
   orders: 'read',
   contacts: 'read',

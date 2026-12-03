@@ -118,7 +118,16 @@ export default {
     // ---- quién puede conceder qué
     const userRow = id => db.prepare('SELECT * FROM users WHERE id=?').get(id);
     const isStaff = u => u && !u.disabled && ['admin', 'agent'].includes(u.role);
-    const grantable = (user, brandId) => (access.can(user, ADMIN_PERMISSION, brandId) ? [...MCP_SCOPES] : []);
+    const grantable = (user, brandId) =>
+      access.can(user, ADMIN_PERMISSION, brandId)
+        ? MCP_SCOPES.filter(
+            s =>
+              s !== 'consultora_drafts' ||
+              (user.role === 'admin' &&
+                access.can(user, 'automation.manage', { company: true }) &&
+                access.can(user, 'developer.keys.manage', { company: true })),
+          )
+        : [];
     // Los permisos que siguen valiendo HOY de un permiso concedido: [] si la persona ya no puede nada en esa marca.
     function effective(grant) {
       const u = userRow(grant.user_id);

@@ -10,7 +10,7 @@ import { TOOLS, MCP_VERSIONS, invalid } from '../server/mcp.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md): protocolo, permisos de la llave, alcance por marca y cambios con revisión.
 test('las herramientas del conector están bien descritas: nombre, permiso, esquema y si leen o escriben', () => {
-  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 80);
+  assert.ok(TOOLS.length >= 55 && TOOLS.length <= 82);
   assert.equal(new Set(TOOLS.map(t => t.name)).size, TOOLS.length);
   for (const t of TOOLS) {
     assert.match(t.name, /^[a-z_]{3,40}$/);
@@ -50,6 +50,7 @@ test('las herramientas del conector están bien descritas: nombre, permiso, esqu
     'crear_texto_borrador',
     'descartar_curso_borrador',
     'escribir_acceso',
+    'importar_consultora_borradores',
     'moderar_conocimiento',
     'preparar_subida_imagen',
     'programar_sesion',
