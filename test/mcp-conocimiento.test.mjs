@@ -176,6 +176,15 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     /¿Te refieres al enlace/,
   );
   const first = '¿Hay descuento de estudiante para Citología veterinaria?';
+  for (const [history, message, expected] of [
+    [[missingLink, 'el de pago', 'Gracias'], 'no me yego el enlase', /enlace de pago/],
+    [[recorded, term, 'Gracias'], term, /durante 15 días/],
+    [[paymentContext, missingLink], missingLink, /enlace de pago/],
+    [[missingLink], 'no se cual', /¿Te refieres/],
+  ]) {
+    const result = await follow(history, message);
+    assert.match(result.respuesta, expected);
+  }
   for (const text of [
     'soy estudiante, ¿en cuanto me keda con credensial?',
     'soy estudihambre jaja, ¿en cuánto me queda derma con mi credencial?',
@@ -190,6 +199,24 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     t.diagnostic(text + ' → ' + reply.turnos[0].respuesta);
   }
   const correction = 'Perdón, me equivoqué, era Dermatología veterinaria. ¿Cuánto cuesta ese?';
+  const longDialogue = await simulate(
+    [
+      '¿Cuánto cuesta Citología veterinaria?',
+      'No me llegó el enlace.',
+      'El de pago',
+      'Gracias',
+      correction,
+      'soy estudiante, ¿en cuanto me keda con credensial?',
+      'Cambio de Dermatología veterinaria a Citología veterinaria.',
+      '¿Y cuánto cuesta?',
+    ],
+    'Quiero pagar ya',
+  );
+  assert.equal(longDialogue.turnos[4].cursoId, 'derma');
+  assert.match(longDialogue.turnos[5].respuesta, /credencial/);
+  assert.equal(longDialogue.turnos[6].cursoId, 'cito');
+  assert.ok(longDialogue.turnos.slice(6).every(t => t.precioPorConfirmar && !t.solicitariaPedido));
+  assert.deepEqual(longDialogue.enlacesSimulados, []);
   const amended = await simulate(['¿Cuánto cuesta Citología veterinaria?'], correction);
   assert.equal(amended.turnos.at(-1).cursoId, 'derma');
   assert.match(amended.turnos.at(-1).respuesta, /650\.00/);

@@ -219,17 +219,30 @@ test('en el servidor: ajustes propios, «mandarme uno ahora», el reloj a la hor
     body: { enabled: true, hour, minute, scope: 'brand', brandId: 'globalvet', channel: 'app', expectedRevision: 1 },
   });
   await until(
-    () => db.prepare("SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled'").get().n >= 1,
+    () =>
+      db
+        .prepare(
+          "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+        )
+        .get().n >= 1,
     'el envío del reloj',
     { logs: server.logs, ms: 10_000 },
   );
-  const scheduled = db.prepare("SELECT * FROM digest_runs WHERE run_key LIKE '%:scheduled'").all();
+  const scheduled = db
+    .prepare(
+      "SELECT * FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+    )
+    .all();
   assert.equal(scheduled.length, 1);
   assert.equal(scheduled[0].brand_id, 'globalvet');
   assert.equal(scheduled[0].for_day, p.key);
   await new Promise(r => setTimeout(r, 700));
   assert.equal(
-    db.prepare("SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled'").get().n,
+    db
+      .prepare(
+        "SELECT count(*) n FROM digest_runs WHERE run_key LIKE '%:scheduled' AND user_id=(SELECT id FROM users WHERE username='admin')",
+      )
+      .get().n,
     1,
     'no se repite el mismo día',
   );

@@ -23,6 +23,7 @@ function linkTopic(text) {
 // El último intercambio del curso conserva tanto la pregunta como la respuesta. Una mención comercial
 // de relleno en la respuesta («pide tu enlace de pago») no reemplaza el tema que planteó el alumno.
 export function conversationFollowup(db, c, trigger, said) {
+  said = said.replace(/\byego\b/g, 'llego').replace(/\benlase\b/g, 'enlace');
   const asksTerm = term.test(said) && watching.test(said);
   const missing = missingLink.exec(said);
   if (missing?.[1]) return linkTopic(missing[1]);
@@ -31,7 +32,8 @@ export function conversationFollowup(db, c, trigger, said) {
       said,
     );
   const yes = /^(?:si|si esa|si la grabacion|la grabacion|exacto|asi es)$/.test(said);
-  if (!asksTerm && !missing && !choice && !yes) return null;
+  const unsure = /^(?:no se(?: cual)?|no entendi|cual|como)$/.test(said);
+  if (!asksTerm && !missing && !choice && !yes && !unsure) return null;
   const recent =
     trigger.seq &&
     db
@@ -54,6 +56,7 @@ export function conversationFollowup(db, c, trigger, said) {
         !(m.sender_kind === 'customer' && /^(?:ok |muchas )?gracias(?: por (?:el dato|la info))?$/.test(clean(m.text))),
     );
   const pending = JSON.parse(previous?.sources || '[]').find(s => s.type === 'followup_question')?.kind;
+  if (pending && unsure) return pending;
   if (pending === 'ask_link' && choice) return linkTopic(said);
   if (pending === 'ask_recording' && yes) return 'recording_term';
   const question = clean(previous?.question || '');
