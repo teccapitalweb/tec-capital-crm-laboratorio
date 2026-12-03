@@ -66,7 +66,17 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         typeof m.mensaje !== 'string' ||
         !m.mensaje.trim() ||
         m.mensaje.length > 2000 ||
-        Object.keys(m).some(k => !['rol', 'mensaje', 'accion', 'cuponSimuladoCentavos'].includes(k)) ||
+        Object.keys(m).some(
+          k =>
+            !['rol', 'mensaje', 'accion', 'cuponSimuladoCentavos', 'seleccionCursoId', 'seleccionEdicionId'].includes(
+              k,
+            ),
+        ) ||
+        ((m.seleccionCursoId !== undefined || m.seleccionEdicionId !== undefined) &&
+          (m.rol !== 'alumno' ||
+            m.accion !== undefined ||
+            typeof m.seleccionCursoId !== 'string' ||
+            typeof m.seleccionEdicionId !== 'string')) ||
         (m.accion !== undefined && (m.rol !== 'asesor' || m.accion !== 'generar_enlace')) ||
         (m.cuponSimuladoCentavos !== undefined &&
           (m.accion !== 'generar_enlace' ||
@@ -109,9 +119,33 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
     let esperaTarifa = false;
     let tarifaConfirmada = null;
     let estado = 'bot';
-    for (const { rol, mensaje: raw, accion, cuponSimuladoCentavos = 0 } of script) {
-      const mensaje = raw.trim();
+    for (const {
+      rol,
+      mensaje: raw,
+      accion,
+      cuponSimuladoCentavos = 0,
+      seleccionCursoId,
+      seleccionEdicionId,
+    } of script) {
+      let mensaje = raw.trim();
       const c = current.get(id);
+      let selected = null;
+      if (seleccionCursoId !== undefined) {
+        selected = db
+          .prepare(
+            'SELECT c.* FROM courses c JOIN editions e ON e.course_id=c.id WHERE c.id=? AND c.brand_id=? AND c.active=1 AND e.id=? AND e.brand_id=c.brand_id',
+          )
+          .get(seleccionCursoId, course.brand_id, seleccionEdicionId);
+        if (!selected) throw Object.assign(new Error('La tarjeta no pertenece a esta marca.'), { status: 404 });
+        const selectedInfo = catalogue.info(selected.id, seleccionEdicionId);
+        if (selectedInfo.reason) throw Object.assign(new Error(selectedInfo.reason), { status: 409 });
+        // No free-form payload can impersonate a different card. The motor still handles the course change.
+        mensaje = 'Quiero cambiar al curso ' + selected.title;
+        if (c.course_id !== selected.id && estado !== 'pedido_simulado') {
+          estado = 'bot';
+          tarifaConfirmada = null;
+        }
+      }
       let respuesta = null,
         intencion = null,
         intentoCobro = null,
@@ -120,6 +154,8 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         derivaAlEquipo = false;
       if (estado === 'pedido_simulado' && enlacesSimulados.length) {
         motivo = 'El enlace de prueba ya se emitió. La simulación ha terminado.';
+      } else if (selected && c.course_id === selected.id && c.edition_id === seleccionEdicionId) {
+        motivo = 'La tarjeta ya está seleccionada; se conserva el contexto y no se repite la acción.';
       } else if (accion === 'generar_enlace') {
         const ctx = catalogue.info(c.course_id, c.edition_id);
         const result = tryLink(c, ctx, tarifaConfirmada, cuponSimuladoCentavos, quoteProblem);
@@ -139,7 +175,8 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         }
       } else if (rol === 'asesor' && ['bot', 'esperando_asesor', 'precio_confirmado'].includes(estado)) {
         const agent = insert.get(randomUUID(), id, 'agent', mensaje, randomUUID(), at);
-        if (esperaTarifa || tarifaConfirmada !== null) {
+        const hasCurrentQuote = Array.from(conversationQuotes(db, c)).at(-1)?.seq === agent.seq;
+        if (esperaTarifa || tarifaConfirmada !== null || hasCurrentQuote) {
           const result = advisorPrice(db, catalogue, c, agent);
           motivo = result.motivo;
           const last = Array.from(conversationQuotes(db, c)).at(-1);
@@ -154,6 +191,13 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
       } else if (rol === 'alumno' && estado === 'bot') {
         const trigger = insert.get(randomUUID(), id, 'customer', mensaje, randomUUID(), at);
         const p = plan(c, trigger, { simulateAutomaticPayments: true });
+        if (selected && p.move?.courseId !== selected.id)
+          throw Object.assign(new Error('No se pudo resolver la tarjeta sin ambigüedad. Revisa el catálogo.'), {
+            status: 409,
+          });
+        if (selected && p.move.editionId !== seleccionEdicionId)
+          throw Object.assign(new Error('La edición de la tarjeta cambió. Actualiza el borrador.'), { status: 409 });
+        if (p.move && p.move.courseId !== c.course_id) tarifaConfirmada = null;
         if (p.move)
           db.prepare('UPDATE conversations SET course_id=?,edition_id=? WHERE id=?').run(
             p.move.courseId,

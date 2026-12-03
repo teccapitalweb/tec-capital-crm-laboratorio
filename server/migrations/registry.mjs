@@ -39,6 +39,7 @@ import replySkills from './named/reply-skills/index.mjs';
 import rules from './named/rules/index.mjs';
 import sequences from './named/sequences/index.mjs';
 import waCutover from './named/wa-cutover/index.mjs';
+import carousels from './named/carousels/index.mjs';
 
 // «contacts» va después de «identity» aunque el alfabeto diga otra cosa: su búsqueda usa la clave de teléfono.
 // «messages» va después de «queues»: las dos añaden columnas a messages y una base nueva debe quedar con el mismo orden
@@ -97,4 +98,5 @@ export const NAMED = defineRegistry([
   ...reactivacion,
   ...roles,
   ...replySkills,
+  ...carousels,
 ]);

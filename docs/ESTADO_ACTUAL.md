@@ -1,6 +1,8 @@
 # Estado actual del CRM
 
-**3 dic 2026 · local, sin publicar:** auditoría de los 60 recorridos importados de doce consultoras. 288 escenarios aislados pasan: cambios de curso, errores, preguntas repetidas y separación por marca. Correcciones preparadas para 24 grafos y herramientas MCP para consultar, simular y corregir sólo borradores importados. GlobalVet y el 4444 protegidos. [Resultados y límites](AUDITORIA_RECORRIDOS_CONSULTORAS.md).
+**3 dic 2026 · local, pendiente de publicar:** pantalla WhatsApp → Carruseles y herramientas MCP para guardar y probar tarjetas por marca, siempre en borrador. La selección mantiene el descuento solicitado y exige una nueva tarifa al cambiar de curso. Sin envío a Meta/WhatsApp ni cobros reales. [Alcance y pruebas](PLAN_CARRUSELES.md).
+
+**3 dic 2026 · publicado (`08d3f20`):** auditoría de los 60 recorridos importados de doce consultoras. 288 escenarios locales pasan: cambios de curso, errores, preguntas repetidas y separación por marca. Se actualizaron 24 grafos y se verificaron los 60 recorridos mediante simulaciones en producción, todos en borrador. Herramientas MCP para consultar, simular y corregir sólo borradores importados. GlobalVet y el 4444 protegidos. [Resultados y límites](AUDITORIA_RECORRIDOS_CONSULTORAS.md).
 
 **Distribución de Conversaciones · local, 2 dic 2026.** Rama `fix/conversaciones-distribucion`: atención separada de herramientas, chips sin recorte, lista adaptable y rejilla corregida en celular. Sólo CSS; conserva acciones y lógica. Maqueta previa y capturas de navegador con datos ficticios; validación de seis anchos. Publicación autorizada por el dueño; comprobar el despliegue de este commit. [Plan](PLAN_ORDEN_CONVERSACIONES.md).
 

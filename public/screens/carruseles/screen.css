@@ -1,0 +1,185 @@
+.cc {
+  max-width: 1500px;
+  margin: auto;
+}
+.cc-controls {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.cc label {
+  display: grid;
+  gap: 8px;
+  font-size: var(--font-lg);
+}
+.cc-controls label {
+  min-width: 220px;
+  flex: 1;
+}
+.cc-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 24px;
+}
+.cc-editor,
+.cc-preview {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 22px;
+}
+.cc h2 {
+  font-size: var(--font-section);
+}
+.cc h3 {
+  font-size: var(--font-section);
+}
+.cc-editor > label {
+  margin-bottom: 16px;
+}
+.cc fieldset {
+  border: 0;
+  padding: 0;
+  margin: 20px 0;
+  max-height: 380px;
+  overflow: auto;
+}
+.cc legend {
+  font-size: var(--font-lg);
+  margin-bottom: 12px;
+}
+.cc .cc-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 0;
+}
+.cc-option input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.cc-option small {
+  display: block;
+  font-size: var(--font-sm);
+  color: var(--text-3);
+}
+.cc-muted {
+  font-size: var(--font-md);
+  color: var(--text-3);
+}
+.cc-message {
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.cc-rail {
+  display: flex;
+  gap: 16px;
+  overflow: auto;
+  scroll-snap-type: x mandatory;
+  padding: 4px 2px 16px;
+}
+.cc-card {
+  flex: 0 0 260px;
+  scroll-snap-align: start;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.cc-art {
+  background: var(--lilac);
+  min-height: 160px;
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  color: var(--ink);
+}
+.cc-card:nth-child(2n) .cc-art {
+  background: var(--mint);
+}
+.cc-card:nth-child(3n) .cc-art {
+  background: var(--butter);
+}
+.cc-art span,
+.cc-art small {
+  font-size: var(--font-sm);
+}
+.cc-art strong {
+  font-size: var(--font-section);
+  line-height: 1.2;
+}
+.cc-card-body {
+  padding: 16px;
+  flex: 1;
+}
+.cc-card-body > b {
+  font-size: var(--font-2xl);
+}
+.cc-card-body p {
+  font-size: var(--font-md);
+  margin: 6px 0;
+  color: var(--text-3);
+}
+.cc-card .k-btn {
+  margin: 12px;
+  min-height: 44px;
+}
+.cc-test {
+  padding: 20px 0;
+}
+.cc-test label {
+  margin: 16px 0;
+}
+.cc-result {
+  background: var(--lilac);
+  border-radius: 16px;
+  padding: 18px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.cc details {
+  margin-top: 12px;
+}
+.cc summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.cc .k-notice {
+  margin: 16px 0;
+}
+.cc .k-chip {
+  white-space: normal;
+}
+.cc textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+@media (max-width: 900px) {
+  .cc-layout {
+    grid-template-columns: 1fr;
+  }
+  .cc-editor,
+  .cc-preview {
+    padding: 16px;
+  }
+  .cc-controls label {
+    min-width: 0;
+    width: 100%;
+  }
+  .cc-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .cc-card {
+    flex-basis: 245px;
+  }
+}

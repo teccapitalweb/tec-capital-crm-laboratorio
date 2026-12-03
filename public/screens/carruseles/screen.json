@@ -1,0 +1,15 @@
+{
+  "id": "carruseles",
+  "title": "Carruseles",
+  "visibility": "live",
+  "nav": {
+    "group": "WhatsApp",
+    "icon": "layers",
+    "label": "Carruseles",
+    "order": 46
+  },
+  "roles": ["admin"],
+  "permission": "templates.manage",
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}

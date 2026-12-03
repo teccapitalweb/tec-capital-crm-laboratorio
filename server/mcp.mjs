@@ -11,6 +11,7 @@ import { bestMatch, normalize } from './ai-provider.mjs';
 import { decideDiscount, matchesDiscountPolicy } from './lib/discount-policy.mjs';
 import { REPLY_SKILLS } from './lib/reply-skills.mjs';
 import { CONSULTORA_TOOLS, createConsultoraTools } from './lib/mcp-consultoras.mjs';
+import { CAROUSEL_TOOLS, createCarouselTools } from './lib/mcp-carousels.mjs';
 
 // Conector MCP para Claude (docs/PLAN_MCP_CLAUDE.md). Un servidor MCP remoto dentro del propio CRM, en POST /mcp (Streamable HTTP, sin estado:
 // cada petición es un JSON-RPC y se contesta con JSON). Claude se conecta con una llave de la API del CRM (`Authorization: Bearer tcw_…`), la misma de
@@ -368,6 +369,7 @@ const BASE_TOOLS = [
 // (server/lib/mcp-proposals.mjs), con el suyo. Y la de preparar la subida de la imagen de un curso
 // (server/lib/mcp-uploads.mjs), con el de configuración.
 export const TOOLS = [
+  ...CAROUSEL_TOOLS,
   ...CONSULTORA_TOOLS,
   ...BASE_TOOLS,
   ...DRAFT_TOOLS,
@@ -1223,6 +1225,7 @@ export function createMcp({
   // Cifras agregadas (sólo lectura) y configuración en borrador: mismas reglas de marca y firma.
   Object.assign(run, createInsightTools({ db, module: name => moduleOf(name), actorOf }).run);
   Object.assign(run, createConfigTools({ db, crm, audit, module: name => moduleOf(name), actorOf, catalogue }).run);
+  Object.assign(run, createCarouselTools({ module: name => moduleOf(name), actorOf }).run);
   // Propuestas que aprueba una persona: el conector sólo propone, lista y retira las pendientes.
   Object.assign(
     run,
