@@ -195,6 +195,36 @@ test('Conversaciones: filtros, estado y herramientas del chat siguen todos a la 
   await expect(page.locator('#send-button')).toHaveCSS('background-color', LIME);
   await expectNiebla(page, 'inbox-chat', testInfo);
 
+  // Las filas independientes deben conservar todas las acciones sin un scroll horizontal oculto.
+  await page.locator('.quick-replies [data-action="tools-more"]').click();
+  const widths = testInfo.project.name === 'escritorio' ? [1920, 1536, 1280, 1024] : [375, 390];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await settled(page);
+    const layout = await page.evaluate(() => {
+      const tools = document.querySelector('.quick-replies');
+      const attention = document.querySelector('.assist-row').getBoundingClientRect();
+      const row = tools.getBoundingClientRect();
+      const send = document.querySelector('#send-button').getBoundingClientRect();
+      const more = document.querySelector('[data-action="chat-info"]').getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        toolsOverflow: tools.scrollWidth - tools.clientWidth,
+        separate: attention.bottom <= row.top + 1,
+        sendVisible: send.bottom <= innerHeight && send.right <= innerWidth,
+        detailsVisible: more.left >= 0 && more.right <= innerWidth,
+      };
+    });
+    expect(layout, `distribución a ${width}px`).toEqual({
+      overflow: 0,
+      toolsOverflow: 0,
+      separate: true,
+      sendVisible: true,
+      detailsVisible: true,
+    });
+    await page.screenshot({ path: testInfo.outputPath(`conversaciones-${width}.png`) });
+  }
+
   watcher.done();
   await teamContext.close();
   await customerContext.close();

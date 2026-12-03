@@ -1,5 +1,7 @@
 # Estado actual del CRM
 
+**Distribución de Conversaciones · local, 2 dic 2026.** Rama `fix/conversaciones-distribucion`: atención separada de herramientas, chips sin recorte, lista adaptable y rejilla corregida en celular. Sólo CSS; conserva acciones y lógica. Maqueta previa y capturas de navegador con datos ficticios; validación de seis anchos. Publicación autorizada por el dueño; comprobar el despliegue de este commit. [Plan](PLAN_ORDEN_CONVERSACIONES.md).
+
 **Devolución del saldo a favor · 2 dic 2026 (v0.34.0, esquema `41+47.3b00feda`).** En el detalle de una transferencia conciliada, contabilidad puede registrar una devolución completa ya realizada en el banco. El comprobante de salida queda identificado por su referencia, importe, persona y hora de registro. El bot puede consultar el estado del excedente del pedido del alumno. El registro conserva el importe de la venta y la inscripción originales.
 
 **Transferencias con excedente · 2 dic 2026 (v0.34.0, esquema `41+47.3b00feda`).** Si el alumno transfirió el precio anterior y el asesor confirmó después una tarifa menor, contabilidad puede conciliar el abono desde el chat o desde el detalle del pedido en Operación → Pagos. Verifica la referencia y el importe en el banco. El CRM registra la tarifa acordada como venta y conserva la diferencia como saldo a favor pendiente del alumno. El enlace anterior sigue desactivado. Las pruebas cubren archivos recibidos antes y después de la cotización, reenvíos y confirmaciones simultáneas.

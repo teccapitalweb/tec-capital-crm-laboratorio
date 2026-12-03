@@ -1,5 +1,7 @@
 # Continuidad para Claude
 
+**Bloque local · 2 dic 2026:** orden adaptable de Conversaciones en `fix/conversaciones-distribucion`; [plan e inventario](docs/PLAN_ORDEN_CONVERSACIONES.md). Cambios de CSS, no del motor. Publicación autorizada por el dueño; comprobar el despliegue de este commit.
+
 Este es el repositorio vigente del CRM de TEC Capital. Lee este archivo antes de modificarlo.
 
 ## Punto de partida

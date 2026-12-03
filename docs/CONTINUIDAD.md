@@ -1,5 +1,9 @@
 # Estado del proyecto y decisiones
 
+## 2 dic 2026 · Orden de Conversaciones (local)
+
+El dueño reportó que los controles no encajan en el chat. Rama `fix/conversaciones-distribucion`: maqueta previa fuera de Git, ajustes exclusivamente en `public/tinta-vistas.css` y prueba de distribución en `test/ui/atencion.spec.mjs`. Conserva todas las acciones; separa atención/materiales y corrige las filas del chat móvil. [Inventario y validación](PLAN_ORDEN_CONVERSACIONES.md). No cambia conversaciones, WhatsApp ni cobros. Publicación autorizada por el dueño; comprobar el despliegue de este commit.
+
 Documento de entrega para continuar el CRM sin depender del historial del chat. Corte original: **30 de octubre de 2026, America/Mexico_City**; se ha ido ampliando con cada bloque. **Lo vigente en una página: [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md).** Este documento es el registro por bloque, con decisiones y evidencia; las secciones más antiguas describen el estado en su fecha.
 
 ## Producto y alcance acordado

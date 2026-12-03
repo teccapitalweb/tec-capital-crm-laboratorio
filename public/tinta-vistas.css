@@ -4570,3 +4570,92 @@ html[data-night] body {
     flex: 0 0 auto;
   }
 }
+
+/* Conversaciones: separar atención y materiales, sin recortar acciones al cambiar de ancho.
+   La maqueta y el inventario están en docs/PLAN_ORDEN_CONVERSACIONES.md. */
+.workspace:not(.customer-skin) .chat-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row {
+  order: 0;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .chat-tools > .assist-row .assist-label {
+  min-width: 0;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workspace:not(.customer-skin) .chat-tools > .quick-replies {
+  order: 1;
+  width: 100%;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 6px;
+}
+.workspace:not(.customer-skin) .chat-chips {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: var(--space-2);
+}
+.workspace:not(.customer-skin) .chat-chips > .chip {
+  max-width: 100%;
+  min-width: 0;
+}
+.workspace:not(.customer-skin) .chat-chips .chip.lilac {
+  max-width: min(460px, 100%);
+}
+.workspace:not(.customer-skin) .chat-chips .chip-stage select {
+  max-width: min(190px, 100%);
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  .workspace:not(.customer-skin) .inbox {
+    grid-template-columns: clamp(280px, 23vw, 340px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  .workspace:not(.customer-skin) .chat,
+  .workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
+    grid-template-rows: auto auto auto auto auto auto minmax(80px, 1fr) auto;
+  }
+  .workspace:not(.customer-skin) .chat.info-closed,
+  .workspace:not(.customer-skin) .chat.info-closed:has(.sum-card[open]) {
+    grid-template-rows: auto auto auto minmax(80px, 1fr) auto;
+  }
+  .workspace:not(.customer-skin) .chat-tools > .quick-replies button,
+  .workspace:not(.customer-skin) .chat-tools > .quick-replies button:hover {
+    flex: 1 0 calc(25% - 6px);
+    min-width: 0;
+    padding: 0 6px;
+    justify-content: center;
+    font-size: var(--font-sm);
+  }
+}
+@media (min-width: 681px) and (max-width: 1100px) {
+  .workspace:not(.customer-skin) .chat,
+  .workspace:not(.customer-skin) .chat:has(.sum-card[open]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto auto minmax(120px, 1fr) auto;
+    grid-template-areas: 'head' 'lc' 'chips' 'ctx' 'sum' 'win' 'hist' 'bottom';
+  }
+  .workspace:not(.customer-skin) .chat.info-closed,
+  .workspace:not(.customer-skin) .chat.info-closed:has(.sum-card[open]) {
+    grid-template-rows: auto auto auto minmax(120px, 1fr) auto;
+    grid-template-areas: 'head' 'lc' 'chips' 'hist' 'bottom';
+  }
+  .workspace:not(.customer-skin) .chat > .lc-bar {
+    justify-self: start;
+    padding-left: 0;
+  }
+}
