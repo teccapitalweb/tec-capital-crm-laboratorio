@@ -91,7 +91,7 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
       throw e;
     }
   }
-  function create(c, user, input) {
+  function create(c, user, input, preview = false, privateConflict = false) {
     const clientRef = text(input.clientRef, 100);
     if (!/^[a-zA-Z0-9-]{16,100}$/.test(clientRef)) throw fail(400, 'Referencia no válida.');
     const again = db
@@ -116,8 +116,10 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
     )
       throw fail(409, 'Este chat ya tiene ' + LIMITS.maxOpenPerConversation + ' citas pendientes.');
     const other = input.allowOverlap === true ? null : clash(user.id, f.startsAt, end);
+    if (other && privateConflict) throw fail(409, 'Ese horario ya está ocupado. Elige otro.');
     if (other)
       throw fail(409, 'Ya tienes «' + other.title + '» a esa hora. Elige otra o confirma que quieres empalmarlas.');
+    if (preview) return f;
     const rem = remind(c, user, f.startsAt, input);
     warning = rem.warning;
     try {
@@ -156,7 +158,7 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
   function dropReminder(r, why) {
     if (r.reminder_id) scheduled.cancelSystem(r.reminder_id, why);
   }
-  function edit(user, id, input) {
+  function edit(user, id, input, preview = false, privateConflict = false) {
     const { r, c } = mine(user, id);
     if (r.state !== 'scheduled') throw fail(409, 'Esta cita ya no está pendiente.');
     if (!Number.isInteger(input.expectedRevision) || input.expectedRevision !== r.revision)
@@ -168,8 +170,10 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
       input.allowOverlap === true || (!moved && f.duration === r.duration_min)
         ? null
         : clash(r.owner_id, f.startsAt, f.startsAt + f.duration * 60000, r.id); // cambiar el título no vuelve a juzgar un empalme ya aceptado
+    if (other && privateConflict) throw fail(409, 'Ese horario ya está ocupado. Elige otro.');
     if (other)
       throw fail(409, 'Ya tienes «' + other.title + '» a esa hora. Elige otra o confirma que quieres empalmarlas.');
+    if (preview) return f;
     let reminderId = r.reminder_id;
     if (moved || input.reminder) {
       dropReminder(r, 'La cita cambió de hora o de recordatorio.');
@@ -186,12 +190,13 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
     ).run(f.title, f.startsAt, f.duration, f.kind, f.place || null, f.notes || null, reminderId, now(), id, r.revision);
     return { item: view(row(id), user), warning };
   }
-  function setState(user, id, state) {
+  function setState(user, id, state, preview = false) {
     const { r } = mine(user, id);
     if (r.state !== 'scheduled') throw fail(409, 'Esta cita ya no está pendiente.');
     if (!['done', 'no_show', 'cancelled'].includes(state)) throw fail(400, 'Estado no válido.');
     if (state !== 'cancelled' && r.starts_at > now())
       throw fail(409, 'La cita todavía no empieza. Si ya no va a ocurrir, cancélala.');
+    if (preview) return { state };
     transaction(db, () => {
       db.prepare(
         "UPDATE appointments SET state=?,revision=revision+1,updated_at=? WHERE id=? AND state='scheduled'",
@@ -344,5 +349,36 @@ export function createAppointments({ db, crm, accessConversation, scheduled, bro
     }
     throw fail(405, 'Método no permitido.');
   }
-  return { handle, tick, list, mineList, range };
+  // Same validation as the calendar. Never schedule or cancel a customer reminder from MCP.
+  function manage(user, brand, action, input, preview) {
+    if (input.reminder || input.allowOverlap) throw fail(400, 'No se permiten recordatorios ni empalmes.');
+    let result;
+    if (action === 'crear_cita') {
+      const c = accessConversation(input.conversationId, user);
+      if (c.brand_id !== brand) throw fail(404, 'Chat no disponible.');
+      result = create(c, user, input, preview, true);
+    } else {
+      const { r, c } = mine(user, input.id);
+      if (r.brand_id !== brand || c.brand_id !== brand) throw fail(404, 'Cita no disponible.');
+      if (r.revision !== input.expectedRevision) throw fail(409, 'Cambió la cita.');
+      if (
+        r.reminder_id &&
+        db.prepare('SELECT state FROM scheduled_messages WHERE id=?').get(r.reminder_id)?.state === 'pending'
+      )
+        throw fail(409, 'La cita tiene un recordatorio pendiente. Revísalo antes de modificarla.');
+      if (action === 'editar_cita') result = edit(user, r.id, input, preview, true);
+      else if (action === 'cerrar_cita') result = { item: setState(user, r.id, input.state, preview) };
+      else throw fail(400, 'Acción de agenda desconocida.');
+    }
+    if (!preview) {
+      audit(
+        user,
+        'appointment.' + (action === 'crear_cita' ? 'create' : action === 'editar_cita' ? 'edit' : input.state),
+        result.item.id,
+      );
+      broadcast('conversation', result.item.conversationId);
+    }
+    return result;
+  }
+  return { handle, tick, list, mineList, range, manage };
 }

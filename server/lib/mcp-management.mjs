@@ -1,5 +1,6 @@
 // Closed, discoverable operations. No caller-supplied SQL, routes, brand, actor or state.
 // Preparations persist across restarts. Execution claims one command before calling the existing service.
+import { OFFICE_ACTIONS, OFFICE_READS, OFFICE_FILTERS, officeScopes, officeService } from './mcp-office.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail } from '../app/http.mjs';
 import { transaction } from '../database.mjs';
@@ -54,6 +55,7 @@ const attributeFields = {
 const ownerFields = { ownerId: id, dueAt: stamp };
 
 export const MANAGEMENT_ACTIONS = {
+  ...OFFICE_ACTIONS,
   crear_actualizar_contacto: op(
     'Crear o actualizar un contacto por teléfono, sin duplicarlo',
     contactFields,
@@ -318,35 +320,54 @@ export const MANAGEMENT_ROUTES = Object.values(MANAGEMENT_ACTIONS)
   });
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+const configs = {
+  asesores: [null, null, null, 'inbox.assign'],
+  contactos: ['contacts', 'id,name,phone,email,updated_at', 'contacts', 'contacts.view'],
+  oportunidades: [
+    'opportunities',
+    'id,contact_id,course_id,edition_id,stage,owner_id,lost_reason,revision',
+    'contacts',
+    'sales.opportunities',
+  ],
+  tareas: ['tasks', 'id,opportunity_id,title,owner_id,due_at,status,revision', 'contacts', 'sales.opportunities'],
+  campos: [
+    'contact_attributes',
+    'id,key,label,type,options,status,revision,personal',
+    null,
+    'contacts.attributes.manage',
+  ],
+  listas: ['audiences', 'id,name,kind,role,revision,archived_at', null, 'audiences.edit'],
+  etiquetas: ['contact_tags', 'id,name,color', null, 'contacts.edit'],
+  conversaciones: [
+    'conversations',
+    'id,course_id,status,assigned_to,bot_enabled,updated_at',
+    'conversations',
+    'inbox.view',
+  ],
+};
+const readEntities = [...OFFICE_READS, ...Object.keys(configs)];
 export const MANAGEMENT_TOOLS = [
   {
     name: 'capacidades_crm',
     scope: null,
     annotations: { ...read, title: 'Capacidades y permisos reales del CRM' },
     description:
-      'Inventario de herramientas, operaciones administrativas, permisos disponibles y límites. No modifica nada.',
+      'Inventario de herramientas, consultas, operaciones administrativas, permisos disponibles y límites. No modifica nada.',
     inputSchema: obj({}),
   },
   {
     name: 'consultar_gestion_crm',
     scope: 'crm_manage',
+    additionalScopes: ['finance_read'],
     annotations: { ...read, title: 'Consultar registros de gestión' },
     description:
-      'Lista registros de ESTA marca con identificadores y revisiones. Contactos, oportunidades y tareas requieren contacts; conversaciones requieren conversations. Paginación hasta 100 por página.',
+      'Lista registros de ESTA marca con identificadores y revisiones. Contactos, oportunidades y tareas requieren contacts; conversaciones requieren conversations. Agenda admite desde/hasta en milisegundos Unix y conversacionId. disponibilidad requiere desde, hasta (máximo siete días) y duracionMin, devuelve hasta 25 opciones del administrador cada 15 minutos sin reservar. Horarios admite en para probar un instante. historial_macro exige registroId. simular_macro usa registroId y conversacionId para mostrar acciones y texto sin ejecutar, incluso apagada. Requiere config_drafts, conversations, contacts y editions. Movimientos y comisiones requieren finance_read. Pauta usa centavos. Paginación hasta 100 por página.',
     inputSchema: obj(
       {
-        entidad: choice([
-          'contactos',
-          'oportunidades',
-          'tareas',
-          'campos',
-          'listas',
-          'etiquetas',
-          'asesores',
-          'conversaciones',
-        ]),
+        entidad: choice(readEntities),
         limite: { type: 'integer', minimum: 1, maximum: 100 },
-        despuesDe: id,
+        despuesDe: str(160),
+        ...OFFICE_FILTERS,
       },
       ['entidad'],
     ),
@@ -354,7 +375,7 @@ export const MANAGEMENT_TOOLS = [
   {
     name: 'preparar_operacion_crm',
     scope: 'crm_manage',
-    additionalScopes: ['contacts_write', 'consent_write'],
+    additionalScopes: ['contacts_write', 'consent_write', 'operations_write'],
     annotations: { ...write, destructiveHint: false, title: 'Preparar un cambio de gestión sin aplicarlo' },
     description:
       'Consulta capacidades_crm para el esquema exacto de cada acción. Valida marca y permisos y guarda una vista previa durante 15 minutos. No aplica el cambio. Usa la misma referencia en reintentos.',
@@ -382,12 +403,26 @@ export const MANAGEMENT_TOOLS = [
   },
 ];
 
-export function createManagementTools({ db, crm, contacts, operations, module, actorOf, has, audit, invalid, tools }) {
+export function createManagementTools({
+  db,
+  crm,
+  contacts,
+  operations,
+  appointments,
+  ads,
+  module,
+  actorOf,
+  has,
+  audit,
+  invalid,
+  tools,
+}) {
   const access = createAccess({ db, crm });
   const caller = createRouteCaller({ routes: MANAGEMENT_ROUTES, module, services: { crm, contacts, operations } });
   const need = (key, scope) => {
     if (!has(key, scope)) throw fail(403, `Falta el permiso ${scope}.`);
   };
+  const office = officeService({ db, operations, appointments, ads, invalid, access, need });
   const spec = name => (Object.hasOwn(MANAGEMENT_ACTIONS, name) ? MANAGEMENT_ACTIONS[name] : null);
   function authorize(key, action) {
     need(key, 'crm_manage');
@@ -412,7 +447,7 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
         const row = db.prepare(`SELECT * FROM ${table} WHERE id=? AND brand_id=?`).get(entityId, key.brand_id);
         if (!row) throw fail(404, 'Registro no disponible en esta marca.');
         out.push([table, entityId, hash(row)]);
-        if (table === 'conversations') {
+        if (table === 'conversations' && !action.office) {
           const state = db.prepare('SELECT * FROM service_state WHERE conversation_id=?').get(entityId);
           if ((state?.revision ?? 1) !== input.expectedRevision)
             throw fail(409, 'Cambió la atención del chat: consulta su revisión.');
@@ -453,6 +488,10 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
       if (!owner || owner.disabled || !['admin', 'agent'].includes(owner.role) || !crm.canBrand(owner, key.brand_id))
         throw fail(404, 'El responsable no está disponible en esta marca.');
     }
+    if (action.office) {
+      const preview = office.run(key, actorOf(key), action.office, input, true, randomUUID());
+      out.push(['preview', key.brand_id, preview]);
+    }
     return encode(out);
   }
   function own(key, operationId) {
@@ -469,8 +508,10 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
     operacionId: row.id,
     accion: row.action,
     cambio: JSON.parse(row.input),
+    vistaPrevia: JSON.parse(row.snapshot).find(x => x[0] === 'preview')?.[2] ?? null,
+    permisoParaAplicar: spec(row.action)?.applyScope ?? null,
     entidades: JSON.parse(row.snapshot)
-      .filter(x => !['service_state', 'conversation_opportunities'].includes(x[0]))
+      .filter(x => !['service_state', 'conversation_opportunities', 'preview'].includes(x[0]))
       .map(([tipo, id]) => ({ tipo, id })),
     efecto: spec(row.action)?.label,
     estado: row.state,
@@ -491,11 +532,21 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
           disponible: !t.scope || has(key, t.scope),
           lectura: t.annotations?.readOnlyHint === true,
         })),
+        consultas: readEntities.map(entidad => {
+          const permisos = [
+            'crm_manage',
+            ...(OFFICE_READS.includes(entidad) ? officeScopes(entidad) : [configs[entidad][2]].filter(Boolean)),
+          ];
+          return { entidad, permisos, disponible: permisos.every(scope => has(key, scope)) };
+        }),
         operaciones: Object.entries(MANAGEMENT_ACTIONS).map(([name, a]) => ({
           accion: name,
           efecto: a.label,
-          permisos: ['crm_manage', ...(a.scopes ?? [])],
-          disponible: ['crm_manage', ...(a.scopes ?? [])].every(s => has(key, s)),
+          permisos: ['crm_manage', ...(a.scopes ?? []), ...(a.applyScope ? [a.applyScope] : [])],
+          puedePreparar: ['crm_manage', ...(a.scopes ?? [])].every(s => has(key, s)),
+          disponible: ['crm_manage', ...(a.scopes ?? []), ...(a.applyScope ? [a.applyScope] : [])].every(s =>
+            has(key, s),
+          ),
           datos: a.schema,
         })),
         limites: [
@@ -509,30 +560,9 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
     },
     consultar_gestion_crm(key, a) {
       const actor = actorOf(key);
-      const configs = {
-        contactos: ['contacts', 'id,name,phone,email,updated_at', 'contacts', 'contacts.view'],
-        oportunidades: [
-          'opportunities',
-          'id,contact_id,course_id,edition_id,stage,owner_id,lost_reason,revision',
-          'contacts',
-          'sales.opportunities',
-        ],
-        tareas: ['tasks', 'id,opportunity_id,title,owner_id,due_at,status,revision', 'contacts', 'sales.opportunities'],
-        campos: [
-          'contact_attributes',
-          'id,key,label,type,options,status,revision,personal',
-          null,
-          'contacts.attributes.manage',
-        ],
-        listas: ['audiences', 'id,name,kind,role,revision,archived_at', null, 'audiences.edit'],
-        etiquetas: ['contact_tags', 'id,name,color', null, 'contacts.edit'],
-        conversaciones: [
-          'conversations',
-          'id,course_id,status,assigned_to,bot_enabled,updated_at',
-          'conversations',
-          'inbox.view',
-        ],
-      };
+      if (OFFICE_READS.includes(a.entidad)) return office.query(key, actor, a);
+      if (Object.keys(OFFICE_FILTERS).some(field => a[field] !== undefined))
+        throw fail(400, 'Filtro no válido para esta consulta.');
       const max = a.limite ?? 50;
       if (a.entidad === 'asesores') {
         access.require(actor, 'inbox.assign', key.brand_id);
@@ -604,6 +634,7 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
       const action = spec(initial.action),
         actor = authorize(key, action),
         input = JSON.parse(initial.input);
+      if (action.applyScope) need(key, action.applyScope);
       transaction(db, () => {
         const row = own(key, initial.id);
         if (row.state !== 'prepared')
@@ -623,6 +654,7 @@ export function createManagementTools({ db, crm, contacts, operations, module, a
       };
       try {
         const { id, ...body } = input;
+        if (action.office) return finish(office.run(key, actor, action.office, input, false, initial.id));
         if (action.contact)
           return transaction(db, () =>
             finish(module('api-write').connectorContact(key, actor, action.contact, body, id)),

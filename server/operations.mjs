@@ -456,9 +456,17 @@ export function createOperations({
       },
     };
   }
-  function macroPlan(c, m, u) {
+  function simulateMacro(user, brand, macroId, conversationId) {
+    const c = db.prepare('SELECT * FROM conversations WHERE brand_id=? AND id=?').get(brand, conversationId);
+    const m = db.prepare('SELECT * FROM macros WHERE brand_id=? AND id=?').get(brand, macroId);
+    if (!c || !m || opportunity(c)?.brand_id !== brand)
+      throw fail(404, 'Macro o conversación no disponible en esta marca.');
+    return macroPlan(c, m, user, true);
+  }
+  function macroPlan(c, m, u, simulate = false) {
     editable(c, u);
-    if (!m.enabled || m.brand_id !== c.brand_id) throw fail(409, 'La macro no está activa para esta marca.');
+    if ((!simulate && !m.enabled) || m.brand_id !== c.brand_id)
+      throw fail(409, 'La macro no está activa para esta marca.');
     const o = opportunity(c);
     if (!o || closed(o.stage)) throw fail(409, 'Reabre la oportunidad antes de aplicar una macro.');
     const a = JSON.parse(m.actions),
@@ -467,6 +475,21 @@ export function createOperations({
     if (a.stage && order.indexOf(a.stage) < order.indexOf(o.stage))
       throw fail(409, 'Esta macro haría retroceder la etapa comercial.');
     if (!capacity(c, u.id)) throw fail(409, 'Alcanzaste tu límite de conversaciones abiertas.');
+    // Return before state(c), which can initialize service state, and never issue an execution token.
+    if (simulate)
+      return {
+        marca: c.brand_id,
+        simulacion: true,
+        ejecutada: false,
+        activa: !!m.enabled,
+        macroId: m.id,
+        revision: m.revision,
+        conversacionId: c.id,
+        asignariaAlAsesor: u.id,
+        acciones: a,
+        enviariaMensaje: !!prepared,
+        texto: prepared?.text ?? null,
+      };
     const token = hash({
       macro: m.id,
       revision: m.revision,
@@ -542,50 +565,7 @@ export function createOperations({
       }
       if (req.method === 'PATCH') {
         const input = await body(req);
-        admin(user);
-        const p = settings(config[1]);
-        check(p, input);
-        let hours;
-        try {
-          hours = validateHours(input.hours, text(input.timezone, 80));
-        } catch (e) {
-          throw fail(400, e.message);
-        }
-        if (hours.reduce((n, h) => n + (h ? h[1] - h[0] : 0), 0) < 60)
-          throw fail(400, 'Configura al menos una hora de atención a la semana.');
-        const ids = [...new Set(Array.isArray(input.memberIds) ? input.memberIds : [])];
-        for (const id of ids)
-          if (!crm.canBrand(userBy(id), config[1])) throw fail(400, 'Un asesor elegido no tiene acceso a la marca.');
-        if (input.routingEnabled === true && !ids.length)
-          throw fail(400, 'Elige al menos un asesor para activar el reparto.');
-        let holidays;
-        try {
-          holidays = validateHolidays(input.holidays, now()) ?? p.holidays;
-        } catch (e) {
-          throw fail(400, e.message);
-        }
-        const first = integer(input.firstMinutes, 1, 480, 'Primera respuesta'),
-          next = integer(input.nextMinutes, 1, 480, 'Siguiente respuesta');
-        transaction(db, () => {
-          db.prepare(
-            'INSERT INTO operation_settings(brand_id,routing_enabled,sla_enabled,timezone,hours,member_ids,first_minutes,next_minutes,revision,updated_at,holidays) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(brand_id) DO UPDATE SET holidays=excluded.holidays,routing_enabled=excluded.routing_enabled,sla_enabled=excluded.sla_enabled,timezone=excluded.timezone,hours=excluded.hours,member_ids=excluded.member_ids,first_minutes=excluded.first_minutes,next_minutes=excluded.next_minutes,revision=excluded.revision,updated_at=excluded.updated_at',
-          ).run(
-            config[1],
-            input.routingEnabled === true ? 1 : 0,
-            input.slaEnabled === true ? 1 : 0,
-            input.timezone,
-            JSON.stringify(hours),
-            JSON.stringify(ids),
-            first,
-            next,
-            p.revision + 1,
-            now(),
-            JSON.stringify(holidays),
-          );
-          event({ brand_id: config[1] }, user, 'settings', { previous: p, next: settings(config[1]) });
-        });
-        change({ brand_id: config[1] });
-        json(res, 200, { settings: settings(config[1]) });
+        json(res, 200, { settings: saveSettings(user, config[1], input) });
         return true;
       }
     }
@@ -846,61 +826,126 @@ export function createOperations({
     }
     if (macro && ['POST', 'PATCH'].includes(req.method)) {
       const input = await body(req);
-      admin(user);
-      const old = macro[1] ? scoped('macros', macro[1], user) : null;
-      if (old) check(old, input);
-      const brand = old?.brand_id || input.brandId;
-      requireBrand(user, brand);
-      const a = input.actions || {},
-        title = text(input.title, 120),
-        template = a.templateId ? scoped('content_templates', a.templateId, user) : null;
-      if (
-        !title ||
-        (template && template.brand_id !== brand) ||
-        (a.stage && !['nuevo', 'interesado', 'inscripcion'].includes(a.stage))
-      )
-        throw fail(400, 'Revisa el nombre, plantilla y etapa.');
-      if (input.enabled === true && template && template.status !== 'approved')
-        throw fail(400, 'Aprueba la plantilla antes de activar la macro.');
-      const actions = {
-        templateId: template?.id || null,
-        stage: a.stage || null,
-        taskTitle: text(a.taskTitle, 180),
-        delayMinutes: a.taskTitle ? integer(a.delayMinutes, 1, 525600, 'Plazo de tarea') : null,
-        note: text(a.note, 2000),
-      };
-      if (!actions.templateId && !actions.stage && !actions.taskTitle && !actions.note)
-        throw fail(400, 'Configura al menos una acción.');
-      const id = old?.id || randomUUID(),
-        revision = (old?.revision || 0) + 1;
-      transaction(db, () => {
-        db.prepare(
-          'INSERT INTO macros VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,actions=excluded.actions,enabled=excluded.enabled,revision=excluded.revision,updated_at=excluded.updated_at',
-        ).run(
-          id,
-          brand,
-          title,
-          JSON.stringify(actions),
-          input.enabled === true ? 1 : 0,
-          revision,
-          user.id,
-          old?.created_at || now(),
-          now(),
-        );
-        db.prepare('INSERT INTO macro_versions VALUES(?,?,?,?,?)').run(
-          id,
-          revision,
-          JSON.stringify({ title, actions, enabled: input.enabled === true }),
-          user.id,
-          now(),
-        );
-        event({ brand_id: brand }, user, 'macro.saved', { macroId: id, revision, title });
-      });
-      change({ brand_id: brand });
-      json(res, old ? 200 : 201, { id, revision });
+      json(res, macro[1] ? 200 : 201, saveMacro(user, macro[1], input));
       return true;
     }
     throw fail(404, 'Acción de operación no disponible.');
   }
-  return { handle, message, requestHuman, reset, reconcile, settings, state, assign, useCustomerWaiting };
+  function saveSettings(user, brand, input, preview = false) {
+    requireBrand(user, brand);
+    admin(user);
+    const p = settings(brand);
+    check(p, input);
+    let hours;
+    try {
+      hours = validateHours(input.hours, text(input.timezone, 80));
+    } catch (e) {
+      throw fail(400, e.message);
+    }
+    if (hours.reduce((n, h) => n + (h ? h[1] - h[0] : 0), 0) < 60)
+      throw fail(400, 'Configura al menos una hora de atención a la semana.');
+    const ids = [...new Set(Array.isArray(input.memberIds) ? input.memberIds : [])];
+    for (const id of ids)
+      if (!crm.canBrand(userBy(id), brand)) throw fail(400, 'Un asesor elegido no tiene acceso a la marca.');
+    if (input.routingEnabled === true && !ids.length)
+      throw fail(400, 'Elige al menos un asesor para activar el reparto.');
+    let holidays;
+    try {
+      holidays = validateHolidays(input.holidays, now()) ?? p.holidays;
+    } catch (e) {
+      throw fail(400, e.message);
+    }
+    const first = integer(input.firstMinutes, 1, 480, 'Primera respuesta'),
+      next = integer(input.nextMinutes, 1, 480, 'Siguiente respuesta');
+    if (preview) return { timezone: input.timezone, hours, holidays, revision: p.revision };
+    transaction(db, () => {
+      db.prepare(
+        'INSERT INTO operation_settings(brand_id,routing_enabled,sla_enabled,timezone,hours,member_ids,first_minutes,next_minutes,revision,updated_at,holidays) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(brand_id) DO UPDATE SET holidays=excluded.holidays,routing_enabled=excluded.routing_enabled,sla_enabled=excluded.sla_enabled,timezone=excluded.timezone,hours=excluded.hours,member_ids=excluded.member_ids,first_minutes=excluded.first_minutes,next_minutes=excluded.next_minutes,revision=excluded.revision,updated_at=excluded.updated_at',
+      ).run(
+        brand,
+        input.routingEnabled === true ? 1 : 0,
+        input.slaEnabled === true ? 1 : 0,
+        input.timezone,
+        JSON.stringify(hours),
+        JSON.stringify(ids),
+        first,
+        next,
+        p.revision + 1,
+        now(),
+        JSON.stringify(holidays),
+      );
+      event({ brand_id: brand }, user, 'settings', { previous: p, next: settings(brand) });
+    });
+    change({ brand_id: brand });
+    return settings(brand);
+  }
+  function saveMacro(user, macroId, input, preview = false) {
+    admin(user);
+    const old = macroId ? scoped('macros', macroId, user) : null;
+    if (old) check(old, input);
+    const brand = old?.brand_id || input.brandId;
+    requireBrand(user, brand);
+    const a = input.actions || {},
+      title = text(input.title, 120),
+      template = a.templateId ? scoped('content_templates', a.templateId, user) : null;
+    if (
+      !title ||
+      (template && template.brand_id !== brand) ||
+      (a.stage && !['nuevo', 'interesado', 'inscripcion'].includes(a.stage))
+    )
+      throw fail(400, 'Revisa el nombre, plantilla y etapa.');
+    if (input.enabled === true && template && template.status !== 'approved')
+      throw fail(400, 'Aprueba la plantilla antes de activar la macro.');
+    const actions = {
+      templateId: template?.id || null,
+      stage: a.stage || null,
+      taskTitle: text(a.taskTitle, 180),
+      delayMinutes: a.taskTitle ? integer(a.delayMinutes, 1, 525600, 'Plazo de tarea') : null,
+      note: text(a.note, 2000),
+    };
+    if (!actions.templateId && !actions.stage && !actions.taskTitle && !actions.note)
+      throw fail(400, 'Configura al menos una acción.');
+    if (preview) return { title, actions, enabled: input.enabled === true };
+    const id = old?.id || randomUUID(),
+      revision = (old?.revision || 0) + 1;
+    transaction(db, () => {
+      db.prepare(
+        'INSERT INTO macros VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,actions=excluded.actions,enabled=excluded.enabled,revision=excluded.revision,updated_at=excluded.updated_at',
+      ).run(
+        id,
+        brand,
+        title,
+        JSON.stringify(actions),
+        input.enabled === true ? 1 : 0,
+        revision,
+        user.id,
+        old?.created_at || now(),
+        now(),
+      );
+      db.prepare('INSERT INTO macro_versions VALUES(?,?,?,?,?)').run(
+        id,
+        revision,
+        JSON.stringify({ title, actions, enabled: input.enabled === true }),
+        user.id,
+        now(),
+      );
+      event({ brand_id: brand }, user, 'macro.saved', { macroId: id, revision, title });
+    });
+    change({ brand_id: brand });
+    return { id, revision };
+  }
+  return {
+    saveSettings,
+    simulateMacro,
+    saveMacro,
+    handle,
+    message,
+    requestHuman,
+    reset,
+    reconcile,
+    settings,
+    state,
+    assign,
+    useCustomerWaiting,
+  };
 }

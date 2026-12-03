@@ -366,21 +366,6 @@ const replies = createReplies({
 // Estado de la IA para administración (server/ai-status.mjs): proveedor, clave (sí/no), gasto del mes y qué falta por marca; sin secretos.
 const aiStatus = createAiStatus({ db, crm, provider: aiProvider, json });
 // WhatsApp real (server/whatsapp.mjs): entrantes de Meta -> cliente, conversacion y mensaje; salientes de conversaciones reales. Apagado sin CHANNEL_CONNECTOR=meta.
-const mcp = createMcp({
-  db,
-  crm,
-  contacts,
-  operations,
-  catalogue,
-  coordination,
-  replies,
-  integrations,
-  body,
-  json,
-  audit,
-  rate,
-  version,
-});
 const whatsapp = createWhatsApp({
   db,
   crm,
@@ -427,6 +412,23 @@ const scheduled = createScheduled({
 });
 // Agenda de citas (server/appointments.mjs): se agendan desde el chat, con recordatorio opcional al cliente (un mensaje programado) y aviso a quien la lleva.
 const appointments = createAppointments({ db, crm, accessConversation, scheduled, broadcast, body, json, audit, rate }); // conocimiento por lote (borradores), sólo administración
+const mcp = createMcp({
+  db,
+  crm,
+  contacts,
+  operations,
+  appointments,
+  ads,
+  catalogue,
+  coordination,
+  replies,
+  integrations,
+  body,
+  json,
+  audit,
+  rate,
+  version,
+});
 // Banco de evaluación (server/evaluation.mjs): casos esperados del motor, ejecutados con la simulación sin efectos.
 const evaluation = createEvaluation({ db, crm, replies, provider: aiProvider, body, json, audit });
 // El conector puede añadir casos al banco de evaluación (proponer_caso_evaluacion); se crea después del conector.

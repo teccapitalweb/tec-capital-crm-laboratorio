@@ -1,5 +1,29 @@
 # Gestión del CRM por MCP — 3 de diciembre de 2026
 
+## Agenda, macros y horarios · ampliación local pendiente de publicación
+
+El conector conserva 97 herramientas. Dentro de ellas, la gestión pasa de 29 a 36 operaciones y de 8 a 24 consultas. `capacidades_crm` devuelve los permisos de cada consulta y distingue la posibilidad de preparar una operación de la de aplicarla. El servidor vuelve a comprobar la cuenta administradora, la marca y los registros al atender la solicitud.
+
+| Petición | Cómo resolverla por MCP | Efecto |
+| --- | --- | --- |
+| Busca media hora esta semana | Consultar `disponibilidad` con `desde`, `hasta` en milisegundos Unix y `duracionMin` | Hasta 25 opciones del administrador en intervalos de 15 minutos. Comprueba la duración completa, zona, festivos y empalmes personales, sin revelar otras agendas ni reservar. Máximo siete días por búsqueda. |
+| Revisa o mueve una cita | Consultar `agenda` por intervalo o conversación. Preparar `crear_cita`, `editar_cita` o `cerrar_cita` | Al confirmar, guarda la cita o su estado. Puede haber avisos internos. La vista previa indica si cabe en horario. Bloquea empalmes nuevos y cambios con recordatorios pendientes. |
+| Prepara una respuesta con seguimiento | `crear_macro` o `editar_macro`, con título y acciones completas. Consultar `macros` e `historial_macro` | Guarda apagada y conserva las versiones. Sólo edita macros apagadas. Para recuperar una versión se pueden reutilizar su título y acciones con la revisión actual. |
+| Enséñame cómo se vería | Consultar `simular_macro` con `registroId` de macro y `conversacionId` | Muestra el texto de la plantilla aprobada para ese curso y canal, la asignación prevista y las acciones. No escribe en el chat, crea tareas ni entrega una autorización de ejecución. |
+| ¿Abrimos el lunes festivo? | Consultar `horarios` con `en`. Preparar `actualizar_horario` con la revisión, los cambios y `probarEn` | Compara calendario actual y propuesto. Si se envían semana o festivos, cada lista sustituye a la anterior. Omitir una lista la conserva. Ejecutar modifica el horario vigente y mantiene reparto y objetivos. |
+| Revisa la pauta | Consultar `pauta` y `decisiones_pauta`. Preparar `registrar_pauta` por edición y día | Guarda el acumulado de centavos y mensajes del día al confirmar. No contrata publicidad ni cambia campañas externas. |
+
+También hay consulta por marca de equipo, inscripciones, estado de comprobantes, certificados, mensajes programados, solicitudes de canal, movimientos y comisiones. Las consultas omiten archivos de comprobantes, códigos de verificación, texto de envíos programados y credenciales.
+
+### Permisos y prueba después del despliegue
+
+- Agenda requiere `crm_manage`, `contacts` y `conversations`. Macros y horarios usan `crm_manage` y `config_drafts`. La simulación también necesita `contacts`, `conversations` y `editions`.
+- Los dos permisos nuevos son opcionales y explícitos. `operations_write` permite aplicar el calendario o registrar pauta con los permisos base correspondientes. `finance_read` permite consultar comisiones y, junto con `orders`, movimientos. Ninguno permite liquidar ni cobrar.
+- Para comprobar el despliegue sin cambios, leer `capacidades_crm`, `horarios`, `disponibilidad`, `agenda` y `macros`. Comprobar los permisos antes de consultar datos. Mantener las pruebas de escritura en la base temporal. Conservar el 4444 sólo para GlobalVet.
+- Pendientes de cobertura completa quedan recordatorios y envíos, gestión de aliados de toda la empresa, altas y permisos del equipo, intervención en canales externos, emisión de certificados, conciliación y liquidaciones. Las funciones de consulta no conceden estas acciones.
+
+## Entrega anterior publicada en 632d480
+
 La revisión comparó las 90 herramientas anteriores de `server/mcp.mjs` con los servicios de CRM, catálogo, contactos, operación y los módulos de `server/modules`. Esta entrega añade siete herramientas: 97 en total. El registro cerrado de gestión permite 29 operaciones y la ejecución confirmada reutiliza las 12 acciones del módulo de propuestas. No equivale a exponer todas las rutas HTTP del CRM.
 
 ## Cobertura revisada

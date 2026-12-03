@@ -305,7 +305,7 @@ export function createAds({ db, crm, body, json, audit, now = Date.now }) {
       }),
     };
   }
-  function saveCaptures(user, input) {
+  function saveCaptures(user, input, preview = false) {
     requireAds(user);
     const t = today(),
       day = text(input.day, 10) || t;
@@ -332,6 +332,7 @@ export function createAds({ db, crm, body, json, audit, now = Date.now }) {
       if (launched && (!isKey(launched) || launched > t)) throw fail(400, 'La fecha de lanzamiento no es válida.');
       return { id: e.id, spend: Math.round(spend * 100), messages, launched };
     });
+    if (preview) return prepared.length;
     transaction(db, () => {
       for (const r of prepared) {
         db.prepare(
@@ -653,5 +654,5 @@ export function createAds({ db, crm, body, json, audit, now = Date.now }) {
     }
     throw fail(404, 'Ruta de Pauta no encontrada.');
   }
-  return { handle, access, overview };
+  return { handle, access, overview, saveCaptures };
 }

@@ -24,8 +24,12 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const API_VERSION = '1';
 export const SUBSCRIBER = 'webhooks.out';
 export const SCOPES = {
+  finance_read:
+    'Consultar movimientos y comisiones de la marca por MCP (importes y estados, sin liquidar ni modificar pagos)',
+  operations_write:
+    'Aplicar cambios de horario y festivos o registrar cifras de pauta en el CRM. No modifica campañas en Meta.',
   crm_manage:
-    'Gestionar contactos, seguimiento, listas, campos y pausas por MCP con vista previa (no envía mensajes, cobra ni modifica números)',
+    'Gestionar contactos, seguimiento, citas sin recordatorios, macros apagadas, listas, campos y pausas por MCP con vista previa (no envía mensajes, cobra ni modifica números)',
   crm_publish:
     'Ejecutar propuestas propias por MCP: publicar, aprobar o activar contenido y automatizaciones, sólo con confirmación explícita del cambio',
   consultora_drafts:
@@ -58,6 +62,8 @@ export const SCOPES = {
 };
 // Lectura o escritura de cada permiso, para agruparlos en pantalla y en /api/v1/me.
 export const SCOPE_KINDS = Object.freeze({
+  finance_read: 'read',
+  operations_write: 'write',
   crm_manage: 'write',
   crm_publish: 'write',
   consultora_drafts: 'write',
