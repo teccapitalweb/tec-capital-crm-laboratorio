@@ -26,6 +26,17 @@ export default {
         .get(input.editionId, input.courseId, brand);
       if (!course || !edition) throw fail(404, 'El curso o la edición no pertenece a esta marca.');
       const info = catalogue.info(course.id, edition.id);
+      const images = repo.flyers(brand, course.id, edition.id).map(f => ({
+        source: 'catalogue',
+        flyerId: f.id,
+        fileId: f.file_id,
+        revision: f.revision,
+        filename: f.filename,
+        fileUrl: '/api/library/files/' + f.file_id,
+        availability: catalogue.flyerState(f),
+      }));
+      // A stale flyer is an explicitly marked review reference, never sendable content.
+      const image = images.find(f => f.availability === 'Listo para enviar') || images[0] || null;
       return {
         courseId: course.id,
         editionId: edition.id,
@@ -38,7 +49,8 @@ export default {
         location: edition.location,
         unavailable: info.reason || '',
         button: 'Me interesa',
-        imagePending: true,
+        image,
+        imagePending: !image,
       };
     }
     function view(item) {
@@ -49,7 +61,11 @@ export default {
         cannotSend: true,
         warnings: [
           'Borrador de tarjetas: envíos deshabilitados.',
-          'Faltan las imágenes y la preparación de la plantilla para Meta.',
+          'La plantilla para Meta sigue pendiente. Revisa la fecha y el precio impresos en cada imagen.',
+          ...cards.filter(c => !c.image).map(c => c.title + ': sin flyer aprobado para esta edición en Catálogo.'),
+          ...cards
+            .filter(c => c.image && c.image.availability !== 'Listo para enviar')
+            .map(c => c.title + ': flyer de referencia — ' + c.image.availability + '. No está listo para enviar.'),
           ...cards.filter(c => c.unavailable).map(c => c.title + ': ' + c.unavailable),
         ],
       };

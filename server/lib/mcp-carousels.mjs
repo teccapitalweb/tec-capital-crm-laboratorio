@@ -18,13 +18,13 @@ export const CAROUSEL_TOOLS = [
   tool(
     'listar_carruseles',
     'Consultar carruseles en borrador',
-    'Lista los carruseles guardados de esta marca. No son plantillas aprobadas ni envíos activos.',
+    'Lista los carruseles guardados de esta marca. Cada tarjeta incluye image con el flyerId, fileId, archivo y estado del flyer existente de Catálogo, o null si falta uno aprobado para esa edición. No requiere volver a subirlo. Los avisos indican si sólo sirve como referencia para revisión. No son plantillas aprobadas ni envíos activos.',
     obj({}),
   ),
   tool(
     'guardar_carrusel_borrador',
     'Guardar tarjetas de cursos en borrador',
-    'Crea o corrige un carrusel de cursos de ESTA marca. No activa ni envía. Usa ids de curso y edición del catálogo. Para editar manda carruselId y revision; para crear, clientRef. Devuelve avisos, tarjetas y revisión.',
+    'Crea o corrige un carrusel de cursos de ESTA marca. No activa ni envía. Usa ids de curso y edición del catálogo; reutiliza automáticamente sus flyers existentes, sin subirlos ni duplicarlos. Para editar manda carruselId y revision; para crear, clientRef. Devuelve avisos, tarjetas y revisión.',
     obj({ ...fields, carruselId: str, revision: { type: 'integer' }, clientRef: str }, [
       'titulo',
       'mensaje',

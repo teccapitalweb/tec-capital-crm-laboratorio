@@ -8,7 +8,15 @@ Migración aditiva `carousels/0001-drafts`: tabla `course_carousels`, separada d
 
 `server/modules/carousels/` expone lista, opciones, lectura, creación, edición y simulación bajo `/api/carousels`. Exige sesión, acceso a la marca y `templates.manage`. Cada curso y edición se valida contra esa marca; no se repiten cursos en un mismo carrusel. Los precios se consultan del catálogo al leer, nunca se copian como una tarifa acordada. Una edición archivada, empezada o sin cupo no se puede seleccionar en la prueba.
 
-La pantalla vive en `public/screens/carruseles/`. El equipo puede crear o editar un borrador, ver sus tarjetas y simular mensajes previos y clics. La vista previa representa las tarjetas; no pretende reproducir la apariencia exacta de WhatsApp. Las imágenes y la preparación de la plantilla para Meta quedan señaladas como pendientes. Guardar no crea una plantilla estándar disfrazada de carrusel.
+La pantalla vive en `public/screens/carruseles/`. El equipo puede crear o editar un borrador, ver sus tarjetas y simular mensajes previos y clics. La vista previa representa las tarjetas; no pretende reproducir la apariencia exacta de WhatsApp. Guardar no crea una plantilla estándar disfrazada de carrusel.
+
+### Imágenes existentes de Catálogo
+
+Cada tarjeta consulta los flyers aprobados de su misma marca, curso y edición, para canal `all` o `whatsapp`. Sólo admite JPEG, PNG y WebP de la biblioteca de esa marca; excluye los artes de demostración incluidos con el sistema. Reutiliza `flyerId`, `fileId` y la ruta autenticada `/api/library/files/:id`: no sube, copia ni crea archivos o registros de Catálogo. La relación se resuelve al leer el borrador, por lo que también funciona en carruseles guardados antes de esta mejora sin migrarlos ni duplicarlos.
+
+Se prefiere el flyer vigente; dentro del mismo estado, el más reciente (desempate por id). Si sólo existe uno desactualizado, se muestra exclusivamente como referencia con el motivo que devuelve `catalogue.flyerState`. No busca imágenes de otras ediciones, ni reutiliza borradores o archivadas. Cambiar el estado en Catálogo se refleja al volver a abrir el carrusel. La revisión de Catálogo valida asociaciones y versiones, no lee el texto impreso: la pantalla pide revisar fecha y precio antes de usar la imagen. La plantilla y la aprobación de Meta continúan pendientes, y `cannotSend` sigue siendo verdadero.
+
+Las imágenes se muestran completas, sin recortar el texto. El enlace abre el archivo existente y, si éste no carga, se conserva el título del curso y aparece un aviso. El catálogo, los números y los mensajes históricos no se modifican.
 
 MCP, con `config_drafts`: `listar_carruseles`, `guardar_carrusel_borrador` y `probar_carrusel`. Utilizan exclusivamente rutas permitidas y la marca de la conexión. No admiten un estado activo, otra marca ni acciones de envío. Al editar se exige la revisión; repetir el mismo contenido devuelve el mismo registro y revisión.
 

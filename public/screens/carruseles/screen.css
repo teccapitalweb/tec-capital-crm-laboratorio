@@ -101,6 +101,29 @@
   gap: 14px;
   color: var(--ink);
 }
+.cc-flyer {
+  display: block;
+  aspect-ratio: 1;
+  background: var(--soft);
+  color: var(--ink);
+}
+.cc-flyer img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.cc-flyer img[hidden],
+.cc-image-error[hidden] {
+  display: none;
+}
+.cc-image-error {
+  display: block;
+  padding: 18px;
+}
+.cc-source {
+  overflow-wrap: anywhere;
+}
 .cc-card:nth-child(2n) .cc-art {
   background: var(--mint);
 }

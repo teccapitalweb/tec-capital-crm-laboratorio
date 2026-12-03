@@ -162,7 +162,16 @@ export default {
  <button class="k-btn k-btn--primary" type="submit" ${attrs({ disabled: busy || !brand })}>${busy ? 'Procesando…' : 'Guardar borrador'}</button><p class="cc-muted">Guardar no envía a Meta ni activa mensajes.</p></form>
  <section class="cc-preview"><h2>Vista previa guardada</h2>${when(
    active,
-   () => html`<p class="cc-message">${active.body}</p><div class="cc-rail" aria-label="Tarjetas del carrusel">${active.cards.map((c, index) => html`<article class="cc-card"><div class="cc-art"><span>${brands.find(b => b.id === brand)?.name}</span><strong>${c.title}</strong><small>Imagen del curso pendiente</small></div><div class="cc-card-body"><b>${money(c)}</b><p>Precio de catálogo</p><p>${c.instructor || 'Docente por confirmar'}</p>${when(c.unavailable, () => html`<p>${c.unavailable}</p>`)}</div><button class="k-btn" data-do="select-card" data-index="${index}" type="button" ${attrs({ disabled: busy || Boolean(c.unavailable) })}>Probar «Me interesa»</button></article>`)}</div>
+   () => html`<p class="cc-message">${active.body}</p><div class="cc-rail" aria-label="Tarjetas del carrusel">${active.cards.map(
+     (c, index) =>
+       html`<article class="cc-card">${when(
+         c.image,
+         () =>
+           html`<a class="cc-flyer" href="${c.image.fileUrl}" target="_blank" rel="noopener" aria-label="Abrir flyer de ${c.title}"><img src="${c.image.fileUrl}" alt="Flyer de ${c.title}" /><span class="cc-image-error" hidden>La imagen no pudo cargarse. Abre el archivo de Catálogo para revisarlo.</span></a>`,
+         () =>
+           html`<div class="cc-art"><span>${brands.find(b => b.id === brand)?.name}</span><strong>${c.title}</strong><small>Sin flyer aprobado para esta edición</small></div>`,
+       )}<div class="cc-card-body"><h3>${c.title}</h3>${when(c.image, () => html`<p class="cc-source">Flyer existente de Catálogo · ${c.image.filename}</p><p>${c.image.availability === 'Listo para enviar' ? 'Revisa fecha y precio impresos antes de usarlo.' : 'Sólo referencia · ' + c.image.availability + '. Revisa fecha y precio impresos.'}</p>`)}<b>${money(c)}</b><p>Precio de catálogo</p><p>${c.instructor || 'Docente por confirmar'}</p>${when(c.unavailable, () => html`<p>${c.unavailable}</p>`)}</div><button class="k-btn" data-do="select-card" data-index="${index}" type="button" ${attrs({ disabled: busy || Boolean(c.unavailable) })}>Probar «Me interesa»</button></article>`,
+   )}</div>
  <div class="cc-test"><h3>Probar con contexto</h3><p>La conversación comienza en ${active.cards.find(c => c.courseId === initial)?.title}. Escribe mensajes previos, uno por línea, y elige otra tarjeta.</p><label>Mensajes anteriores<textarea class="k-input" name="history" rows="2" ${attrs({ disabled: turns.length > 0 || busy })}>${historyText}</textarea></label><button class="k-btn" data-do="reset-test" type="button" ${attrs({ disabled: busy })}>Reiniciar prueba</button>
  ${when(result, () => html`<div class="cc-result" role="status"><b>${result.turnos.at(-1).curso}</b><p>${result.turnos.at(-1).respuesta || result.turnos.at(-1).motivo || 'El equipo continuará la conversación.'}</p><span class="k-chip k-chip--warn">${result.turnos.at(-1).precioPorConfirmar ? 'Descuento pendiente · asesor confirma el precio' : 'Revisa el resultado de la conversación'}</span><p>${result.aviso}</p><details><summary>Ver conversación simulada</summary>${result.turnos.map(t => html`<p><b>${t.rol === 'asesor' ? 'Asesor' : 'Alumno'}:</b> ${t.mensaje}<br><b>Respuesta:</b> ${t.respuesta || t.motivo || 'Sin respuesta automática'}</p>`)}</details></div>`)}</div>
  <div class="k-notice k-notice--warn">${active.warnings.join(' ')}</div>`,
@@ -170,6 +179,15 @@ export default {
  )}</section></div></section>`,
       );
     }
+    root.addEventListener(
+      'error',
+      e => {
+        if (!e.target.matches?.('.cc-flyer img')) return;
+        e.target.hidden = true;
+        e.target.parentElement.querySelector('.cc-image-error').hidden = false;
+      },
+      true,
+    );
     root.addEventListener('submit', e => {
       if (e.target.matches('[data-form]')) {
         e.preventDefault();

@@ -97,6 +97,87 @@ test('carruseles persistentes: marcas, revisión, descuento y cero efectos reale
   assert.equal((await tool('guardar_carrusel_borrador', payload)).item.id, id);
   assert((await tool('guardar_carrusel_borrador', payload)).duplicate);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM course_carousels').get().n, 1);
+  assert(created.item.cards.every(c => c.imagePending && c.image === null));
+  const addFlyer = (overrides = {}, library = {}) => {
+    const fileId = randomUUID(),
+      flyerId = randomUUID();
+    const f = {
+      brand: 'globalvet',
+      course: 'cito',
+      edition: 'edition-cito',
+      channel: 'all',
+      status: 'approved',
+      binding: JSON.stringify({ course: 1, edition: 1, promotion: null }),
+      updated: Date.now(),
+      expires: null,
+      ...overrides,
+    };
+    db.prepare(
+      `INSERT INTO library_files(id,brand_id,filename,mime,size,storage_name,builtin_id,created_at)
+      VALUES(?,?,?,?,?,?,?,?)`,
+    ).run(
+      fileId,
+      library.brand || f.brand,
+      'Flyer existente.png',
+      library.mime || 'image/png',
+      10,
+      'existing.png',
+      library.builtin || null,
+      Date.now(),
+    );
+    db.prepare(
+      `INSERT INTO flyers(id,brand_id,course_id,edition_id,file_id,title,channel,expires_at,status,binding,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      flyerId,
+      f.brand,
+      f.course,
+      f.edition,
+      fileId,
+      'Flyer de prueba',
+      f.channel,
+      f.expires,
+      f.status,
+      f.binding,
+      Date.now(),
+      f.updated,
+    );
+    return { fileId, flyerId };
+  };
+  const validImage = addFlyer({ updated: 1 });
+  const staleImage = addFlyer({ binding: '{}', updated: 2 });
+  const expired = addFlyer({ expires: 1, updated: 3 });
+  addFlyer({ status: 'archived' });
+  addFlyer({ status: 'draft' });
+  addFlyer({ channel: 'instagram' });
+  addFlyer({}, { mime: 'application/pdf' });
+  addFlyer({}, { builtin: 'globalvet-compania-v1' });
+  addFlyer({}, { brand: 'odonteck' });
+  addFlyer({ course: 'foreign', edition: 'edition-foreign', brand: 'odonteck' });
+  // Even corrupted legacy associations must not borrow an image from another course/edition.
+  addFlyer({ course: 'derma' });
+  addFlyer({ edition: 'edition-derma' });
+  const assetsBefore = db.prepare('SELECT * FROM library_files ORDER BY id').all();
+  const flyersBefore = db.prepare('SELECT * FROM flyers ORDER BY id').all();
+  const readCards = async () => (await tool('listar_carruseles')).items.find(x => x.id === id);
+  const withImages = await readCards();
+  assert.equal(withImages.cards[0].image.flyerId, validImage.flyerId);
+  assert.equal(withImages.cards[0].image.fileUrl, '/api/library/files/' + validImage.fileId);
+  assert.equal(withImages.cards[0].imagePending, false);
+  assert.equal(withImages.cards[1].image, null);
+  assert.equal(withImages.status, 'draft');
+  assert(withImages.cannotSend);
+  await tool('guardar_carrusel_borrador', payload);
+  await readCards();
+  assert.deepEqual(db.prepare('SELECT * FROM library_files ORDER BY id').all(), assetsBefore);
+  assert.deepEqual(db.prepare('SELECT * FROM flyers ORDER BY id').all(), flyersBefore);
+  db.prepare("UPDATE flyers SET status='archived' WHERE id IN (?,?)").run(validImage.flyerId, expired.flyerId);
+  const stale = await readCards();
+  assert.equal(stale.cards[0].image.flyerId, staleImage.flyerId);
+  assert.equal(stale.cards[0].image.availability, 'Requiere revisión');
+  assert(stale.warnings.some(w => w.includes('No está listo para enviar')));
+  db.prepare("UPDATE flyers SET status='archived' WHERE id=?").run(staleImage.flyerId);
+  assert.equal((await readCards()).cards[0].image, null);
   assert.match((await tool('guardar_carrusel_borrador', { ...payload, mensaje: 'Distinto' })).error, /referencia/);
   assert.match(
     (
