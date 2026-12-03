@@ -32,6 +32,8 @@ test.describe('Vistas del equipo', () => {
   });
 
   const go = async (page, view) => {
+    // La navegación puede terminar antes de que bootstrap monte el espacio del usuario.
+    await expect(page.locator('.workspace #page')).toBeAttached();
     await page.evaluate(v => window.TC.host.setView(v), view);
     await settled(page);
   };

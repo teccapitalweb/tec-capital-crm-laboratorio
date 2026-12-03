@@ -474,6 +474,7 @@ export function createMcp({
   contacts = null,
   operations = null,
   appointments = null,
+  certificates = null,
   ads = null,
   catalogue,
   coordination = null, // sesiones de una apertura (server/coordination.mjs); sin él, esas herramientas responden 503
@@ -1245,6 +1246,8 @@ export function createMcp({
       contacts,
       operations,
       appointments,
+      coordination,
+      certificates,
       ads,
       module: name => moduleOf(name),
       actorOf,

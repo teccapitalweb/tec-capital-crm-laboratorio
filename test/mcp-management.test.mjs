@@ -78,8 +78,8 @@ test('MCP gestión: aislamiento, permisos, reintentos, versiones y ciclo adminis
   const before = count();
   const caps = await ok(old, 'capacidades_crm');
   assert.equal(caps.herramientas.length, 97);
-  assert.equal(caps.operaciones.length, 36);
-  assert.equal(caps.consultas.length, 24);
+  assert.equal(caps.operaciones.length, 38);
+  assert.equal(caps.consultas.length, 32);
   assert(caps.consultas.every(x => !x.disponible));
   assert(caps.operaciones.every(x => !x.disponible));
   assert(
@@ -327,6 +327,18 @@ test('MCP gestión: aislamiento, permisos, reintentos, versiones y ciclo adminis
     assert.match(rendered.texto, /Revisaremos el descuento de .+/);
     assert(!rendered.texto.includes('{{'));
     assert.deepEqual(simulationState(), untouched);
+    const diagnose = () => query('diagnostico_macro', { registroId: previewMacro.id, conversacionId: chat });
+    const valid = await diagnose();
+    assert.equal(valid.estadoPlantilla, 'approved');
+    assert.deepEqual(valid.diferencias, []);
+    assert(valid.candidatas.some(t => t.id === templateId));
+    db.prepare("UPDATE content_templates SET channel='instagram' WHERE id=?").run(templateId);
+    assert.deepEqual((await diagnose()).diferencias, ['canal']);
+    db.prepare("UPDATE content_templates SET status='archived' WHERE id=?").run(templateId);
+    assert.equal((await diagnose()).estadoPlantilla, 'archived');
+    db.prepare('DELETE FROM content_templates WHERE id=?').run(templateId);
+    assert.equal((await diagnose()).estadoPlantilla, 'no_disponible_en_marca');
+    assert.deepEqual(simulationState(), untouched);
     const updatedMacro = await apply('editar_macro', {
       id: created.id,
       expectedRevision: 1,
@@ -565,4 +577,95 @@ test('MCP gestión: aislamiento, permisos, reintentos, versiones y ciclo adminis
   );
   assert.equal(db.prepare('SELECT status FROM editions WHERE id=?').get(editionId).status, 'published');
   assert.deepEqual(count(), before, 'ningún mensaje, cobro, envío ni asignación de número');
+  await t.test('Coordinación, certificados, equipo y conciliación interna en una base temporal', async () => {
+    const selected = ['crm_manage', 'contacts', 'orders', 'editions', 'finance_read', 'academic_read'];
+    const reader = await key('globalvet', selected),
+      writer = await key('globalvet', [...selected, 'academic_write']),
+      other = await key('odonteck', [...selected, 'academic_write']);
+    const read = (entidad, registroId, token = reader) => ok(token, 'consultar_gestion_crm', { entidad, registroId });
+    const order = randomUUID(),
+      en = randomUUID(),
+      session = randomUUID(),
+      now = Date.now();
+    db.prepare(
+      "INSERT INTO orders(id,reference,brand_id,contact_id,opportunity_id,conversation_id,course_id,edition_id,amount_cents,currency,status,source,expires_at,created_at,updated_at) VALUES(?,?,'globalvet',?,?,?,?,?,60000,'MXN','paid','agent',?,?,?)",
+    ).run(order, order, contact, opportunity, chat, catalog.course_id, catalog.id, now, now, now);
+    db.prepare(
+      "INSERT INTO enrollments(id,order_id,brand_id,contact_id,opportunity_id,course_id,edition_id,status,created_at) VALUES(?,?,'globalvet',?,?,?,?,'enrolled',?)",
+    ).run(en, order, contact, opportunity, catalog.course_id, catalog.id, now);
+    db.prepare("UPDATE editions SET run_status='running' WHERE id=?").run(catalog.id);
+    db.prepare(
+      "INSERT INTO edition_sessions(id,edition_id,brand_id,number,title,starts_at,status,created_at,updated_at) VALUES(?,?,'globalvet',900,'Práctica',?,'done',?,?)",
+    ).run(session, catalog.id, now - 86400000, now, now);
+    assert((await read('permisos_equipo', adminId)).permisosEnMarca.includes('team.view'));
+    await assert.rejects(read('revisar_certificado', en, other), /disponible/);
+    await assert.rejects(read('conciliar_pedido', order, other), /disponible/);
+    assert((await read('conciliar_pedido', order)).observaciones.length > 0);
+    const movement = (kind, cents, currency = 'MXN') =>
+      db
+        .prepare(
+          "INSERT INTO ledger_entries(id,kind,brand_id,order_id,amount_cents,currency,occurred_at,period_day,dedupe_key,created_at) VALUES(?,?,'globalvet',?,?,?,?,?,?,?)",
+        )
+        .run(randomUUID(), kind, order, cents, currency, now, '2026-12-03', randomUUID(), now);
+    movement('sale', 60000);
+    movement('refund', -5000);
+    const balanced = await read('conciliar_pedido', order);
+    assert.equal(balanced.netoCentavos, 55000);
+    assert.deepEqual(balanced.observaciones, []);
+    movement('refund', -200, 'USD');
+    const mixed = await read('conciliar_pedido', order);
+    assert.equal(mixed.netoCentavos, 55000);
+    assert.match(mixed.observaciones[0], /moneda/);
+    const snapshot = () => ({
+      ...count(),
+      certs: db.prepare('SELECT * FROM certificates').all(),
+      credits: db.prepare('SELECT * FROM certificate_credits').all(),
+    });
+    const immutable = snapshot();
+    const data = { sessionId: session, marks: [{ enrollmentId: en, status: 'late', note: 'Justificado' }] };
+    const plan = (input, token = writer) => prepare('registrar_asistencia', input, token);
+    await assert.rejects(plan(data, other), /disponible/);
+    await assert.rejects(plan({ ...data, marks: [...data.marks, ...data.marks] }), /repetida/);
+    await assert.rejects(plan({ ...data, marks: [{ ...data.marks[0], send: true }] }), /reconocido/);
+    const limited = await plan(data, reader);
+    await assert.rejects(execute(limited, reader), /academic_write/);
+    const stale = await plan(data),
+      pending = await plan(data);
+    assert.equal((await read('revisar_certificado', en)).elegible, false);
+    await execute(pending, writer);
+    assert.equal((await execute(pending, writer)).repetida, true);
+    await assert.rejects(execute(stale, writer), /cambi/i);
+    assert.equal((await read('revisar_certificado', en)).elegible, true);
+    const correction = await plan({ ...data, marks: [{ enrollmentId: en, status: 'absent' }] });
+    assert.equal(correction.vistaPrevia.cambios[0].nuevo.note, 'Justificado');
+    await execute(correction, writer);
+    assert.equal((await read('revisar_certificado', en)).elegible, false);
+    for (const entidad of ['sesiones', 'asistencias', 'inscripciones']) {
+      const page = await ok(reader, 'consultar_gestion_crm', { entidad, edicionId: catalog.id });
+      assert(page.registros.length && page.registros.every(x => x.edition_id === catalog.id));
+    }
+    const name = { enrollmentId: en, name: 'Ana López' };
+    const holder = input => prepare('confirmar_nombre_certificado', input, writer);
+    await assert.rejects(holder({ ...name, name: 'Ana' }), /completo/);
+    const oldName = await holder({ ...name, name: 'Ana García' });
+    const correct = await holder(name);
+    assert.notEqual((await read('revisar_certificado', en)).nombre, name.name);
+    await execute(correct, writer);
+    await assert.rejects(execute(oldName, writer), /cambi/i);
+    assert.equal((await read('revisar_certificado', en)).nombre, name.name);
+    for (const entidad of ['certificados_edicion', 'conciliacion_edicion']) {
+      const args = { entidad, edicionId: catalog.id, limite: 1 };
+      const report = await ok(reader, 'consultar_gestion_crm', args);
+      assert.equal(report.registros.length, 1);
+      assert.equal(report.siguiente, null);
+      await assert.rejects(ok(other, 'consultar_gestion_crm', args), /disponible/);
+      await assert.rejects(ok(reader, 'consultar_gestion_crm', { entidad }), /edicionId/);
+    }
+    const withoutAcademic = await key(
+      'globalvet',
+      selected.filter(s => s !== 'academic_read'),
+    );
+    await assert.rejects(read('revisar_certificado', en, withoutAcademic), /academic_read/);
+    assert.deepEqual(snapshot(), immutable);
+  });
 });

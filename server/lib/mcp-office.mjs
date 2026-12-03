@@ -1,3 +1,5 @@
+import { defaultEditionId } from '../catalogue-schema.mjs';
+import { academicService } from './mcp-academic.mjs';
 import { fail } from '../app/http.mjs';
 import { KINDS, LIMITS } from '../appointments.mjs';
 import { isOpen, nextOpening } from '../service-hours.mjs';
@@ -44,7 +46,32 @@ const action = (office, label, properties, required, permission, scopes, refs = 
 });
 const agenda = ['contacts', 'conversations'];
 const drafts = ['config_drafts'];
+const academic = ['contacts', 'orders', 'editions', 'academic_read'];
+const mark = obj({ enrollmentId: id, status: choice(['present', 'absent', 'late', 'excused']), note: str(200) }, [
+  'enrollmentId',
+  'status',
+]);
 export const OFFICE_ACTIONS = {
+  registrar_asistencia: action(
+    'attendance',
+    'Registrar sólo las asistencias indicadas en una sesión realizada. Conserva notas omitidas y registra el evento interno habitual. Puede cambiar la elegibilidad para certificados.',
+    { sessionId: id, marks: { type: 'array', items: mark, maxItems: 100 } },
+    ['sessionId', 'marks'],
+    'sales.opportunities',
+    academic,
+    [['edition_sessions', 'sessionId']],
+    'academic_write',
+  ),
+  confirmar_nombre_certificado: action(
+    'holder',
+    'Confirmar el nombre para una inscripción, sin emitir ni enviar el certificado.',
+    { enrollmentId: id, name: str(120) },
+    ['enrollmentId', 'name'],
+    'sales.opportunities',
+    academic,
+    [['enrollments', 'enrollmentId']],
+    'academic_write',
+  ),
   crear_cita: action(
     'crear_cita',
     'Agendar para el administrador conectado, sin aviso al cliente. El equipo puede recibir su aviso interno.',
@@ -118,8 +145,24 @@ export const OFFICE_ACTIONS = {
 };
 // Fixed projections only. Never return receipt files, personal HR applications or provider details.
 const sources = {
+  revisar_certificado: ['sales.opportunities', academic],
+  certificados_edicion: ['sales.opportunities', academic],
+  conciliacion_edicion: ['analytics.view', ['orders', 'finance_read']],
+  conciliar_pedido: ['analytics.view', ['orders', 'finance_read']],
+  permisos_equipo: ['team.roles', []],
+  sesiones: [
+    'sales.opportunities',
+    ['editions'],
+    'SELECT id,brand_id,edition_id,number,title,starts_at,duration_min,status,revision FROM edition_sessions',
+  ],
+  asistencias: [
+    'sales.opportunities',
+    academic,
+    "SELECT s.id||':'||e.id id,s.brand_id,s.edition_id,s.id session_id,e.id enrollment_id,a.status,a.note,a.marked_at FROM attendance a JOIN edition_sessions s ON s.id=a.session_id JOIN enrollments e ON e.id=a.enrollment_id AND e.brand_id=s.brand_id AND e.edition_id=s.edition_id",
+  ],
   disponibilidad: ['inbox.view', agenda],
   horarios: ['settings.hours', drafts],
+  diagnostico_macro: ['automation.manage', ['config_drafts', 'conversations', 'editions']],
   simular_macro: ['automation.manage', ['config_drafts', 'conversations', 'contacts', 'editions']],
   equipo: ['team.view', []],
   agenda: [
@@ -186,7 +229,8 @@ export const OFFICE_FILTERS = {
   desde: stamp,
   hasta: stamp,
   en: stamp,
-  registroId: id,
+  edicionId: id,
+  registroId: str(180),
   conversacionId: id,
 };
 const pad = n => String(n).padStart(2, '0');
@@ -251,9 +295,28 @@ function availableSlots(db, user, policy, a) {
   }
   return { marca: policy.brand_id, zona: policy.timezone, asesorId: user.id, duracionMin, reservado: false, opciones };
 }
-export function officeService({ db, operations, appointments, ads, invalid, access, need }) {
+export function officeService({
+  db,
+  operations,
+  appointments,
+  coordination,
+  certificates,
+  ads,
+  invalid,
+  access,
+  need,
+}) {
+  const academicApi = academicService({ db, coordination, certificates, access });
   function run(key, user, kind, input, preview, clientRef) {
     const brand = key.brand_id;
+    if (kind === 'holder') return academicApi.confirm(user, brand, input, preview);
+    if (kind === 'attendance') {
+      for (const item of input.marks) {
+        const error = invalid(mark, item);
+        if (error) throw fail(400, error);
+      }
+      return academicApi.attendance(user, brand, input, preview);
+    }
     if (kind === 'hours') {
       const p = operations.settings(brand);
       if (!input.semana && !input.timezone && !input.festivos) throw fail(400, 'Indica horario, zona o festivos.');
@@ -358,12 +421,26 @@ export function officeService({ db, operations, appointments, ads, invalid, acce
     });
     const [permission, scopes, sql] = sources[a.entidad];
     requireRead(permission, ...scopes);
-    const single = ['horarios', 'simular_macro', 'disponibilidad'].includes(a.entidad);
+    const single = [
+      'revisar_certificado',
+      'conciliar_pedido',
+      'permisos_equipo',
+      'horarios',
+      'diagnostico_macro',
+      'simular_macro',
+      'disponibilidad',
+    ].includes(a.entidad);
     if (single && (a.limite !== undefined || a.despuesDe !== undefined))
       throw fail(400, 'Esta consulta no admite paginación.');
     const allowed = {
+      certificados_edicion: ['edicionId'],
+      conciliacion_edicion: ['edicionId'],
+      inscripciones: ['registroId', 'edicionId'],
+      sesiones: ['registroId', 'edicionId'],
+      asistencias: ['registroId', 'edicionId'],
       disponibilidad: ['desde', 'hasta', 'duracionMin'],
       horarios: ['en'],
+      diagnostico_macro: ['registroId', 'conversacionId'],
       simular_macro: ['registroId', 'conversacionId'],
       agenda: ['registroId', 'conversacionId', 'desde', 'hasta'],
       equipo: [],
@@ -372,7 +449,72 @@ export function officeService({ db, operations, appointments, ads, invalid, acce
       if (a[field] !== undefined && (!allowed.includes(field) || (typeof a[field] === 'string' && !a[field].trim())))
         throw fail(400, 'Filtro no válido para esta consulta: ' + field);
     }
+    if (['certificados_edicion', 'conciliacion_edicion'].includes(a.entidad)) {
+      if (!a.edicionId) throw fail(400, 'Indica edicionId.');
+      if (!db.prepare('SELECT 1 FROM editions WHERE brand_id=? AND id=?').get(brand, a.edicionId))
+        throw fail(404, 'Edición no disponible en esta marca.');
+      const certificatesReport = a.entidad === 'certificados_edicion';
+      const sql = certificatesReport
+        ? 'SELECT id FROM enrollments WHERE brand_id=? AND edition_id=? AND id>? ORDER BY id LIMIT ?'
+        : 'SELECT id FROM orders WHERE brand_id=? AND edition_id=? AND id>? ORDER BY id LIMIT ?';
+      const result = page(db.prepare(sql).all(brand, a.edicionId, a.despuesDe ?? '', limit + 1));
+      const review = certificatesReport ? academicApi.revisar_certificado : academicApi.conciliar_pedido;
+      return { ...result, edicionId: a.edicionId, registros: result.registros.map(row => review(brand, row.id)) };
+    }
+    if (['revisar_certificado', 'conciliar_pedido', 'permisos_equipo'].includes(a.entidad)) {
+      if (!a.registroId) throw fail(400, 'Indica registroId.');
+      return academicApi[a.entidad](brand, a.registroId);
+    }
     if (a.entidad === 'disponibilidad') return availableSlots(db, user, operations.settings(brand), a);
+    if (a.entidad === 'diagnostico_macro') {
+      access.require(user, 'inbox.view', brand);
+      if (!a.registroId) throw fail(400, 'Indica registroId de la macro.');
+      const macro = db
+        .prepare('SELECT actions,enabled,revision FROM macros WHERE brand_id=? AND id=?')
+        .get(brand, a.registroId);
+      if (!macro) throw fail(404, 'Macro no disponible en esta marca.');
+      const chat = a.conversacionId
+        ? db
+            .prepare('SELECT course_id,edition_id,channel FROM conversations WHERE brand_id=? AND id=?')
+            .get(brand, a.conversacionId)
+        : null;
+      if (a.conversacionId && !chat) throw fail(404, 'Conversación no disponible en esta marca.');
+      const templateId = JSON.parse(macro.actions).templateId;
+      const tpl = templateId
+        ? db
+            .prepare(
+              'SELECT id,title,status,course_id,edition_id,channel FROM content_templates WHERE brand_id=? AND id=?',
+            )
+            .get(brand, templateId)
+        : null;
+      const edition = chat?.edition_id ?? (chat?.course_id ? defaultEditionId(chat.course_id) : null);
+      const differences = [];
+      if (chat && tpl) {
+        if (tpl.course_id && tpl.course_id !== chat.course_id) differences.push('curso');
+        if (tpl.edition_id && tpl.edition_id !== edition) differences.push('edición');
+        if (!['all', chat.channel].includes(tpl.channel)) differences.push('canal');
+      }
+      const candidates =
+        chat && templateId
+          ? db
+              .prepare(
+                "SELECT id,title FROM content_templates WHERE brand_id=? AND status='approved' AND (course_id IS NULL OR course_id=?) AND (edition_id IS NULL OR edition_id=?) AND channel IN ('all',?) ORDER BY title,id LIMIT 10",
+              )
+              .all(brand, chat.course_id, edition, chat.channel)
+          : [];
+      return {
+        marca: brand,
+        macroId: a.registroId,
+        revision: macro.revision,
+        activa: !!macro.enabled,
+        estadoPlantilla: templateId ? (tpl?.status ?? 'no_disponible_en_marca') : 'sin_plantilla',
+        plantilla: tpl ?? null,
+        diferencias: chat && tpl ? differences : null,
+        candidatas: candidates,
+        aviso:
+          'Sólo compara la plantilla, el curso, la edición y el canal. Revisa el contenido y usa simular_macro para validar el chat y la oferta. No cambia la macro.',
+      };
+    }
     if (a.entidad === 'simular_macro') {
       access.require(user, 'inbox.view', brand);
       if (!a.registroId || !a.conversacionId) throw fail(400, 'Indica registroId de la macro y conversacionId.');
@@ -400,6 +542,10 @@ export function officeService({ db, operations, appointments, ads, invalid, acce
     let where = 'brand_id=? AND id>?';
     const args = [brand, a.despuesDe ?? ''];
     if (a.entidad === 'historial_macro' && !a.registroId) throw fail(400, 'Indica registroId de la macro.');
+    if (a.edicionId) {
+      where += ' AND edition_id=?';
+      args.push(a.edicionId);
+    }
     if (a.registroId) {
       where += a.entidad === 'historial_macro' ? ' AND macro_id=?' : ' AND id=?';
       args.push(a.registroId);

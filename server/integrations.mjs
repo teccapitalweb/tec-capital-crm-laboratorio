@@ -24,6 +24,10 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const API_VERSION = '1';
 export const SUBSCRIBER = 'webhooks.out';
 export const SCOPES = {
+  academic_read:
+    'Consultar asistencia, notas, nombres solicitados y elegibilidad para certificados de esta marca (datos personales)',
+  academic_write:
+    'Registrar asistencia y confirmar nombres para certificados de esta marca por MCP, sin emitir certificados ni enviar mensajes',
   finance_read:
     'Consultar movimientos y comisiones de la marca por MCP (importes y estados, sin liquidar ni modificar pagos)',
   operations_write:
@@ -62,6 +66,8 @@ export const SCOPES = {
 };
 // Lectura o escritura de cada permiso, para agruparlos en pantalla y en /api/v1/me.
 export const SCOPE_KINDS = Object.freeze({
+  academic_read: 'read',
+  academic_write: 'write',
   finance_read: 'read',
   operations_write: 'write',
   crm_manage: 'write',

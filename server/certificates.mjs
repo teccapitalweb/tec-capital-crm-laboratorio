@@ -183,7 +183,7 @@ export function createCertificates({
   };
   // Confirmar (o corregir) el nombre que pidió: queda como el del certificado de esa inscripción. `expectedRequestedName`
   // es el nombre pedido que la persona del equipo vio: si cambió mientras tanto, 409 y la pantalla recarga.
-  function confirmHolderName(user, enrollmentId, input) {
+  function confirmHolderName(user, enrollmentId, input, mode = 'screen') {
     const en = db.prepare('SELECT * FROM enrollments WHERE id=?').get(enrollmentId);
     if (!en) throw fail(404, 'Inscripción no disponible.');
     const e = edition(en.edition_id);
@@ -201,6 +201,14 @@ export function createCertificates({
       });
     const t = now(),
       before = holderFor(en);
+    const change = {
+      inscripcionId: en.id,
+      anterior: before,
+      solicitado: r?.requested_name || null,
+      nombre: name,
+      ultimaRevision: r?.updated_at ?? null,
+    };
+    if (mode === 'preview') return change;
     transaction(db, () => {
       if (r)
         db.prepare(
@@ -215,6 +223,7 @@ export function createCertificates({
       ).run(randomUUID(), en.brand_id, en.contact_id, en.order_id, user.id, before, name, t);
     });
     audit(user, 'certificate.holder_name', en.id);
+    if (mode === 'connector') return change;
     return editionView(e, user);
   }
   function issueOne(en, e, s, actor, source) {
@@ -811,5 +820,19 @@ ${s.realMode ? '' : `<text x="${W / 2}" y="${H - 52}" font-size="11" fill="#b0b6
     throw fail(404, 'Ruta de certificados no encontrada.');
   }
   events.subscribe('apertura.cerrada', 'certificates.auto', onClosed);
-  return { handle, handlePublic, settings, eligibility, issue, revoke, editionView, list, svg, onClosed, verifyUrl };
+  return {
+    handle,
+    handlePublic,
+    settings,
+    eligibility,
+    holderFor,
+    confirmHolderName,
+    issue,
+    revoke,
+    editionView,
+    list,
+    svg,
+    onClosed,
+    verifyUrl,
+  };
 }

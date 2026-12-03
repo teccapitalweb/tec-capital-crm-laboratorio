@@ -358,10 +358,10 @@ export const MANAGEMENT_TOOLS = [
   {
     name: 'consultar_gestion_crm',
     scope: 'crm_manage',
-    additionalScopes: ['finance_read'],
+    additionalScopes: ['finance_read', 'academic_read'],
     annotations: { ...read, title: 'Consultar registros de gestión' },
     description:
-      'Lista registros de ESTA marca con identificadores y revisiones. Contactos, oportunidades y tareas requieren contacts; conversaciones requieren conversations. Agenda admite desde/hasta en milisegundos Unix y conversacionId. disponibilidad requiere desde, hasta (máximo siete días) y duracionMin, devuelve hasta 25 opciones del administrador cada 15 minutos sin reservar. Horarios admite en para probar un instante. historial_macro exige registroId. simular_macro usa registroId y conversacionId para mostrar acciones y texto sin ejecutar, incluso apagada. Requiere config_drafts, conversations, contacts y editions. Movimientos y comisiones requieren finance_read. Pauta usa centavos. Paginación hasta 100 por página.',
+      'Lista registros de ESTA marca con identificadores y revisiones. Contactos, oportunidades y tareas requieren contacts; conversaciones requieren conversations. Agenda admite desde/hasta en milisegundos Unix y conversacionId. disponibilidad requiere desde, hasta (máximo siete días) y duracionMin, devuelve hasta 25 opciones del administrador cada 15 minutos sin reservar. Horarios admite en para probar un instante. historial_macro exige registroId. diagnostico_macro usa registroId de macro y conversacionId opcional para revisar la plantilla y sugerir candidatas sin sustituirla. simular_macro usa registroId y conversacionId para mostrar acciones y texto sin ejecutar, incluso apagada. Requiere config_drafts, conversations, contacts y editions. Movimientos y comisiones requieren finance_read. Usa registroId para revisar_certificado (inscripción), conciliar_pedido (pedido) y permisos_equipo (integrante). sesiones, asistencias e inscripciones admiten edicionId. Para revisar toda una edición usa certificados_edicion o conciliacion_edicion con edicionId y paginación. La conciliación sólo compara registros internos por moneda. Asistencias y revisión de certificados requieren academic_read. Pauta usa centavos. Paginación hasta 100 por página.',
     inputSchema: obj(
       {
         entidad: choice(readEntities),
@@ -375,7 +375,7 @@ export const MANAGEMENT_TOOLS = [
   {
     name: 'preparar_operacion_crm',
     scope: 'crm_manage',
-    additionalScopes: ['contacts_write', 'consent_write', 'operations_write'],
+    additionalScopes: ['contacts_write', 'consent_write', 'operations_write', 'academic_write'],
     annotations: { ...write, destructiveHint: false, title: 'Preparar un cambio de gestión sin aplicarlo' },
     description:
       'Consulta capacidades_crm para el esquema exacto de cada acción. Valida marca y permisos y guarda una vista previa durante 15 minutos. No aplica el cambio. Usa la misma referencia en reintentos.',
@@ -409,6 +409,8 @@ export function createManagementTools({
   contacts,
   operations,
   appointments,
+  coordination,
+  certificates,
   ads,
   module,
   actorOf,
@@ -422,7 +424,17 @@ export function createManagementTools({
   const need = (key, scope) => {
     if (!has(key, scope)) throw fail(403, `Falta el permiso ${scope}.`);
   };
-  const office = officeService({ db, operations, appointments, ads, invalid, access, need });
+  const office = officeService({
+    db,
+    operations,
+    appointments,
+    coordination,
+    certificates,
+    ads,
+    invalid,
+    access,
+    need,
+  });
   const spec = name => (Object.hasOwn(MANAGEMENT_ACTIONS, name) ? MANAGEMENT_ACTIONS[name] : null);
   function authorize(key, action) {
     need(key, 'crm_manage');

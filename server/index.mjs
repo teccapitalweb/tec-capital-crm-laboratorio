@@ -418,6 +418,7 @@ const mcp = createMcp({
   contacts,
   operations,
   appointments,
+  certificates,
   ads,
   catalogue,
   coordination,
