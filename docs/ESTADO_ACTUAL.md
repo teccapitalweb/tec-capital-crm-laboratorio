@@ -1,6 +1,6 @@
 # Estado actual del CRM
 
-**3 dic 2026 · local, pendiente de publicar:** pantalla WhatsApp → Carruseles y herramientas MCP para guardar y probar tarjetas por marca, siempre en borrador. La selección mantiene el descuento solicitado y exige una nueva tarifa al cambiar de curso. Sin envío a Meta/WhatsApp ni cobros reales. [Alcance y pruebas](PLAN_CARRUSELES.md).
+**3 dic 2026 · publicación autorizada, verificar despliegue:** pantalla WhatsApp → Carruseles y herramientas MCP para guardar y probar tarjetas por marca, siempre en borrador. La selección mantiene el descuento solicitado y exige una nueva tarifa al cambiar de curso. Sin envío a Meta/WhatsApp ni cobros reales. Validación local: 895/895 pruebas del servidor, 123/123 de interfaz y `npm run check` correcto. Esquema `41+48.f9019e90`. [Alcance y pruebas](PLAN_CARRUSELES.md).
 
 **3 dic 2026 · publicado (`08d3f20`):** auditoría de los 60 recorridos importados de doce consultoras. 288 escenarios locales pasan: cambios de curso, errores, preguntas repetidas y separación por marca. Se actualizaron 24 grafos y se verificaron los 60 recorridos mediante simulaciones en producción, todos en borrador. Herramientas MCP para consultar, simular y corregir sólo borradores importados. GlobalVet y el 4444 protegidos. [Resultados y límites](AUDITORIA_RECORRIDOS_CONSULTORAS.md).
 

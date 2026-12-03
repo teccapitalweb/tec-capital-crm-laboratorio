@@ -20,7 +20,7 @@ Al cambiar de curso se conserva la solicitud de descuento del historial y se inv
 
 ## Verificación
 
-Validación local del 3 de diciembre de 2026: `npm run check` correcto (48 avisos previos, sin errores), `npm test` 895/895 y `npm run test:ui` 123/123. Esquema esperado: `41+48.f9019e90`. Publicación y carga del borrador de GlobalVet pendientes de autorización para esta entrega.
+Validación local del 3 de diciembre de 2026: `npm run check` correcto (48 avisos previos, sin errores), `npm test` 895/895 y `npm run test:ui` 123/123. Esquema esperado: `41+48.f9019e90`. El dueño autorizó publicar y cargar las tarjetas de GlobalVet en borrador; verificar el despliegue y las simulaciones en producción antes de dar la entrega por terminada.
 
 - `test/carousels.test.mjs`: creación y edición persistentes, reintentos, revisión antigua, curso ajeno, duplicados, selección repetida, descuento pendiente, tarifa antigua invalidada, cupón incorrecto/no aplicado, un único enlace simulado con cupón correcto, curso archivado y edición empezada. Compara antes y después mensajes, conversaciones, pedidos, números y otras tablas comerciales.
 - `test/ui/carruseles.spec.mjs`: crear desde el CRM, seleccionar Dermatología tras pedir descuento, repetir selección, accesibilidad y distribución en computadora y celular. Proveedores vacíos durante las pruebas.
