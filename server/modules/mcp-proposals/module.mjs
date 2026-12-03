@@ -3,9 +3,8 @@
 // El conector de Claude (server/lib/mcp-proposals.mjs) deja una PROPUESTA de una acción de la lista cerrada de
 // ./actions.mjs (publicar un recorrido, encender una secuencia…); una persona del equipo la aprueba o la rechaza con
 // un botón en la pantalla «Propuestas del asistente». Reglas que cumple:
-//  · El conector no puede aprobar por ninguna vía: no hay herramienta para eso; estas rutas exigen la sesión de cookie
-//    del equipo (con la comprobación de Origin del servidor) y rechazan una petición que traiga Authorization (llave
-//    `tcw_` o ficha OAuth) o que venga del propio conector en el mismo proceso.
+//  · Las rutas HTTP de aprobación exigen sesión y rechazan Authorization/connector. La API interna executeFor
+//    es una vía separada: permiso nuevo crm_publish, misma conexión, huella revisada y autorización del cambio.
 //  · Aprobar ejecuta la acción real A NOMBRE DE QUIEN APRUEBA, por la misma ruta del módulo que usa el botón de su
 //    pantalla: se comprueban SUS permisos y su alcance por marca, y la bitácora del módulo queda a su nombre.
 //  · Con la revisión guardada al proponer como expectedRevision: si la entidad cambió después, la propuesta queda
@@ -22,7 +21,7 @@
 //   POST /api/mcp-proposals/:id/reject      {} → {proposal}
 // Para el conector (host.module('mcp-proposals')): propose, listFor, withdraw.
 // Tiempo real: 'mcp_proposals.changed' {brandId}.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { fromConnector } from '../../lib/connector-call.mjs';
 import { problemsOf } from '../course-access/module.mjs';
@@ -656,7 +655,93 @@ export default {
       if (typeof fn === 'function') sourceCheck = fn;
     };
     // `overview` también la lee «Asistente en vivo» (mcp-live), con la misma persona y las mismas reglas.
-    return { handle, propose, listFor, withdraw, sweep, purge, useSourceCheck, overview, actions: ACTIONS };
+    // Separate opt-in from `proposals`: old grants remain unable to approve. HTTP cookie routes
+    // still reject connector calls. Only the same source may execute its reviewed proposal.
+    function connectorOwn(key, user, id) {
+      const fresh = key.id.startsWith('oauth:')
+        ? host.module('mcp-oauth')?.grantInUse(key.id.slice(6))
+        : host.services.integrations.keyInUse(key.id);
+      if (!fresh || fresh.brand_id !== key.brand_id || fresh.created_by !== user.id) throw fail(403, SOURCE_GONE);
+      const scopes = host.services.integrations
+        .scopesOf(fresh)
+        .filter(s => host.services.integrations.scopesOf(key).includes(s));
+      const s = sourceOf(key),
+        row = repo.get(key.brand_id, id);
+      if (!row || row.source_kind !== s.sourceKind || row.source_id !== s.sourceId)
+        throw fail(404, 'Propuesta no disponible en esta conexión.');
+      if (
+        !scopes.includes('crm_publish') ||
+        !scopes.includes('proposals') ||
+        !scopes.includes(actionOf(row.action)?.scope)
+      )
+        throw fail(403, 'Faltan permisos explícitos para ejecutar esta propuesta.');
+      if (key.created_by !== user.id || user.role !== 'admin' || !canDecide(user, row))
+        throw fail(403, 'Ya no puedes ejecutar esta propuesta.');
+      if (!sourceKnown() || !sourceActive(row)) throw fail(403, SOURCE_GONE);
+      return row;
+    }
+    async function reviewFor(key, user, id) {
+      const row = connectorOwn(key, user, id);
+      const inspected = await inspect(user, row.brand_id, row.action, row.entity_id, { strict: true });
+      const view = cardView(row, user, inspected);
+      const fingerprint = createHash('sha256')
+        .update(
+          JSON.stringify({
+            source: key.id,
+            actor: user.id,
+            id: row.id,
+            action: row.action,
+            revision: row.entity_revision,
+            expires: row.expires_at,
+            details: view.details,
+            warnings: view.warnings,
+            problems: view.problems,
+            sends: view.sends,
+            image: view.image,
+          }),
+        )
+        .digest('hex');
+      return {
+        propuesta: view,
+        huella: fingerprint,
+        requiereConfirmacion: true,
+        aviso:
+          'Publicar o activar puede habilitar respuestas futuras. Muestra el efecto y los avisos y confirma con la persona antes de ejecutar.',
+      };
+    }
+    async function executeFor(key, user, id, fingerprint) {
+      const row = connectorOwn(key, user, id);
+      const previous = db.prepare('SELECT fingerprint FROM mcp_proposal_executions WHERE proposal_id=?').get(id);
+      if (previous && previous.fingerprint !== fingerprint)
+        throw fail(409, 'La confirmación corresponde a otra vista previa.');
+      if (previous && row.status === 'approved') return { aplicada: true, repetida: true, propuestaId: id };
+      const reviewed = await reviewFor(key, user, id);
+      connectorOwn(key, user, id);
+      if (reviewed.huella !== fingerprint) throw fail(409, 'Cambió la propuesta o sus avisos: revísala otra vez.');
+      if (row.status !== 'pending' || reviewed.propuesta.problems.length)
+        throw fail(409, 'La propuesta no está lista para ejecutar.');
+      db.prepare('INSERT INTO mcp_proposal_executions VALUES(?,?,?) ON CONFLICT(proposal_id) DO NOTHING').run(
+        id,
+        fingerprint,
+        now(),
+      );
+      await approve(user, id, reviewed.propuesta.warnings);
+      audit(user, 'mcp.proposal.execute', id);
+      return { aplicada: true, repetida: false, propuestaId: id };
+    }
+    return {
+      handle,
+      propose,
+      listFor,
+      withdraw,
+      sweep,
+      purge,
+      useSourceCheck,
+      overview,
+      actions: ACTIONS,
+      reviewFor,
+      executeFor,
+    };
   },
   timers: [{ name: 'vencer', everyMs: 60_000, testEveryMs: 1000, run: api => api.sweep() }],
 };

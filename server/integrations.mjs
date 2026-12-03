@@ -24,6 +24,10 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 export const API_VERSION = '1';
 export const SUBSCRIBER = 'webhooks.out';
 export const SCOPES = {
+  crm_manage:
+    'Gestionar contactos, seguimiento, listas, campos y pausas por MCP con vista previa (no envía mensajes, cobra ni modifica números)',
+  crm_publish:
+    'Ejecutar propuestas propias por MCP: publicar, aprobar o activar contenido y automatizaciones, sólo con confirmación explícita del cambio',
   consultora_drafts:
     'ADMINISTRACIÓN DE EMPRESA: crear consultoras, cargar, revisar, simular y corregir recorridos en BORRADOR entre marcas (excluye GlobalVet; no activa, asigna números, envía ni cobra)',
   events: 'Eventos del negocio',
@@ -54,6 +58,8 @@ export const SCOPES = {
 };
 // Lectura o escritura de cada permiso, para agruparlos en pantalla y en /api/v1/me.
 export const SCOPE_KINDS = Object.freeze({
+  crm_manage: 'write',
+  crm_publish: 'write',
   consultora_drafts: 'write',
   events: 'read',
   orders: 'read',

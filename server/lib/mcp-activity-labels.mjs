@@ -4,6 +4,13 @@
 // Lo que hizo cada herramienta, en pasado y en español llano. Una herramienta que no esté en la lista (por ejemplo una
 // nueva) se describe con su título: «Consultó: …» si sólo lee, «Usó: …» si escribe.
 export const TOOL_LABELS = Object.freeze({
+  capacidades_crm: 'Consultó capacidades y permisos del CRM',
+  consultar_gestion_crm: 'Consultó registros de gestión de la marca',
+  preparar_operacion_crm: 'Preparó un cambio de gestión sin aplicarlo',
+  ejecutar_operacion_crm: 'Aplicó un cambio de gestión revisado',
+  ver_operacion_crm: 'Consultó el resultado de un cambio de gestión',
+  revisar_propuesta: 'Revisó el efecto y los avisos de una propuesta',
+  ejecutar_propuesta: 'Ejecutó una propuesta autorizada por MCP',
   resumen: 'Consultó el resumen de la marca',
   listar_imagenes_catalogo: 'Consultó los flyers existentes de la marca',
   preparar_reemplazo_imagen: 'Preparó el reemplazo de un flyer en borrador',
@@ -98,6 +105,7 @@ export const TOOL_LABELS = Object.freeze({
 
 // Qué es la entidad que la herramienta audita (la parte central de la acción de auditoría: «mcp.flow.create» → flow).
 export const ENTITY_LABELS = Object.freeze({
+  command: 'Operación de gestión',
   knowledge: 'Respuesta del conocimiento',
   eval_case: 'Caso del banco de evaluación',
   edition: 'Apertura',

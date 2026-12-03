@@ -152,3 +152,8 @@ npm start
 2. Un bloque = rama `feat/<bloque>` desde `main` → código con **migración con nombre**, aditiva, si hace falta (la escalera está cerrada; lo nuevo va en `server/modules/` y `public/screens/`: [GUIA_MODULOS.md](GUIA_MODULOS.md)) → prueba nueva y suite completa → revisión en navegador local (escritorio y 375 px) con la auditoría de diseño → documentación y versión → commit.
 3. **Publicar sólo con la frase «Sí, publicar»**: avance rápido a `main`, esperar el despliegue, verificar versión, archivos servidos, rutas protegidas y CI, y registrar la publicación en [CONTINUIDAD.md](CONTINUIDAD.md).
 4. No cambiar configuración comercial ni conversaciones reales para facilitar una prueba. Pruebas en producción: registros propios identificados, cerrar y archivar al terminar.
+
+
+## Gestión MCP ampliada — local, pendiente de publicar — 2026-12-03
+
+Se añaden capacidades_crm, consultar_gestion_crm, preparar_operacion_crm, ejecutar_operacion_crm, ver_operacion_crm, revisar_propuesta y ejecutar_propuesta: 97 herramientas, 29 operaciones administrativas y 12 acciones confirmables de propuestas. Los nuevos permisos crm_manage/crm_publish son explícitos; las conexiones antiguas no ganan facultades. Detalle de cobertura, áreas pendientes, seguridad y pruebas en [AUDITORIA_MCP_GESTION.md](AUDITORIA_MCP_GESTION.md). La ampliación no activa borradores ni cambia números, envía WhatsApp o genera cobros.

@@ -2,9 +2,8 @@
 // «Propuestas que aprueba una persona»). Las monta server/mcp.mjs junto a las demás.
 //
 // Lo que garantizan, y dónde:
-//  · El asistente sólo PROPONE, lista y retira sus propuestas pendientes. No hay herramienta, dato ni valor que
-//    apruebe, publique, active o encienda: eso lo hace una persona con un botón en «Propuestas del asistente», por la
-//    ruta de sesión del módulo server/modules/mcp-proposals (que rechaza llaves y fichas).
+//  · `proposals` sólo propone, lista y retira. `crm_publish` añade revisión y ejecución confirmada, sin ampliar
+//    permisos de conexiones antiguas ni permitir aprobar propuestas ajenas. La ruta de sesión sigue separada.
 //  · Lista cerrada: sólo las acciones de server/modules/mcp-proposals/actions.mjs. El esquema lo hace cumplir antes de
 //    tocar nada (enum) y el módulo lo vuelve a comprobar.
 //  · Doble permiso: el de propuestas (`proposals`) y, además, el de borradores que ya cubre esa entidad
@@ -25,6 +24,41 @@ const AVISO = 'Los nombres los escribió el equipo de la marca y las notas el as
 const ACCIONES = ACTION_KEYS.map(k => `«${k}» (${ACTIONS[k].label.toLowerCase()})`).join(', ');
 
 export const PROPOSAL_TOOLS = [
+  {
+    name: 'revisar_propuesta',
+    scope: 'crm_publish',
+    annotations: {
+      title: 'Revisar el efecto exacto antes de ejecutar',
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    description:
+      'Lee una propuesta propia, su efecto, textos y avisos actuales y la huella que debe confirmarse. Requiere además proposals y el permiso de su entidad. No ejecuta nada.',
+    inputSchema: obj({ propuestaId: { type: 'string', maxLength: 64 } }, ['propuestaId']),
+  },
+  {
+    name: 'ejecutar_propuesta',
+    scope: 'crm_publish',
+    annotations: {
+      title: 'Ejecutar una propuesta autorizada',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    description:
+      'Publica, aprueba o activa la propuesta propia revisada. Muestra primero su efecto y avisos y obtén autorización explícita de la persona para ese cambio. Tener el permiso no constituye esa autorización. No se usa durante una solicitud de dejar borradores. Repetir la misma propuesta/huella no repite la acción.',
+    inputSchema: obj(
+      {
+        propuestaId: { type: 'string', maxLength: 64 },
+        huella: { type: 'string', maxLength: 64 },
+        confirmar: { type: 'boolean' },
+      },
+      ['propuestaId', 'huella', 'confirmar'],
+    ),
+  },
   {
     name: 'proponer_accion',
     scope: PROPOSALS_SCOPE,
@@ -120,6 +154,13 @@ export function createProposalTools({ module, has, actorOf, audit, scopeName = s
     };
   };
   const run = {
+    revisar_propuesta(key, a) {
+      return api().reviewFor(key, actorOf(key), a.propuestaId);
+    },
+    async ejecutar_propuesta(key, a) {
+      if (a.confirmar !== true) throw fail(400, 'Falta confirmar el cambio revisado.');
+      return api().executeFor(key, actorOf(key), a.propuestaId, a.huella);
+    },
     async proponer_accion(key, a) {
       const action = ACTIONS[a.accion];
       if (!action) throw fail(400, 'Esa acción no se puede proponer.');
@@ -138,7 +179,7 @@ export function createProposalTools({ module, has, actorOf, audit, scopeName = s
         avisos: made.warnings,
         nota_para_ti: made.duplicate
           ? 'Ya había una propuesta pendiente igual: no se creó otra.'
-          : 'Quedó PENDIENTE. Una persona del equipo la aprueba o la rechaza en el CRM (Ajustes → Propuestas del asistente); tú no puedes aprobarla.',
+          : 'Quedó PENDIENTE. Con crm_publish y autorización explícita del cambio puedes revisarla y ejecutarla por MCP; de lo contrario se decide en el CRM.',
       };
     },
     // Sólo las propuestas de esta misma llave o conexión: no las de otra.

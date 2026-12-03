@@ -453,3 +453,8 @@ La subida conserva el ID de la ficha, título, curso, edición, promoción, cana
 Se comprueban marca, administración, conexión y permiso al preparar y al guardar. La revisión de la ficha y las versiones del curso, edición y promoción quedan ligadas al token; si cambian, se rechaza la operación. El archivo se escribe fuera de la transacción, y su registro y la nueva revisión se guardan juntos. Si una operación simultánea gana, se retira el archivo temporal del intento rechazado. Los tokens anteriores siguen funcionando con su comportamiento de alta; esa ruta no archiva fichas corregidas por reemplazo.
 
 Migración aditiva `mcp-uploads/0003-replace-flyer`, esquema `41+49.b9cce64a`. Pruebas en `test/mcp-flyer-replacement.test.mjs`: actualización sobre esquema previo con token existente, marca y permisos, revisión antigua, dos subidas simultáneas, reintentos idénticos, edición cambiada, archivo incorrecto, ficha archivada, conexión revocada, historial y ausencia de archivos huérfanos, mensajes, cobros o cambios de números. La vista del carrusel reutiliza la misma ficha en borrador; la aprobación y los envíos permanecen separados.
+
+
+## Gestión MCP ampliada — 2026-12-03
+
+Se añaden capacidades_crm, consultar_gestion_crm, preparar_operacion_crm, ejecutar_operacion_crm, ver_operacion_crm, revisar_propuesta y ejecutar_propuesta: 97 herramientas, 29 operaciones administrativas y 12 acciones confirmables de propuestas. Los nuevos permisos crm_manage/crm_publish son explícitos; las conexiones antiguas no ganan facultades. Detalle de cobertura, áreas pendientes, seguridad y pruebas en [AUDITORIA_MCP_GESTION.md](AUDITORIA_MCP_GESTION.md). La ampliación no activa borradores ni cambia números, envía WhatsApp o genera cobros.

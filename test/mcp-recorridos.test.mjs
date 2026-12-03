@@ -223,7 +223,7 @@ test('armar recorridos, secuencias y accesos en borrador de punta a punta, sin p
   // ---- 1) protocolo y permiso propio
   const init = (await rpc(drafts, 'initialize', { protocolVersion: '2025-06-18', capabilities: {} })).result;
   assert.match(init.instructions, /BORRADORES/);
-  assert.match(init.instructions, /lo hace una persona en el CRM/);
+  assert.match(init.instructions, /requiere una propuesta y autorización específica/);
   const listed = (await rpc(drafts, 'tools/list')).result.tools.map(x => x.name);
   for (const t of DRAFT_TOOLS) assert.ok(listed.includes(t.name), t.name);
   assert.ok(!listed.some(n => /publicar|activar|encender|inscribir|enviar/.test(n)));

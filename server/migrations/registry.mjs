@@ -23,6 +23,7 @@ import jornada from './named/jornada/index.mjs';
 import jobs from './named/jobs/index.mjs';
 import lifecycle from './named/lifecycle/index.mjs';
 import mcpActivity from './named/mcp-activity/index.mjs';
+import mcpManagement from './named/mcp-management/index.mjs';
 import mcpOauth from './named/mcp-oauth/index.mjs';
 import mcpProposals from './named/mcp-proposals/index.mjs';
 import mcpUploads from './named/mcp-uploads/index.mjs';
@@ -89,6 +90,7 @@ export const NAMED = defineRegistry([
   ...mcpOauth,
   ...mcpActivity,
   ...mcpProposals,
+  ...mcpManagement,
   ...mcpUploads,
   ...replies,
   ...jornada,

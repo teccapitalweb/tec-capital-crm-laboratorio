@@ -608,6 +608,20 @@ export default {
     const compat = createCompat(host);
 
     return {
+      // Closed internal adapter for MCP commands. The durable command ledger supplies idempotency;
+      // api_requests belongs to API keys and must never be given an OAuth grant id.
+      connectorContact(key, actor, operation, input, id = null) {
+        if (!['upsert', 'patch', 'tags', 'consent', 'listAdd'].includes(operation))
+          throw fail(403, 'Operación de contacto no disponible por MCP.');
+        const scopes = scopesOf(key);
+        if (!scopes.includes('crm_manage') || !scopes.includes('contacts_write') || !scopes.includes('contacts'))
+          throw fail(403, 'Hace falta crm_manage, contacts_write y contacts.');
+        host.access.require(actor, operation === 'upsert' ? 'contacts.create' : 'contacts.edit', key.brand_id);
+        const route = ROUTES.find(r => r.name === operation);
+        const out = handlers[operation]({ key, actor, input, params: [id], route });
+        host.audit(actor, route.action, out.entity ?? id);
+        return out.body;
+      },
       async handle() {
         return false; // sin rutas con sesión: las llaves se administran en /api/integrations
       },

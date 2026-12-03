@@ -90,7 +90,9 @@ export default {
     const allowLocal = process.env.NODE_ENV === 'test' && process.env.MCP_OAUTH_TEST_LOCAL_CLIENTS === '1';
     const fetcher = createMetadataFetcher({ allowLocal });
     // Los permisos del conector: los de sus herramientas, en el orden de la pantalla de llaves.
-    const MCP_SCOPES = Object.keys(SCOPES).filter(s => TOOLS.some(t => t.scope === s));
+    const MCP_SCOPES = Object.keys(SCOPES).filter(s =>
+      TOOLS.some(t => t.scope === s || t.additionalScopes?.includes(s)),
+    );
 
     function originOf(req) {
       if (fixedOrigin) return fixedOrigin;

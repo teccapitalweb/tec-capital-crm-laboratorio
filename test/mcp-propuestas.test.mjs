@@ -30,13 +30,16 @@ const ACCESS_BODY =
   '¡Te damos la bienvenida, {{nombre}}! Ya tienes tu lugar en {{curso}} · {{edicion}}.\n' +
   'Enlace de las clases: https://clases.example.test/aves\nGuarda este mensaje.';
 
-test('propuestas: herramientas, permiso propio, lista cerrada y ninguna herramienta que apruebe', () => {
+test('propuestas: lista cerrada y ejecución separada por crm_publish', () => {
   assert.deepEqual(
     PROPOSAL_TOOLS.map(t => t.name),
-    ['proponer_accion', 'listar_propuestas', 'retirar_propuesta'],
+    ['revisar_propuesta', 'ejecutar_propuesta', 'proponer_accion', 'listar_propuestas', 'retirar_propuesta'],
   );
   for (const t of PROPOSAL_TOOLS) {
-    assert.equal(t.scope, PROPOSALS_SCOPE);
+    assert.equal(
+      t.scope,
+      ['revisar_propuesta', 'ejecutar_propuesta'].includes(t.name) ? 'crm_publish' : PROPOSALS_SCOPE,
+    );
     assert.ok(TOOLS.includes(t), 'el conector la anuncia');
   }
   // ninguna herramienta del conector aprueba, rechaza ni decide una propuesta
@@ -81,7 +84,7 @@ test('propuestas: herramientas, permiso propio, lista cerrada y ninguna herramie
     if (/archive/.test(re.source)) assert.ok(!re.test('/api/catalogue/editions/x/archive'), re.source);
   }
   // el esquema se hace cumplir: una acción fuera de la lista o datos de más se rechazan antes de tocar nada
-  const schema = PROPOSAL_TOOLS[0].inputSchema;
+  const schema = PROPOSAL_TOOLS.find(t => t.name === 'proponer_accion').inputSchema;
   assert.equal(invalid(schema, { accion: 'activar_regla', id: 'r-1', nota: 'Lista.' }), null);
   assert.match(invalid(schema, { accion: 'enviar_difusion', id: 'x' }), /sólo admite/);
   assert.match(invalid(schema, { accion: 'confirmar_pago', id: 'x' }), /sólo admite/);
@@ -100,10 +103,13 @@ test('migración mcp-proposals/0001: sobre una base ya publicada, sin propuestas
     db.close();
     await rm(dir, { recursive: true, force: true });
   });
-  migrate(db, { backup: false, registry: defineRegistry(NAMED.filter(m => m.name !== MIGRATION)) });
+  migrate(db, {
+    backup: false,
+    registry: defineRegistry(NAMED.filter(m => m.name !== MIGRATION && !m.name.startsWith('mcp-management/'))),
+  });
   const before = db.prepare('SELECT count(*) n FROM editions').get().n;
   assert.ok(before >= 1);
-  assert.deepEqual(migrate(db, { backup: false }).applied, [MIGRATION]);
+  assert.deepEqual(migrate(db, { backup: false }).applied, [MIGRATION, 'mcp-management/0001-commands']);
   assertSchemaCurrent(db);
   assert.equal(db.prepare('SELECT count(*) n FROM mcp_proposals').get().n, 0);
   assert.equal(db.prepare('SELECT count(*) n FROM editions').get().n, before, 'no toca lo que había');
