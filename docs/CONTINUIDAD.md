@@ -1,5 +1,13 @@
 # Estado del proyecto y decisiones
 
+## 3 dic 2026 · Gestión del CRM por MCP publicada
+
+Se publicó el commit `632d480` en main. Railway confirmó el despliegue `4be57867-1769-4d58-9ca7-d6df74121f63`. El servidor respondió con versión 0.34.0 y esquema `41+50.c85db1d8`. El CRM y su paquete JavaScript respondieron 200. La consulta protegida de inicio sin sesión respondió 401.
+
+La conexión anterior de GlobalVet pudo consultar las 97 herramientas y las 29 operaciones, sin adquirir permisos nuevos. OAuth anunció los cuatro permisos adicionales. El carrusel y los tres flyers v3 seguían en borrador. Al pasar de Citología a Dermatología, el simulador esperó confirmación del precio y no generó enlaces. El 4444 figuraba conectado en GlobalVet. Ninguna prueba de producción envió mensajes, cobró ni activó flujos.
+
+GitHub completó correctamente las pruebas de servidor e interfaz. [Alcance y pruebas](AUDITORIA_MCP_GESTION.md) · [Verificación de GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47202155449)
+
 ## 2 dic 2026 · Orden de Conversaciones (local)
 
 El dueño reportó que los controles no encajan en el chat. Rama `fix/conversaciones-distribucion`: maqueta previa fuera de Git, ajustes exclusivamente en `public/tinta-vistas.css` y prueba de distribución en `test/ui/atencion.spec.mjs`. Conserva todas las acciones; separa atención/materiales y corrige las filas del chat móvil. [Inventario y validación](PLAN_ORDEN_CONVERSACIONES.md). No cambia conversaciones, WhatsApp ni cobros. Publicación autorizada por el dueño; comprobar el despliegue de este commit.

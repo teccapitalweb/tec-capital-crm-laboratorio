@@ -54,7 +54,7 @@ Las publicaciones reutilizan validación, revisiones, avisos y auditoría de `mc
 
 ## Verificación
 
-Estado de entrega: implementado y verificado localmente; pendiente de autorización para publicar esta ampliación. La conexión OAuth existente no incluye `crm_manage`, `crm_publish`, `contacts_write` ni `consent_write`; la persona debe elegir los permisos nuevos una vez después del despliegue.
+Publicado en producción el 3 de diciembre de 2026 en el commit 632d480. La conexión OAuth anterior al despliegue no incluía `crm_manage`, `crm_publish`, `contacts_write` ni `consent_write`; la persona debe elegir los permisos nuevos una vez después del despliegue.
 
 Resultado local: 898/898 pruebas de la suite general, 12/12 pruebas dirigidas del conector tras ajustar su resumen de permisos, y comprobaciones de sintaxis, codificación, lint y formato satisfactorias (48 advertencias preexistentes de lint, cero errores).
 

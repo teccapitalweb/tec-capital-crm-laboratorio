@@ -154,6 +154,6 @@ npm start
 4. No cambiar configuración comercial ni conversaciones reales para facilitar una prueba. Pruebas en producción: registros propios identificados, cerrar y archivar al terminar.
 
 
-## Gestión MCP ampliada — local, pendiente de publicar — 2026-12-03
+## Gestión MCP ampliada — publicada — 2026-12-03
 
 Se añaden capacidades_crm, consultar_gestion_crm, preparar_operacion_crm, ejecutar_operacion_crm, ver_operacion_crm, revisar_propuesta y ejecutar_propuesta: 97 herramientas, 29 operaciones administrativas y 12 acciones confirmables de propuestas. Los nuevos permisos crm_manage/crm_publish son explícitos; las conexiones antiguas no ganan facultades. Detalle de cobertura, áreas pendientes, seguridad y pruebas en [AUDITORIA_MCP_GESTION.md](AUDITORIA_MCP_GESTION.md). La ampliación no activa borradores ni cambia números, envía WhatsApp o genera cobros.
