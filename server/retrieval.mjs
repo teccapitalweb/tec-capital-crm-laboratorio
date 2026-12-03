@@ -172,7 +172,7 @@ export function rankKnowledge(query, entries, { k = 6, maxChars = 6000, hintTopi
     const h = all.find(e => e.topic === hintTopic);
     if (h && ranked.length < k + 1) ranked.push({ entry: h, score: 0 });
   }
-  const sel = trim(ranked, maxChars);
+  const sel = fitKnowledge(ranked, maxChars);
   return {
     selected: sel.items,
     considered: N,
@@ -182,13 +182,13 @@ export function rankKnowledge(query, entries, { k = 6, maxChars = 6000, hintTopi
   };
 }
 
-function trim(items, maxChars) {
+export function fitKnowledge(items, maxChars = 6000) {
   let used = 0,
     truncated = false;
   const out = [];
   for (const x of items) {
     const size = (x.entry.question || '').length + (x.entry.answer || '').length + 40;
-    if (out.length && used + size > maxChars) {
+    if (used + size > maxChars) {
       truncated = true;
       continue;
     }

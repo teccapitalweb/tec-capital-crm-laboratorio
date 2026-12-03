@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { rankKnowledge } from '../server/retrieval.mjs';
+import { fitKnowledge, rankKnowledge } from '../server/retrieval.mjs';
 import { customerMemory } from '../server/memory.mjs';
 
 const mk = (id, topic, question, answer, variants = []) => ({ id, topic, question, answer, variants });
@@ -124,13 +124,33 @@ test('selección de conocimiento: lo relevante entra, con sinónimos del negocio
   assert.ok(
     capped.truncated &&
       capped.sent < 20 &&
-      capped.selected.reduce((a, x) => a + x.entry.answer.length + x.entry.question.length, 0) <= 3000 + 1100,
+      capped.selected.reduce((a, x) => a + x.entry.answer.length + x.entry.question.length + 40, 0) <= 3000,
   );
   // determinista
   assert.deepEqual(
     top('Me dan algún papel que acredite que lo tomé?'),
     top('Me dan algún papel que acredite que lo tomé?'),
   );
+});
+
+test('presupuesto de conocimiento: omite entradas enormes completas y conserva las que caben', () => {
+  const huge = mk('huge', 'recording', 'grabaciones', 'condiciones '.repeat(1000));
+  const small = mk('small', 'recording', 'grabaciones', 'Consulta los días con el asesor.');
+  const only = rankKnowledge('grabaciones', [huge]);
+  assert.equal(only.sent, 0);
+  assert.equal(only.truncated, true);
+  const mixed = rankKnowledge('grabaciones', [huge, small]);
+  assert.deepEqual(
+    mixed.selected.map(x => x.entry.id),
+    ['small'],
+  );
+  assert.equal(mixed.selected[0].entry.answer, small.answer);
+  const fallback = fitKnowledge([huge, small].map(entry => ({ entry, score: 0 })));
+  assert.deepEqual(
+    fallback.items.map(x => x.entry.id),
+    ['small'],
+  );
+  assert.equal(fallback.truncated, true);
 });
 
 test('memoria del cliente, preguntas sin respuesta y contexto de la IA, de punta a punta', async t => {

@@ -3,7 +3,7 @@ import { transaction } from './database.mjs';
 import { normalize, bestMatch, validateDraft, tokens, stem } from './ai-provider.mjs';
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { isOpen, openingLabel } from './service-hours.mjs';
-import { rankKnowledge } from './retrieval.mjs';
+import { fitKnowledge, rankKnowledge } from './retrieval.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
@@ -1851,17 +1851,19 @@ export function createReplies({
       let picked = rankKnowledge(trigger.text, kb, { k: TOP_K, extraQuery: recent });
       // Con pocas respuestas aprobadas (TOP_K o menos) y ninguna parecida, una PREGUNTA real (con signo o de 6 palabras o
       // más) sí va a la IA: el ahorro sale de las reglas (saludos, cortesías, pagos, posventa…), no de dejar sin IA una
-      // pregunta. Se manda el conocimiento chico completo porque el validador exige que la IA cite una respuesta aprobada:
+      // pregunta. Se manda el conocimiento chico que cabe, con entradas completas, porque el validador exige una fuente aprobada:
       // sin ninguna, cualquier borrador se descartaría y la llamada se pagaría para nada. Un mensaje corto que no es
       // pregunta no llega a la IA.
-      if (!picked.sent && kb.length && kb.length <= TOP_K && looksLikeQuestion(trigger.text))
+      if (!picked.sent && !picked.truncated && kb.length && kb.length <= TOP_K && looksLikeQuestion(trigger.text)) {
+        const limited = fitKnowledge(kb.map((entry, i) => ({ entry, score: 0, i })));
         picked = {
-          selected: kb.map((entry, i) => ({ entry, score: 0, i })),
+          selected: limited.items,
           considered: kb.length,
-          sent: kb.length,
-          truncated: false,
+          sent: limited.items.length,
+          truncated: limited.truncated,
           mode: 'pocas-pregunta',
         };
+      }
       out.knowledge = picked.selected.map(x => ({
         id: x.entry.id,
         revision: x.entry.revision,
