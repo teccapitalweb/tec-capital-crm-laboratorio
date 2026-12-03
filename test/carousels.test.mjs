@@ -148,7 +148,7 @@ test('carruseles persistentes: marcas, revisión, descuento y cero efectos reale
   const staleImage = addFlyer({ binding: '{}', updated: 2 });
   const expired = addFlyer({ expires: 1, updated: 3 });
   addFlyer({ status: 'archived' });
-  addFlyer({ status: 'draft' });
+  const draftImage = addFlyer({ status: 'draft' });
   addFlyer({ channel: 'instagram' });
   addFlyer({}, { mime: 'application/pdf' });
   addFlyer({}, { builtin: 'globalvet-compania-v1' });
@@ -160,6 +160,16 @@ test('carruseles persistentes: marcas, revisión, descuento y cero efectos reale
   const assetsBefore = db.prepare('SELECT * FROM library_files ORDER BY id').all();
   const flyersBefore = db.prepare('SELECT * FROM flyers ORDER BY id').all();
   const readCards = async () => (await tool('listar_carruseles')).items.find(x => x.id === id);
+  const draftPreview = await readCards();
+  assert.equal(draftPreview.cards[0].image.flyerId, draftImage.flyerId);
+  assert.equal(draftPreview.cards[0].image.status, 'draft');
+  assert.equal(draftPreview.cards[0].image.availability, 'Borrador');
+  assert(draftPreview.cannotSend);
+  assert(draftPreview.warnings.some(w => w.includes('Borrador. No está listo para enviar')));
+  assert.deepEqual(db.prepare('SELECT * FROM library_files ORDER BY id').all(), assetsBefore);
+  assert.deepEqual(db.prepare('SELECT * FROM flyers ORDER BY id').all(), flyersBefore);
+  db.prepare("UPDATE flyers SET status='archived' WHERE id=?").run(draftImage.flyerId);
+  const flyersAfterDraft = db.prepare('SELECT * FROM flyers ORDER BY id').all();
   const withImages = await readCards();
   assert.equal(withImages.cards[0].image.flyerId, validImage.flyerId);
   assert.equal(withImages.cards[0].image.fileUrl, '/api/library/files/' + validImage.fileId);
@@ -170,7 +180,7 @@ test('carruseles persistentes: marcas, revisión, descuento y cero efectos reale
   await tool('guardar_carrusel_borrador', payload);
   await readCards();
   assert.deepEqual(db.prepare('SELECT * FROM library_files ORDER BY id').all(), assetsBefore);
-  assert.deepEqual(db.prepare('SELECT * FROM flyers ORDER BY id').all(), flyersBefore);
+  assert.deepEqual(db.prepare('SELECT * FROM flyers ORDER BY id').all(), flyersAfterDraft);
   db.prepare("UPDATE flyers SET status='archived' WHERE id IN (?,?)").run(validImage.flyerId, expired.flyerId);
   const stale = await readCards();
   assert.equal(stale.cards[0].image.flyerId, staleImage.flyerId);

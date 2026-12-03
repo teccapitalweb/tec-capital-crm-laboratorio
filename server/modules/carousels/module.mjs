@@ -31,12 +31,18 @@ export default {
         flyerId: f.id,
         fileId: f.file_id,
         revision: f.revision,
+        status: f.status,
         filename: f.filename,
         fileUrl: '/api/library/files/' + f.file_id,
         availability: catalogue.flyerState(f),
       }));
-      // A stale flyer is an explicitly marked review reference, never sendable content.
-      const image = images.find(f => f.availability === 'Listo para enviar') || images[0] || null;
+      // This module only previews drafts. Show a pending correction before the approved art;
+      // catalogue.prepare still requires approval and cannot use this preview selection.
+      const image =
+        images.find(f => f.status === 'draft') ||
+        images.find(f => f.availability === 'Listo para enviar') ||
+        images[0] ||
+        null;
       return {
         courseId: course.id,
         editionId: edition.id,
@@ -62,7 +68,7 @@ export default {
         warnings: [
           'Borrador de tarjetas: envíos deshabilitados.',
           'La plantilla para Meta sigue pendiente. Revisa la fecha y el precio impresos en cada imagen.',
-          ...cards.filter(c => !c.image).map(c => c.title + ': sin flyer aprobado para esta edición en Catálogo.'),
+          ...cards.filter(c => !c.image).map(c => c.title + ': sin flyer para revisar de esta edición en Catálogo.'),
           ...cards
             .filter(c => c.image && c.image.availability !== 'Listo para enviar')
             .map(c => c.title + ': flyer de referencia — ' + c.image.availability + '. No está listo para enviar.'),

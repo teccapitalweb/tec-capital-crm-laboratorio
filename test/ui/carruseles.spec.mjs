@@ -43,6 +43,7 @@ test('carrusel: guardar tarjetas y seleccionar otro curso con descuento pendient
         );
       }
     }
+    db.prepare("UPDATE flyers SET status='draft' WHERE course_id='carousel-cito'").run();
   } finally {
     db.close();
   }
@@ -65,6 +66,7 @@ test('carrusel: guardar tarjetas y seleccionar otro curso con descuento pendient
     )
     .toBe(true);
   await expect(page.locator('.cc-source').first()).toContainText('Flyer existente de Catálogo');
+  await expect(page.locator('.cc-card').first()).toContainText('Sólo referencia · Borrador');
   const imageUrls = await page.locator('.cc-flyer img').evaluateAll(images => images.map(i => i.getAttribute('src')));
   expect(imageUrls.every(url => /^\/api\/library\/files\/[a-f0-9-]+$/.test(url))).toBe(true);
   expect(new Set(imageUrls).size).toBe(2);

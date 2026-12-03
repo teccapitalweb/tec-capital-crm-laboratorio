@@ -18,7 +18,7 @@ export const CAROUSEL_TOOLS = [
   tool(
     'listar_carruseles',
     'Consultar carruseles en borrador',
-    'Lista los carruseles guardados de esta marca. Cada tarjeta incluye image con el flyerId, fileId, archivo y estado del flyer existente de Catálogo, o null si falta uno aprobado para esa edición. No requiere volver a subirlo. Los avisos indican si sólo sirve como referencia para revisión. No son plantillas aprobadas ni envíos activos.',
+    'Lista los carruseles guardados de esta marca. Cada tarjeta incluye image con el flyerId, fileId, archivo y estado del flyer existente de Catálogo, o null si falta uno para esa edición. La vista previa prioriza los borradores y los marca como no listos para enviar. No requiere volver a subirlo. Los avisos indican si sólo sirve como referencia para revisión. No son plantillas aprobadas ni envíos activos.',
     obj({}),
   ),
   tool(

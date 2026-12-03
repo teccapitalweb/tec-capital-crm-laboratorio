@@ -12,9 +12,9 @@ La pantalla vive en `public/screens/carruseles/`. El equipo puede crear o editar
 
 ### Imágenes existentes de Catálogo
 
-Cada tarjeta consulta los flyers aprobados de su misma marca, curso y edición, para canal `all` o `whatsapp`. Sólo admite JPEG, PNG y WebP de la biblioteca de esa marca; excluye los artes de demostración incluidos con el sistema. Reutiliza `flyerId`, `fileId` y la ruta autenticada `/api/library/files/:id`: no sube, copia ni crea archivos o registros de Catálogo. La relación se resuelve al leer el borrador, por lo que también funciona en carruseles guardados antes de esta mejora sin migrarlos ni duplicarlos.
+Cada tarjeta consulta los flyers aprobados o en borrador de su misma marca, curso y edición, para canal `all` o `whatsapp`. Sólo admite JPEG, PNG y WebP de la biblioteca de esa marca; excluye los artes de demostración incluidos con el sistema. Reutiliza `flyerId`, `fileId` y la ruta autenticada `/api/library/files/:id`: no sube, copia ni crea archivos o registros de Catálogo. La relación se resuelve al leer el borrador, por lo que también funciona en carruseles guardados antes de esta mejora sin migrarlos ni duplicarlos.
 
-Se prefiere el flyer vigente; dentro del mismo estado, el más reciente (desempate por id). Si sólo existe uno desactualizado, se muestra exclusivamente como referencia con el motivo que devuelve `catalogue.flyerState`. No busca imágenes de otras ediciones, ni reutiliza borradores o archivadas. Cambiar el estado en Catálogo se refleja al volver a abrir el carrusel. La revisión de Catálogo valida asociaciones y versiones, no lee el texto impreso: la pantalla pide revisar fecha y precio antes de usar la imagen. La plantilla y la aprobación de Meta continúan pendientes, y `cannotSend` sigue siendo verdadero.
+Se prefiere el borrador pendiente de revisión, seguido del flyer aprobado vigente; dentro del mismo estado, el más reciente (desempate por id). Si sólo existe uno desactualizado, se muestra exclusivamente como referencia con el motivo que devuelve `catalogue.flyerState`. No busca imágenes de otras ediciones, ni reutiliza imágenes archivadas. Los flyers en borrador aparecen como «Sólo referencia · Borrador», sin aprobarlos ni habilitar su envío. Cambiar el estado en Catálogo se refleja al volver a abrir el carrusel. La revisión de Catálogo valida asociaciones y versiones, no lee el texto impreso: la pantalla pide revisar fecha y precio antes de usar la imagen. La plantilla y la aprobación de Meta continúan pendientes, y `cannotSend` sigue siendo verdadero.
 
 Las imágenes se muestran completas, sin recortar el texto. El enlace abre el archivo existente y, si éste no carga, se conserva el título del curso y aparece un aviso. El catálogo, los números y los mensajes históricos no se modifican.
 
@@ -27,6 +27,8 @@ La prueba recibe hasta diez turnos. Un turno puede ser un mensaje de alumno/ases
 Al cambiar de curso se conserva la solicitud de descuento del historial y se invalida el importe confirmado del curso anterior. La nueva tarifa requiere confirmación del asesor. Repetir la misma tarjeta conserva el contexto sin repetir la acción. Una selección ambigua o cuya edición ya no corresponde falla de forma explícita. El simulador también reconoce una cotización válida introducida por el asesor antes de la derivación automática.
 
 ## Verificación
+
+Corrección de vista previa de flyers pendientes (3 de diciembre de 2026): `npm run check` sin errores, `npm test` 895/895, pruebas de Catálogo y carruseles 17/17 y Playwright de carruseles 3/3 (preparación, escritorio y móvil). Verifica prioridad del borrador, aislamiento por marca y edición, ausencia de escrituras al consultar y envíos deshabilitados.
 
 Validación local del 3 de diciembre de 2026: `npm run check` correcto (48 avisos previos, sin errores), `npm test` 895/895 y `npm run test:ui` 123/123. Esquema esperado: `41+48.f9019e90`. El dueño autorizó publicar y cargar las tarjetas de GlobalVet en borrador; verificar el despliegue y las simulaciones en producción antes de dar la entrega por terminada.
 

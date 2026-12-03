@@ -14,7 +14,7 @@ export function createRepo(db) {
         .prepare(
           `SELECT f.*,l.filename,l.mime FROM flyers f
         JOIN library_files l ON l.id=f.file_id AND l.brand_id=f.brand_id
-        WHERE f.brand_id=? AND f.course_id=? AND f.edition_id=? AND f.status='approved'
+        WHERE f.brand_id=? AND f.course_id=? AND f.edition_id=? AND f.status IN ('approved','draft')
           AND f.channel IN ('all','whatsapp') AND l.mime IN ('image/jpeg','image/png','image/webp')
           AND l.builtin_id IS NULL
         ORDER BY f.updated_at DESC,f.id`,
