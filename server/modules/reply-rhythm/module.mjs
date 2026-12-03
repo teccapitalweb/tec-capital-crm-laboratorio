@@ -1,5 +1,5 @@
 import { createRhythmRepo } from './repo.mjs';
-import { settleMilliseconds } from '../../lib/reply-rhythm.mjs';
+import { settleMilliseconds, settleForNumber, rhythmNumberAllowed } from '../../lib/reply-rhythm.mjs';
 
 export function installRhythm(host, { env = process.env, defer = queueMicrotask } = {}) {
   const repo = createRhythmRepo(host.db);
@@ -7,7 +7,7 @@ export function installRhythm(host, { env = process.env, defer = queueMicrotask 
   if (!host.dispatch) return { settleMs }; // Registro de datos en pruebas, sin motor de mensajes.
   host.dispatch.register('reply-rhythm-input', {
     order: 0,
-    inbound: (c, m) => repo.prepare(c, m, { settleMs }),
+    inbound: (c, m) => repo.prepare(c, m, { settleMs: settleForNumber(env, c.wa_number) }),
   });
   host.dispatch.register('reply-rhythm-typing', {
     order: 1000,
@@ -16,6 +16,7 @@ export function installRhythm(host, { env = process.env, defer = queueMicrotask 
         decorate(plan) {
           if (
             env.REPLY_TYPING_ENABLED !== '1' ||
+            !rhythmNumberAllowed(env, c.wa_number) ||
             !plan.needsProvider ||
             plan.mode !== 'autonomous' ||
             !c.wa_number ||
@@ -26,6 +27,7 @@ export function installRhythm(host, { env = process.env, defer = queueMicrotask 
           defer(() => {
             try {
               const fresh = repo.current(c.brand_id, c.id);
+              if (!rhythmNumberAllowed(env, fresh?.wa_number)) return;
               if (!fresh?.bot_enabled || fresh.assigned_to || fresh.status !== 'open' || repo.newer(c.id, m.seq))
                 return;
               const connectors = host.services.connectors;

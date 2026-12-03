@@ -299,6 +299,7 @@ test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, s
       AI_PROVIDER: '',
       CHANNEL_CONNECTOR: 'meta',
       REPLY_SETTLE_MS: '1200',
+      REPLY_PILOT_NUMBER_IDS: NUMBER,
       META_ACCESS_TOKEN: TOKEN,
       META_APP_SECRET: SECRET,
       META_VERIFY_TOKEN: 'verifica-123',

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createDispatcher } from '../server/app/dispatch.mjs';
 import { installRhythm } from '../server/modules/reply-rhythm/module.mjs';
-import { replyIsStale, settleMilliseconds } from '../server/lib/reply-rhythm.mjs';
+import { replyIsStale, settleMilliseconds, rhythmNumberAllowed, settleForNumber } from '../server/lib/reply-rhythm.mjs';
 import { metaChannel } from '../server/connectors.mjs';
 import { correctedCourse } from '../server/course-match.mjs';
 
-function fixture(t, env = { REPLY_SETTLE_MS: '1800', REPLY_TYPING_ENABLED: '1' }) {
+function fixture(t, env = { REPLY_SETTLE_MS: '1800', REPLY_TYPING_ENABLED: '1', REPLY_PILOT_NUMBER_IDS: '123456789' }) {
   const db = new DatabaseSync(':memory:');
   t.after(() => {
     if (db.isOpen) db.close();
@@ -115,6 +115,21 @@ test('escribiendo: sólo IA autónoma, fuera de transacción y se cancela si cam
   f.db.exec("UPDATE conversations SET assigned_to='asesor'");
   f.deferred.shift()();
   assert.equal(f.sent.length, 1);
+});
+
+test('piloto: lista exacta obligatoria, los números ajenos conservan espera y escritura anteriores', t => {
+  const env = { REPLY_SETTLE_MS: '1800', REPLY_TYPING_ENABLED: '1', REPLY_PILOT_NUMBER_IDS: '987654321' };
+  const f = fixture(t, env);
+  f.add('uno');
+  const last = f.add('dos');
+  f.dispatch.inbound(f.c(), last).decorate({ mode: 'autonomous', needsProvider: true });
+  assert.equal(last.text, 'dos');
+  assert.equal(f.deferred.length, 0);
+  assert.equal(settleForNumber(env, '123456789'), 0);
+  assert.equal(settleForNumber(env, '987654321'), 1800);
+  assert.equal(rhythmNumberAllowed({ REPLY_PILOT_NUMBER_IDS: '*' }, '987654321'), false);
+  assert.equal(rhythmNumberAllowed({}, '987654321'), false);
+  assert.equal(rhythmNumberAllowed({ REPLY_PILOT_NUMBER_IDS: '987654321,mal' }, '987654321'), false);
 });
 
 test('ritmo apagado por omisión y espera acotada', t => {
