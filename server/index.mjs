@@ -394,7 +394,7 @@ const knowledgeImport = createKnowledgeImport({ db, replies, crm, body, json, au
 const ads = createAds({ db, crm, body, json, audit });
 // Aliados (server/allies.mjs): el panel RH de IPCIL dentro del CRM; la página pública de postulación está apagada (ALLY_FORM_ENABLED=1).
 const allies = createAllies({ db, crm, body, json, audit, rate });
-// Resumen de conversación (server/summaries.mjs): por reglas siempre, con IA si hay proveedor; lo usa también la IA que responde en chats largos.
+// Resumen de conversación (server/summaries.mjs): por reglas siempre, con IA si hay proveedor; para el equipo. La respuesta al alumno usa fragmentos del ciclo actual.
 const summaries = createSummaries({ db, crm, provider: aiProvider, accessConversation, body, json, audit, rate });
 // Mensajes programados (server/scheduled.mjs): salen solos a la hora elegida, con las mismas reglas que un envio manual.
 const scheduled = createScheduled({
@@ -818,15 +818,10 @@ async function processJob(job) {
     let draft = null;
     if (planned.plan.needsProvider) {
       const ctx = catalogue.info(
-          planned.plan.course?.courseId || planned.c.course_id,
-          planned.plan.course?.editionId || planned.c.edition_id,
-        ),
-        history = db
-          .prepare('SELECT sender_kind,text FROM messages WHERE conversation_id=? ORDER BY seq DESC LIMIT 6')
-          .all(planned.c.id)
-          .reverse()
-          .map(m => ({ role: m.sender_kind === 'customer' ? 'customer' : 'agent', text: m.text }));
-      const summary = await summaries.ensureFor(planned.c); // chats largos: la IA ve un resumen de lo anterior además de los últimos mensajes
+        planned.plan.course?.courseId || planned.c.course_id,
+        planned.plan.course?.editionId || planned.c.edition_id,
+      );
+      const { history = [], summary = null } = planned.plan.providerContext || {};
       draft = await aiProvider.draft({
         brand: ctx.brand,
         course: ctx.course,

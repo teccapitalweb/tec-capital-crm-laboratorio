@@ -3,7 +3,8 @@ import { transaction } from './database.mjs';
 import { normalize, bestMatch, validateDraft, tokens, stem } from './ai-provider.mjs';
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { isOpen, openingLabel } from './service-hours.mjs';
-import { fitKnowledge, rankKnowledge } from './retrieval.mjs';
+import { priorTurns, replyContext } from './lib/reply-context.mjs';
+import { distinctKnowledge, fitKnowledge, rankKnowledge } from './retrieval.mjs';
 import { replyIsStale } from './lib/reply-rhythm.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
@@ -454,19 +455,13 @@ export function createReplies({
       offer: Boolean(r && r.sources.includes('"kind":"offer_human"')),
     };
   };
-  // Memoria de la conversación (docs/PLAN_RESPUESTAS_DE_VENTA.md): lo que la persona escribió ANTES en esta conversación, sus
-  // últimos 30 mensajes sin el actual, del más viejo al más nuevo. Sólo de esta conversación, nunca de otra marca; y de ese texto
-  // sólo se usan las palabras que casan con el catálogo o con una lista fija (nunca se copia al cliente ni a la IA).
-  const saidBefore = (c, trigger) =>
-    c.id === 'simulacion'
-      ? []
-      : db
-          .prepare(
-            "SELECT text FROM messages WHERE conversation_id=? AND sender_kind='customer' AND id!=? ORDER BY seq DESC LIMIT 30",
-          )
-          .all(c.id, trigger.id || '')
-          .map(m => String(m.text || ''))
-          .reverse();
+  // Sólo mensajes anteriores del mismo curso y ciclo para recomendar desde lo que contó el alumno.
+  const saidBefore = (c, trigger, changed) =>
+    priorTurns(db, c, trigger, { changed })
+      .filter(m => m.role === 'customer')
+      .slice(0, 30)
+      .map(m => m.text)
+      .reverse();
   // ¿Lo último que dijo el asistente fue preguntar «¿Qué tema te interesa?» (la recomendación sin tema)?
   const askedTopic = shown =>
     Boolean(shown && shown.intent === 'courses' && /¿Qué tema te interesa\?/.test(shown.text));
@@ -1189,7 +1184,7 @@ export function createReplies({
       }
       // Memoria de la conversación: pide una recomendación sin tema, pero ANTES contó con qué trabaja («tengo un rancho con
       // vacas», o el tema con el que contestó la vez pasada). Se recomienda con eso en lugar de volver a preguntar.
-      const pastMatched = sales.remembered(saidBefore(c, trigger), list);
+      const pastMatched = sales.remembered(saidBefore(c, trigger, Boolean(routed?.course)), list);
       const past = pastMatched.map(toItem).filter(Boolean);
       if (past.length) {
         out.reply = copy.recommend(ctx, past, { multi, remembered: true });
@@ -1726,8 +1721,9 @@ export function createReplies({
           'Pregunta por descuentos: el catálogo no tiene promoción vigente para esta apertura y se dice claro.';
       }
     } else if (intent === 'price') {
-      out.prepared = catalogue.prepare(c, { kind: 'price', flyer: withFlyer() });
-      out.reply = copy.price(ctx);
+      const repeat = followup === 'repeat_price';
+      out.prepared = catalogue.prepare(c, { kind: 'price', flyer: !repeat && withFlyer() });
+      out.reply = repeat ? copy.repeatPrice(ctx) : copy.price(ctx);
       out.stage = 'interesado';
       out.sources.push(catalogueSource);
       withSteps('Temario', 'Fechas');
@@ -1947,21 +1943,22 @@ export function createReplies({
       /* respondido con conocimiento */
     } else {
       // A la IA sólo se le manda lo relevante (BM25 + sinónimos del negocio), no todo el conocimiento (server/retrieval.mjs)
-      const recent = db
-        .prepare(
-          "SELECT text FROM messages WHERE conversation_id=? AND sender_kind='customer' AND id!=? ORDER BY seq DESC LIMIT 2",
-        )
-        .all(c.id, trigger.id || '')
-        .map(m => m.text)
-        .join(' ');
-      let picked = rankKnowledge(trigger.text, kb, { k: TOP_K, extraQuery: recent });
+      const prior = priorTurns(db, c, trigger, { changed: Boolean(routed?.course) });
+      const context = replyContext(prior, trigger.text);
+      const sourcesForAi = distinctKnowledge(kb);
+      const direct = rankKnowledge(trigger.text, sourcesForAi, { k: TOP_K });
+      // Si la pregunta ya tiene fuentes, el historial no debe desplazarlas.
+      let picked =
+        direct.sent || !context.extraQuery
+          ? direct
+          : rankKnowledge(trigger.text, sourcesForAi, { k: TOP_K, extraQuery: context.extraQuery });
       // Con pocas respuestas aprobadas (TOP_K o menos) y ninguna parecida, una PREGUNTA real (con signo o de 6 palabras o
       // más) sí va a la IA: el ahorro sale de las reglas (saludos, cortesías, pagos, posventa…), no de dejar sin IA una
       // pregunta. Se manda el conocimiento chico que cabe, con entradas completas, porque el validador exige una fuente aprobada:
       // sin ninguna, cualquier borrador se descartaría y la llamada se pagaría para nada. Un mensaje corto que no es
       // pregunta no llega a la IA.
       if (!picked.sent && !picked.truncated && kb.length && kb.length <= TOP_K && looksLikeQuestion(trigger.text)) {
-        const limited = fitKnowledge(kb.map((entry, i) => ({ entry, score: 0, i })));
+        const limited = fitKnowledge(sourcesForAi.map((entry, i) => ({ entry, score: 0, i })));
         picked = {
           selected: limited.items,
           considered: kb.length,
@@ -1978,14 +1975,26 @@ export function createReplies({
         score: x.score,
       }));
       out.retrieval = {
-        considered: picked.considered,
+        considered: kb.length,
         sent: picked.sent,
         mode: picked.mode,
         truncated: picked.truncated,
       };
       out.needsProvider = Boolean(s.provider_enabled) && picked.sent > 0;
-      if (out.needsProvider && c.id !== 'simulacion' && !routed?.pending)
-        out.memory = customerMemory(db, c, { now, courses: brandList() }).text; // con el curso recién elegido, el interés de relleno todavía figura en su historia: no se le manda a la IA
+      if (out.needsProvider) {
+        out.providerContext = { history: context.history, summary: context.summary };
+        if (c.id !== 'simulacion' && !routed?.pending) {
+          const saidHere = [
+            ...prior
+              .filter(m => m.role === 'customer')
+              .slice(0, 29)
+              .reverse()
+              .map(m => m.text),
+            trigger.text,
+          ];
+          out.memory = customerMemory(db, c, { now, courses: brandList(), saidHere }).text;
+        }
+      }
       out.reply = copy.fallback(ctx);
       if (!flow) {
         out.buttons = WITH_HUMAN;

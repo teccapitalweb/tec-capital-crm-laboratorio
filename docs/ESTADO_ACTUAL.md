@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Memoria de respuestas · local, pendiente de publicar
+
+La [revisión del contexto](PLAN_MEMORIA_CONTEXTO.md) evita repetir la pregunta, separa ciclos y cursos, recupera fragmentos relevantes y abrevia los recordatorios de precio. El equipo conserva su resumen. No se modificaron el esquema, las conexiones, los permisos ni las activaciones.
+
 ## Conversaciones con varios cursos · revisión local del 3 de diciembre de 2026
 
 Pendiente de publicación. La versión de producción y el esquema se mantienen. En números multicurso, si el alumno menciona dos opciones reconocibles sin elegir, se conserva la lista para interpretar el siguiente nombre o número. Tras dos aclaraciones fallidas se deriva al equipo. La selección conserva la solicitud de tarifa estudiantil y requiere confirmación. El reconocimiento abreviado cubre casos concretos como «citolojia», «cito», «derma» y «dermato» dentro del catálogo disponible de la marca.
@@ -165,7 +169,6 @@ npm start
 2. Un bloque = rama `feat/<bloque>` desde `main` → código con **migración con nombre**, aditiva, si hace falta (la escalera está cerrada; lo nuevo va en `server/modules/` y `public/screens/`: [GUIA_MODULOS.md](GUIA_MODULOS.md)) → prueba nueva y suite completa → revisión en navegador local (escritorio y 375 px) con la auditoría de diseño → documentación y versión → commit.
 3. **Publicar sólo con la frase «Sí, publicar»**: avance rápido a `main`, esperar el despliegue, verificar versión, archivos servidos, rutas protegidas y CI, y registrar la publicación en [CONTINUIDAD.md](CONTINUIDAD.md).
 4. No cambiar configuración comercial ni conversaciones reales para facilitar una prueba. Pruebas en producción: registros propios identificados, cerrar y archivar al terminar.
-
 
 ## Gestión MCP ampliada — publicada — 2026-12-03
 

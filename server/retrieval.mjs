@@ -95,6 +95,26 @@ FAMILIES.forEach((fam, i) =>
   }),
 );
 const FAMILY_STEMS = FAMILIES.map(f => f.map(stem));
+export function relatedTerms(roots) {
+  const expanded = new Set(roots);
+  for (const root of roots)
+    for (const family of FAMILY_OF.get(root) || []) for (const word of FAMILY_STEMS[family]) expanded.add(word);
+  return expanded;
+}
+
+// Mantener la primera referencia aprobada y todas sus variantes. Nunca fusionar condiciones distintas.
+export function distinctKnowledge(entries) {
+  const found = new Map();
+  for (const e of entries) {
+    const key = JSON.stringify([e.course_id, e.topic, e.question.trim(), e.answer.trim()]);
+    const first = found.get(key);
+    found.set(
+      key,
+      first ? { ...first, variants: [...new Set([...(first.variants || []), ...(e.variants || [])])] } : e,
+    );
+  }
+  return [...found.values()];
+}
 
 const K1 = 1.2,
   B = 0.75,

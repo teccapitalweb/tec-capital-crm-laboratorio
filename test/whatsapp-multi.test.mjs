@@ -558,6 +558,14 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
   assert.match(h.text, /^Sí: el curso es en línea/);
   const asked = prompts.filter(x => x.includes('Colombia'));
   assert.equal(asked.length, 1, 'una sola consulta por esa pregunta (los resúmenes de chats largos van aparte)');
+  assert.equal(
+    JSON.parse(asked[0])
+      .messages.map(m => m.content)
+      .join(' ')
+      .split('Vivo en Colombia').length - 1,
+    1,
+    'la pregunta no se duplica en el historial',
+  );
   assert.ok(asked[0].includes(otro.title), 'la IA recibe el curso elegido');
   assert.ok(
     !asked[0].includes(aves.title),

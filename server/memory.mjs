@@ -23,7 +23,7 @@ const day = 86400000;
 
 // `courses`: la lista de cursos de la marca con temario y ficha ([{id, title, syllabus, aliases?}]) si quien llama ya la tiene; si
 // no, se leen los cursos activos de la marca (sin ficha).
-export function customerMemory(db, c, { now = Date.now, courses = null } = {}) {
+export function customerMemory(db, c, { now = Date.now, courses = null, saidHere: scopedMessages = null } = {}) {
   const user = db.prepare('SELECT name FROM users WHERE id=?').get(c.customer_id);
   // El nombre lo escribe el propio cliente (dato NO confiable): sólo se usa una palabra corta de letras; cualquier otra cosa se descarta
   // para que no pueda colar instrucciones en lo que lee la IA.
@@ -101,15 +101,17 @@ export function customerMemory(db, c, { now = Date.now, courses = null } = {}) {
 
   // Lo que contó de sí en ESTA conversación (sus mensajes, los más recientes): perfil de la lista fija y cursos de la marca que
   // casan con lo que dijo, sin el curso de la conversación, que ya se conoce.
-  const saidHere = c.id
-    ? db
-        .prepare(
-          "SELECT text FROM messages WHERE conversation_id=? AND sender_kind='customer' ORDER BY seq DESC LIMIT 30",
-        )
-        .all(c.id)
-        .map(m => String(m.text || ''))
-        .reverse()
-    : [];
+  const saidHere =
+    scopedMessages ??
+    (c.id
+      ? db
+          .prepare(
+            "SELECT text FROM messages WHERE conversation_id=? AND sender_kind='customer' ORDER BY seq DESC LIMIT 30",
+          )
+          .all(c.id)
+          .map(m => String(m.text || ''))
+          .reverse()
+      : []);
   const role = saidHere.reduce((profile, message) => sales.roleOf(message, profile), null);
   const list =
     courses || db.prepare('SELECT id,title,syllabus FROM courses WHERE brand_id=? AND active=1').all(c.brand_id);

@@ -65,6 +65,7 @@ test('ráfaga: procesa sólo el último trabajo, conserva el cambio de curso y n
     'con credencial, ¿cuánto queda?',
   );
   assert.equal(last.replyVersion, last.seq);
+  assert.equal(last.contextBeforeSeq, first.seq);
 });
 
 test('ráfaga: respeta límites de conversación, asesor, archivos y longitud', t => {

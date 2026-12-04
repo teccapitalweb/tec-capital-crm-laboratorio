@@ -24,6 +24,17 @@ function linkTopic(text) {
 // de relleno en la respuesta («pide tu enlace de pago») no reemplaza el tema que planteó el alumno.
 export function conversationFollowup(db, c, trigger, said) {
   said = said.replace(/\byego\b/g, 'llego').replace(/\benlase\b/g, 'enlace');
+  // Cuando vuelve a un tema por nombre, ese referente explícito gana al último intercambio.
+  const back = /^(?:volviendo a|retomando|sobre) (?:lo de |el tema de )?(?:la |el )?(grabacion|clase|pago) (.+)$/.exec(
+    said,
+  );
+  if (back) {
+    const absent = missingLink.exec(back[2]);
+    if (absent) {
+      const topic = linkTopic(back[1]);
+      return absent[1] && linkTopic(absent[1]) !== topic ? 'ask_link' : topic;
+    }
+  }
   const asksTerm = term.test(said) && watching.test(said);
   const missing = missingLink.exec(said);
   if (missing?.[1]) return linkTopic(missing[1]);
@@ -34,7 +45,9 @@ export function conversationFollowup(db, c, trigger, said) {
   const yes = /^(?:si|si esa|si la grabacion|la grabacion|exacto|asi es)$/.test(said);
   const unsure = /^(?:no se(?: cual)?|no entendi|cual|como)$/.test(said);
   const repeatPrice =
-    /^(?:(?:perdon|disculpa|oye) )?(?:y )?cuanto (?:me dijiste|dijiste que costaba|era)(?: otra vez)?$/.test(said);
+    /^(?:(?:perdon|disculpa|oye) )?(?:y )?(?:cuanto (?:me dijiste|dijiste que costaba|era)(?: otra vez)?|el precio|me repites el precio|cuanto costaba)$/.test(
+      said,
+    );
   if (!repeatPrice && !asksTerm && !missing && !choice && !yes && !unsure) return null;
   const recent =
     trigger.seq &&
@@ -46,16 +59,19 @@ export function conversationFollowup(db, c, trigger, said) {
         WHERE m.conversation_id=? AND m.seq<?
           AND m.seq>COALESCE((SELECT after_seq FROM conversation_quote_scope WHERE conversation_id=?),0)
           AND m.created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0)
-        ORDER BY m.seq DESC LIMIT 6`,
+        ORDER BY m.seq DESC LIMIT 30`,
       )
-      .all(c.id, trigger.seq, c.id, c.cycle_id ?? null);
+      .all(c.id, trigger.contextBeforeSeq ?? trigger.seq, c.id, c.cycle_id ?? null);
   // Un agradecimiento breve no cambia el referente. Cualquier pregunta sustantiva sí corta la búsqueda.
   const previous =
     recent &&
     recent.find(
       m =>
         m.intent !== 'thanks' &&
-        !(m.sender_kind === 'customer' && /^(?:ok |muchas )?gracias(?: por (?:el dato|la info))?$/.test(clean(m.text))),
+        !(
+          m.sender_kind === 'customer' &&
+          /^(?:(?:ok|vale|perfecto|muchas|mil|gracias|por el dato|por la info)(?: |$))+$/.test(clean(m.text))
+        ),
     );
   const pending = JSON.parse(previous?.sources || '[]').find(s => s.type === 'followup_question')?.kind;
   if (repeatPrice) {

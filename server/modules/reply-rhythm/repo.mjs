@@ -31,7 +31,10 @@ export function createRhythmRepo(db) {
       chars += size;
       previousAt = row.created_at;
     }
-    if (parts.length > 1) m.text = parts.join('\n');
+    if (parts.length > 1) {
+      m.contextBeforeSeq = rows[parts.length - 1].seq;
+      m.text = parts.join('\n');
+    }
     return null;
   }
   return { current, newer, prepare };

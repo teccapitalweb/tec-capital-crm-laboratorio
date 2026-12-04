@@ -116,6 +116,14 @@ test('contexto de curso, selección ambigua, reposición, enlaces y precio repet
     (await follow(['Cuánto cuesta dermatología', '¿y el precio?'], 'perdón, cuánto me dijiste?')).intencion,
     'price',
   );
+  const returning = ['¿Queda grabada la clase?', '¿Cuánto cuesta?', '¿Cuándo empieza?', '¿Me pasas el temario?'];
+  const missingRecording = await follow(returning, 'Volviendo a lo de la grabación, no me llegó el enlace');
+  assert.match(missingRecording.respuesta, /enlace de la grabación/);
+  assert.equal(missingRecording.estado, 'esperando_asesor');
+  assert.match((await follow(returning, 'Sobre la clase, no me llegó el enlace de pago')).respuesta, /¿Te refieres/);
+  const reminder = await follow(['¿Cuánto cuesta?', 'Gracias', 'Muchas gracias'], '¿Me repites el precio?');
+  assert.match(reminder.respuesta, /650\.00/);
+  assert.doesNotMatch(reminder.respuesta, /Quiero inscribirme/);
   assert.equal((await follow([], 'No me interesa Citología')).cursoId, 'derma');
   assert.equal((await follow([both], 'no quiero cambiar')).intencion, 'choose_course');
   assert.equal((await follow(['¿Hay descuento para estudiantes?', both], 'Dermatología')).estado, 'esperando_asesor');

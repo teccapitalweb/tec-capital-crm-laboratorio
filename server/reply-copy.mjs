@@ -311,6 +311,10 @@ export const priceBody = ctx =>
       '.' +
       before(ctx) +
       (seller(ctx) && includes(ctx) ? '\n\n' + includes(ctx) : '');
+export const repeatPrice = ctx =>
+  (ctx.promotion ? priceBody(ctx) : 'El precio de ' + b(ctx, title(ctx)) + ' es ' + priceText(ctx) + '.') +
+  '\n\n' +
+  PRICE_NOTE;
 export const price = ctx => withUrgency(ctx, priceBody(ctx)) + '\n\n' + enrollCta(ctx) + '\n\n' + PRICE_NOTE;
 
 export function syllabusBody(ctx) {

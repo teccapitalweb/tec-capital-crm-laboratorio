@@ -66,6 +66,7 @@ const TEXTS = {
   welcome: () => copy.welcome(ctx, 'Ana Ruiz'),
   priceBody: () => copy.priceBody(ctx),
   price: () => copy.price(ctx),
+  repeatPrice: () => copy.repeatPrice(ctx),
   syllabusBody: () => copy.syllabusBody(ctx),
   syllabus: () => copy.syllabus(ctx),
   // tono vendedor (PLAN_MENSAJES_VENDEDORA.md): ayudantes puros y la ficha completa con sesiones, promoción y cupo

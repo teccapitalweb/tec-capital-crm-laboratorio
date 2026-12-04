@@ -447,9 +447,19 @@ test('motor de respuestas v2: conocimiento, niveles por marca, bitácora, sugere
     const r3 = await waitReply(clients[4], conv2, 3);
     const last = (await call('/api/conversations/' + conv2.id + '/replies', admin.cookie)).log[0];
     assert.equal(last.intent, 'unknown');
-    assert.equal(last.model, 'simulado');
-    assert.match(last.reason, /Proveedor/);
+    // La constancia del turno anterior no sirve como fuente para una pregunta sobre mascotas.
+    assert.equal(last.model, null);
+    assert.deepEqual(last.sources, []);
+    assert.match(last.reason, /no se consultó a la IA/);
     assert.equal(r3.length, 3);
+    // Hay una fuente sobre la sede, pero no acredita que se admitan mascotas.
+    await say(clients[4], conv2, '¿Puedo llevar a mi perro a la sede del evento con mi familia?');
+    const r4 = await waitReply(clients[4], conv2, 4);
+    const related = (await call('/api/conversations/' + conv2.id + '/replies', admin.cookie)).log[0];
+    assert.equal(related.intent, 'unknown');
+    assert.equal(related.model, 'simulado');
+    assert.match(related.reason, /Proveedor/);
+    assert.equal(r4.length, 4);
   });
 
   await t.test('marca nueva recibe conocimiento de demostración', async () => {

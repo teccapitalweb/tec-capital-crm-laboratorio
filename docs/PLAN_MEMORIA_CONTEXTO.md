@@ -1,5 +1,15 @@
 # Plan: memoria y contexto de la IA
 
+## Contexto de respuesta · revisión local del 3 de diciembre de 2026
+
+La respuesta consulta hasta 60 mensajes anteriores del mismo chat, ciclo y edición. Excluye eventos del sistema, la ráfaga que forma la pregunta actual y mensajes posteriores. Al cambiar de curso se omite el historial anterior en esa respuesta. La tarifa pendiente conserva sus propias reglas. La ficha comercial sigue siendo de la marca y distingue otros intereses del curso elegido.
+
+`server/lib/reply-context.mjs` conserva hasta cuatro mensajes recientes de 360 caracteres y rescata hasta dos fragmentos anteriores del alumno de 220 caracteres por coincidencia de tema o sinónimos. Filtra repeticiones y cortesías. El historial se depura de correos, teléfonos y enlaces. Es contexto para interpretar la duda. Las afirmaciones requieren fuentes aprobadas y los datos comerciales siguen saliendo del catálogo. Si la pregunta actual ya aporta fuentes, tiene prioridad frente a temas anteriores. Se consolidan duplicados exactos del conocimiento aprobado conservando variantes y separando cursos, temas y condiciones.
+
+El borrador automático ya no genera otro resumen con IA antes de contestar. Los resúmenes del equipo siguen disponibles y conservan su flujo propio. Un dato antiguo fuera de la ventana, sin coincidencia temática ni registro estructurado, puede requerir aclaración. La conversación original permanece en el CRM.
+
+En tres solicitudes sintéticas de 3, 8 y 22 mensajes capturadas con un servidor local, la longitud conjunta de sistema y mensajes serializados pasó de 2069, 2183 y 2192 caracteres a 1286, 1564 y 1575. Se mantuvieron las mismas fuentes. La referencia anterior se midió sin resumen adicional. Estas cifras no miden tokens facturados ni calidad de redacción del proveedor real.
+
 ## Correcciones de perfil y seguimiento de tarifas · 2 dic 2026
 
 Rama local `feat/memoria-descuentos-venta`. El motor lee las declaraciones de perfil en orden. «Ya no soy estudiante» retira ese perfil y «soy técnica» lo actualiza. Una pregunta condicional como «¿y si soy estudiante?» deja el perfil anterior. El alcance sigue siendo la conversación de la marca.
@@ -48,6 +58,6 @@ Las preguntas de los últimos 30 días que el motor no pudo contestar con conoci
 ## Límites y lo que sigue
 
 - Los sinónimos son una lista a mano para el negocio de cursos; si una consultora usa jerga distinta, se agregan variantes en el conocimiento. Búsqueda semántica con embeddings queda para cuando el conocimiento pase de cientos de entradas por marca.
-- **Resumen de conversaciones largas** (la IA sigue viendo los últimos 6 mensajes): necesita esquema nuevo y una llamada extra a la IA; es el siguiente bloque.
+- Para ampliar la ventana de 60 mensajes, medir primero qué dudas siguen perdiendo contexto y cuánto aporta recuperar texto anterior.
 - La memoria no incluye notas ni etiquetas a propósito. Memoria a largo plazo con permiso explícito del cliente (preferencias, objeciones recurrentes) y una ficha única entre canales requieren decisiones de privacidad.
 - Sin llamadas de voz todavía.
