@@ -2,7 +2,7 @@
 
 ## Conversaciones con varios cursos · revisión local del 3 de diciembre de 2026
 
-Pendiente de publicación. La versión de producción y el esquema se mantienen. En números multicurso, si el alumno menciona dos opciones reconocibles sin elegir, se conserva la lista para interpretar el siguiente nombre o número. Tras dos aclaraciones fallidas se deriva al equipo. La selección conserva la solicitud de tarifa estudiantil y requiere confirmación. El reconocimiento abreviado cubre casos concretos como «citolojia» y «dermato» dentro del catálogo disponible de la marca.
+Pendiente de publicación. La versión de producción y el esquema se mantienen. En números multicurso, si el alumno menciona dos opciones reconocibles sin elegir, se conserva la lista para interpretar el siguiente nombre o número. Tras dos aclaraciones fallidas se deriva al equipo. La selección conserva la solicitud de tarifa estudiantil y requiere confirmación. El reconocimiento abreviado cubre casos concretos como «citolojia», «cito», «derma» y «dermato» dentro del catálogo disponible de la marca.
 
 Las reglas distinguen el enlace de pago del de clase cuando el turno anterior lo aclara, retoman una pregunta breve de precio con respaldo de Catálogo y derivan la reposición de una clase sin prometer otra sesión. Las regresiones están en `test/mcp-conocimiento.test.mjs`. Al publicar, repetir en el simulador la elección ambigua seguida de inscripción, la selección por número con descuento y las preguntas de seguimiento. Mantener apagados los envíos del carrusel.
 

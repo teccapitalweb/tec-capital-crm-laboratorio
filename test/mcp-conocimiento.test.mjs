@@ -97,6 +97,11 @@ test('contexto de curso, selección ambigua, reposición, enlaces y precio repet
     (await follow(['¿Hay descuento de estudiante en Citología o Dermatología?'], 'la segunda')).estado,
     'esperando_asesor',
   );
+  const short = 'Estoy entre cito y derma, ¿cuál me recomiendas?';
+  assert.equal((await follow([short], 'Quiero inscribirme')).intencion, 'choose_course');
+  assert.equal((await follow([short], 'cito')).cursoId, 'cito');
+  assert.equal((await follow([short], 'derma')).cursoId, 'derma');
+  assert.equal((await follow([], 'Te cito lo que me dijeron del precio')).cursoId, 'derma');
   assert.equal((await follow([both], 'Citología')).cursoId, 'cito');
   assert.equal((await follow([both], 'la segunda')).cursoId, 'derma');
   assert.equal((await follow([both], 'quiero un asesor')).estado, 'esperando_asesor');

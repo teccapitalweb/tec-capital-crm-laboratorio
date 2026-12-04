@@ -58,15 +58,23 @@ const COURSE_CUE =
 
 // Sólo interpretamos abreviaturas en la lista disponible de la propia marca.
 export function courseMentions(list, text) {
-  const plain = normalize(text)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\bcitolojia\b/g, 'citologia')
-    .replace(/\bdermato\b/g, 'dermatologia');
+  let plain = normalize(text).replace(/\s+/g, ' ').trim();
   const titles = list.map(k => normalize(k.title).trim().replace(/\s+/g, ' '));
   const counts = new Map();
   for (const title of titles)
     for (const word of new Set(title.split(' '))) counts.set(word, (counts.get(word) || 0) + 1);
+  // No sustituir una palabra que figure literalmente en otro título ni adivinar entre dos especialidades iguales.
+  const aliases = new Map([
+    ['citolojia', 'citologia'],
+    ['cito', 'citologia'],
+    ['derma', 'dermatologia'],
+    ['dermato', 'dermatologia'],
+  ]);
+  plain = plain.replace(/\b(?:citolojia|cito|derma|dermato)\b/g, (word, offset) => {
+    if (word === 'cito' && /\bcito (?:a|al|lo|textualmente|sus|tus|las|los)\b/.test(plain.slice(offset))) return word;
+    const full = aliases.get(word);
+    return !counts.has(word) && counts.get(full) === 1 ? full : word;
+  });
   const named = list.filter((_, i) => {
     const title = titles[i],
       first = title.split(' ')[0];
