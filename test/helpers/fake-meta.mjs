@@ -68,6 +68,12 @@ export async function startFakeMeta() {
     calls: [],
   };
   const registration = { calls: [], fail: null };
+  // Varias apps (docs/PLAN_VARIAS_CUENTAS_META.md): los tokens que este Meta acepta, de quién es cada número, cuenta o
+  // archivo (identificador → token; lo que no esté anotado lo usa cualquiera, como siempre) y cada petición con el
+  // token que traía. Con el token de otra app Meta contesta el error 10, como el de verdad.
+  const tokens = new Set([TOKEN]);
+  const owners = new Map();
+  const calls = [];
   const accountOf = waba => {
     if (!templates.has(waba)) templates.set(waba, []);
     return templates.get(waba);
@@ -98,8 +104,12 @@ export async function startFakeMeta() {
         uploads.push({ kind: 'sample', session: match[1], bytes: raw.length, type: req.headers['content-type'] });
         return send(200, { h: '4::handle-' + uploads.length });
       }
-      if (req.headers.authorization !== 'Bearer ' + TOKEN)
-        return send(401, { error: { code: 190, message: 'Invalid OAuth access token' } });
+      const bearer = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      if (!tokens.has(bearer)) return send(401, { error: { code: 190, message: 'Invalid OAuth access token' } });
+      calls.push({ token: bearer, method: req.method, path: url.pathname });
+      const asked = url.pathname.match(/^\/(?:v25\.0|download)\/(\d+)/)?.[1];
+      if (asked && owners.has(asked) && owners.get(asked) !== bearer)
+        return send(403, { error: { code: 10, message: 'Application does not have permission for this action' } });
       if ((match = url.pathname.match(/^\/v25\.0\/(\d+)\/message_templates$/))) {
         const list = accountOf(match[1]);
         if (req.method === 'GET') {
@@ -263,6 +273,9 @@ export async function startFakeMeta() {
     listCalls,
     health,
     registration,
+    tokens,
+    owners,
+    calls,
     // Variables de entorno de un servidor con WhatsApp real completo, apuntando a este Meta de mentira.
     env: {
       CHANNEL_CONNECTOR: 'meta',

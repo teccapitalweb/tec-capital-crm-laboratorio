@@ -4,6 +4,7 @@ import { createWebhookInbox } from './app/webhook-inbox.mjs';
 import { createPeerHash, loadPeerKey } from './lib/peer-key.mjs';
 import { isBsuid } from './lib/identity.mjs';
 import { mediaGapMs } from './lib/media-gap.mjs';
+import { composeMeta } from './lib/meta-accounts.mjs';
 import { BUTTONS_PROMPT } from './reply-copy.mjs';
 
 // Contrato de conectores (Fase 1 · bloque 6). Define la interfaz que tendrán los proveedores reales de canal (Meta:
@@ -1559,7 +1560,12 @@ export function createConnectors({
     ? env.PAYMENT_CONNECTOR
     : 'simulated';
   const adapters = {
-    channel: { simulated: simulatedChannel({ env }), meta: metaChannel({ env, peerHash }) },
+    // Meta puede ser una cuenta (la de las variables META_* de siempre) o varias (META_ACCOUNTS): el adaptador reparte
+    // por número y el resto del CRM no lo nota (server/lib/meta-accounts.mjs).
+    channel: {
+      simulated: simulatedChannel({ env }),
+      meta: composeMeta({ env, make: accountEnv => metaChannel({ env: accountEnv, peerHash }) }),
+    },
     payment: {
       simulated: simulatedPayment({ env }),
       stripe: stripePayment({ env, now }),
@@ -1574,12 +1580,12 @@ export function createConnectors({
   const useSendGate = fn => {
     sendGate = typeof fn === 'function' ? fn : null;
   };
-  {
-    const meta = adapters.channel.meta,
-      send = meta.send;
+  // Con varias cuentas la puerta va en el adaptador de CADA una (el que reparte llama a ese), así ningún camino la salta.
+  for (const { adapter: meta, defaultNumber } of adapters.channel.meta.each()) {
+    const send = meta.send;
     meta.send = async m => {
       sendGate?.({
-        from: String(m?.from || env.META_PHONE_NUMBER_ID || '').trim(),
+        from: String(m?.from || defaultNumber || '').trim(),
         to: m?.to ?? null,
         recipient: m?.recipient ?? null,
       });
@@ -1588,7 +1594,7 @@ export function createConnectors({
     const typing = meta.typing;
     meta.typing = async m => {
       sendGate?.({
-        from: String(m?.from || env.META_PHONE_NUMBER_ID || '').trim(),
+        from: String(m?.from || defaultNumber || '').trim(),
         to: m?.to ?? null,
         recipient: m?.recipient ?? null,
       });
@@ -1806,7 +1812,8 @@ export function createConnectors({
     if (!ev.id) return { result: 'rechazado: evento sin id o tipo' };
     if (db.prepare('SELECT 1 FROM connector_events WHERE provider=? AND event_id=?').get(provider, ev.id))
       return { result: 'duplicado: ya se había procesado', duplicate: true };
-    const result = await inbound(ev.data, adapters.channel.meta);
+    // El archivo de un entrante se baja con la cuenta de Meta dueña del número que lo recibió.
+    const result = await inbound(ev.data, adapters.channel.meta.forNumber(ev.data?.to));
     const safe = {
       id: ev.id,
       type: ev.type,
@@ -1896,6 +1903,18 @@ export function createConnectors({
       parsed = JSON.parse(raw.toString('utf8') || '{}');
     } catch {
       throw fail(400, 'Cuerpo del webhook no válido.');
+    }
+    // Varias cuentas de Meta: de la petición sólo cuenta lo que es de la cuenta que la firmó.
+    if (typeof adapter.scopeWebhook === 'function') {
+      const scoped = adapter.scopeWebhook(req.headers, raw, parsed);
+      parsed = scoped.body;
+      if (scoped.dropped)
+        log.warn(
+          'Webhook de',
+          x[2] + ':',
+          scoped.dropped,
+          'cambio(s) descartado(s) por no pertenecer a la cuenta que firmó (' + scoped.accounts.join(', ') + ')',
+        );
     }
     const events = adapter.parseWebhook(parsed),
       accepted = [];

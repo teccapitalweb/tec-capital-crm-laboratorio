@@ -191,7 +191,11 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
         icon(waPing.ok ? 'check-circle' : 'alert-triangle') +
         '<span>' +
         (waPing.ok
-          ? '<strong>Meta respondió.</strong> Número ' +
+          ? '<strong>Meta respondió.</strong> ' +
+            (waPing.accountLabel && waPing.account !== 'principal'
+              ? 'Cuenta «' + esc(waPing.accountLabel) + '» · '
+              : '') +
+            'Número ' +
             esc(waPing.displayPhone || waPing.phoneNumberId) +
             (waPing.verifiedName ? ' · «' + esc(waPing.verifiedName) + '»' : '') +
             (waPing.quality ? ' · calidad ' + esc(waPing.quality) : '') +
@@ -215,6 +219,9 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
           '</strong><code class="cn-code">' +
           esc(n.phoneNumberId) +
           '</code><small>' +
+          (n.account && n.account !== 'principal'
+            ? 'cuenta «' + esc((wa.accounts || []).find(x => x.key === n.account)?.label || n.account) + '» · '
+            : '') +
           esc(n.brandName) +
           ' · ' +
           esc(
@@ -241,6 +248,53 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
       .join('');
     const opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>';
     const brandName = id => wa.brands.find(b => b.id === id)?.name || id;
+    // Otras cuentas de Meta (META_ACCOUNTS en Railway): cada una con su app, su token y sus números. Sólo estado.
+    const extra = (wa.accounts || []).filter(a => !a.primary),
+      code = v => '<code class="cn-code">' + esc(v) + '</code>';
+    const accounts =
+      extra.length || (wa.invalidAccounts || []).length
+        ? '<h3>Otras cuentas de Meta</h3>' +
+          note(
+            'Cada cuenta es otra app de Meta con su propio token, secreto y números. Sus mensajes entran y salen con sus propias llaves, nunca con las de la cuenta principal. Las plantillas y la salud de la cuenta siguen siendo las de la principal.',
+          ) +
+          '<div class="wa-numbers">' +
+          extra
+            .map(
+              a =>
+                '<div class="wa-number"><div class="wa-number-main"><strong>' +
+                esc(a.label) +
+                '</strong><small>' +
+                (a.numberIds.length
+                  ? 'Número' + (a.numberIds.length === 1 ? '' : 's') + ': ' + a.numberIds.map(code).join(', ')
+                  : 'Sin números declarados') +
+                (a.missing.length ? ' · Faltan en Railway: ' + a.missing.map(code).join(', ') : '') +
+                (a.problems.length ? ' · ' + esc(a.problems.join('; ')) : '') +
+                (a.configured && !a.wabaSet
+                  ? ' · Sin el identificador de su cuenta de WhatsApp Business no se puede suscribir desde aquí'
+                  : '') +
+                '</small></div>' +
+                chip(a.configured ? 'Lista' : 'Faltan datos', a.configured ? 'ok' : 'warn') +
+                (wa.live && a.configured
+                  ? btn('wa-ping', icon('zap') + ' Probar', a.numberIds[0]) +
+                    (a.wabaSet ? btn('wa-subscribe', icon('bell-ring') + ' Recibir mensajes', a.key) : '')
+                  : '') +
+                '</div>',
+            )
+            .join('') +
+          (wa.invalidAccounts || [])
+            .map(
+              a =>
+                '<div class="wa-number"><div class="wa-number-main"><strong>' +
+                esc(a.key) +
+                '</strong><small>No se tomó en cuenta: ' +
+                esc(a.reason) +
+                '.</small></div>' +
+                chip('Clave no válida', 'warn') +
+                '</div>',
+            )
+            .join('') +
+          '</div>'
+        : '';
     // Anuncios por los que han llegado personas: cada uno se liga una vez a su curso (de la misma marca).
     const ads = (wa.ads || [])
       .map(
@@ -309,6 +363,7 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
       (wa.webhookReady ? '' : ' · <strong>todavía no responde: faltan META_APP_SECRET y META_VERIFY_TOKEN</strong>') +
       '</p>' +
       (rows ? '<div class="wa-numbers">' + rows + '</div>' : '') +
+      accounts +
       '<form id="cn-wa-form" class="form-grid"><h3>' +
       (edit ? 'Editar número' : 'Asignar un número a una marca') +
       '</h3><div class="cat-form-columns">' +
@@ -417,7 +472,11 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
     try {
       if (name === 'cn-wa-ping') {
         try {
-          waPing = await api('/api/whatsapp/ping', { method: 'POST', body: {} });
+          // sin identificador prueba la cuenta principal; con él, el número de una cuenta adicional
+          waPing = await api('/api/whatsapp/ping', {
+            method: 'POST',
+            body: el?.dataset.id ? { phoneNumberId: el.dataset.id } : {},
+          });
         } catch (e) {
           waPing = { ok: false, error: e.message };
         }
@@ -454,7 +513,10 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
         return 'reload';
       }
       if (name === 'cn-wa-subscribe') {
-        const r = await api('/api/whatsapp/subscribe', { method: 'POST', body: {} });
+        const r = await api('/api/whatsapp/subscribe', {
+          method: 'POST',
+          body: el?.dataset.id ? { account: el.dataset.id } : {},
+        });
         toast(
           r.subscribed
             ? 'Listo: Meta ya entrega los mensajes reales a ' + r.apps.join(', ') + '. Escribe al número para probar.'

@@ -117,6 +117,17 @@ Detalle: [PLAN_NUMERO_POR_CONSULTORA.md](PLAN_NUMERO_POR_CONSULTORA.md).
 
 En <https://business.facebook.com> → **Configuración del negocio → Usuarios → Usuarios del sistema**: crea un usuario del sistema (administrador), asígnale la app y la cuenta de WhatsApp, y **genera un token** con los permisos `whatsapp_business_messaging` y `whatsapp_business_management`, sin caducidad. Sustituye `META_ACCESS_TOKEN` en Railway.
 
+## Otra app de Meta a la vez (una segunda cuenta)
+
+Si otra consultora tiene su propia app de Meta (otro portafolio verificado), no hace falta desconectar la de siempre: se declara como **cuenta adicional**. Detalle y reglas: [PLAN_VARIAS_CUENTAS_META.md](PLAN_VARIAS_CUENTAS_META.md).
+
+1. En Railway → Variables, añade (con `bioterra` como ejemplo de clave): `META_ACCOUNTS` = `bioterra`, y **sus** datos en `META_BIOTERRA_ACCESS_TOKEN`, `META_BIOTERRA_APP_SECRET`, `META_BIOTERRA_VERIFY_TOKEN` y `META_BIOTERRA_PHONE_NUMBER_ID`. Opcionales: `META_BIOTERRA_WABA_ID` y `META_BIOTERRA_LABEL`. Las variables `META_*` de siempre no se tocan.
+2. En la app de Meta de esa consultora, registra el webhook con **la misma dirección** de siempre y la palabra que pusiste en `META_BIOTERRA_VERIFY_TOKEN`; suscribe el campo `messages`.
+3. En Conectores aparece «Otras cuentas de Meta» con la cuenta en **Lista**. Pulsa **Probar** y, si tiene su identificador de cuenta de WhatsApp Business, **Recibir mensajes**.
+4. Asigna su número a su marca en «Asignar un número a una marca».
+
+Si la cuenta dice «Faltan datos», la pantalla lista las variables que faltan. Una cuenta adicional nunca usa el token de la principal: si le falta el suyo, sus mensajes no salen y el chat dice por qué.
+
 ## Volver atrás
 
 Cambia `CHANNEL_CONNECTOR` a `simulated` (o bórrala) en Railway. Deja de entrar y de salir todo lo real (lo que escriban en ese tiempo no entra al CRM); las conversaciones reales quedan guardadas y sus mensajes nuevos fallan con el motivo «WhatsApp real está apagado». Para pausar un solo número: Conectores → **Pausar**.

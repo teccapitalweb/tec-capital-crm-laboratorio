@@ -705,7 +705,10 @@ export function createWhatsApp({
       wabaSet: wabaSet(),
       webhookPath: '/api/webhooks/channel/meta',
       webhookReady: Boolean(env.META_APP_SECRET && env.META_VERIFY_TOKEN),
-      numbers: numbers.map(numberView),
+      // Varias cuentas de Meta (server/lib/meta-accounts.mjs): la principal y las adicionales, sin ningún secreto.
+      accounts: meta.accounts(),
+      invalidAccounts: meta.invalidAccounts(),
+      numbers: numbers.map(n => ({ ...numberView(n), account: meta.accountOf(n.phone_number_id) })),
       brands: db.prepare('SELECT id,name FROM brands ORDER BY name').all(),
       courses: db.prepare('SELECT id,brand_id,title FROM courses WHERE active=1 ORDER BY title').all(),
       // personas que escribieron por WhatsApp real: con teléfono o sólo con identificador de usuario
@@ -815,16 +818,18 @@ export function createWhatsApp({
           input?.phoneNumberId && /^\d{5,25}$/.test(String(input.phoneNumberId)) ? String(input.phoneNumberId) : null,
         );
       audit(user, 'whatsapp.ping', r.phoneNumberId);
-      // además: ¿la app está suscrita a los avisos de la cuenta? Sin eso Meta no entrega los mensajes reales (sólo si hay META_WABA_ID)
+      // además: ¿la app está suscrita a los avisos de la cuenta? Sin eso Meta no entrega los mensajes reales (sólo si
+      // esa cuenta tiene su identificador de WhatsApp Business). Se pregunta a la cuenta dueña del número probado.
+      const account = meta.accounts().find(a => a.key === meta.accountOf(r.phoneNumberId));
       let delivery = { known: false };
-      if (wabaSet()) {
+      if (account?.wabaSet) {
         try {
-          delivery = { known: true, ...(await meta.subscription()) };
+          delivery = { known: true, ...(await meta.forAccount(account.key).subscription()) };
         } catch (e) {
           delivery = { known: false, error: String(e?.message || '').slice(0, 200) };
         }
       }
-      return { ok: true, ...r, delivery };
+      return { ok: true, ...r, account: account?.key ?? null, accountLabel: account?.label ?? null, delivery };
     } catch (e) {
       return { ok: false, error: String(e?.message || 'Meta no respondió.').slice(0, 300) };
     } finally {
@@ -833,11 +838,21 @@ export function createWhatsApp({
     }
   }
   const wabaSet = () => /^\d{5,25}$/.test(String(env.META_WABA_ID || '').trim());
-  async function subscribe(user) {
+  // Suscribe la app a los avisos de la cuenta de WhatsApp Business. Sin `account` es la principal, como siempre; con la
+  // clave de una cuenta adicional, la app de ESA cuenta a SU cuenta de WhatsApp Business.
+  async function subscribe(user, input) {
     if (!connectors.metaLive()) throw fail(409, 'WhatsApp real no está activo.');
-    await connectors.adapters.channel.meta.subscribe();
-    audit(user, 'whatsapp.subscribed', 'waba');
-    return { ok: true, ...(await connectors.adapters.channel.meta.subscription()) };
+    const meta = connectors.adapters.channel.meta,
+      key = String(input?.account ?? '').trim(),
+      account = key ? meta.accounts().find(a => a.key === key) : meta.accounts()[0];
+    if (!account) throw fail(404, 'Esa cuenta de Meta no está declarada.');
+    if (!account.wabaSet)
+      throw fail(409, 'A esa cuenta de Meta le falta el identificador de su cuenta de WhatsApp Business.');
+    const adapter = meta.forAccount(account.key);
+    await adapter.subscribe();
+    audit(user, 'whatsapp.subscribed', account.primary ? 'waba' : 'waba:' + account.key);
+    // la respuesta de la principal es la de siempre; la de una adicional dice además de qué cuenta es
+    return { ok: true, ...(account.primary ? {} : { account: account.key }), ...(await adapter.subscription()) };
   }
   async function handle(req, res, path, user) {
     let x;
@@ -868,7 +883,7 @@ export function createWhatsApp({
     }
     if (path === '/api/whatsapp/subscribe' && req.method === 'POST') {
       rate('wa-sub:' + user.id, 6);
-      json(res, 200, await subscribe(user));
+      json(res, 200, await subscribe(user, await body(req)));
       return true;
     }
     if (path === '/api/whatsapp/ping' && req.method === 'POST') {
