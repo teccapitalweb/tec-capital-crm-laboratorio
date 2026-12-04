@@ -33,7 +33,9 @@ export function conversationFollowup(db, c, trigger, said) {
     );
   const yes = /^(?:si|si esa|si la grabacion|la grabacion|exacto|asi es)$/.test(said);
   const unsure = /^(?:no se(?: cual)?|no entendi|cual|como)$/.test(said);
-  if (!asksTerm && !missing && !choice && !yes && !unsure) return null;
+  const repeatPrice =
+    /^(?:(?:perdon|disculpa|oye) )?(?:y )?cuanto (?:me dijiste|dijiste que costaba|era)(?: otra vez)?$/.test(said);
+  if (!repeatPrice && !asksTerm && !missing && !choice && !yes && !unsure) return null;
   const recent =
     trigger.seq &&
     db
@@ -56,6 +58,14 @@ export function conversationFollowup(db, c, trigger, said) {
         !(m.sender_kind === 'customer' && /^(?:ok |muchas )?gracias(?: por (?:el dato|la info))?$/.test(clean(m.text))),
     );
   const pending = JSON.parse(previous?.sources || '[]').find(s => s.type === 'followup_question')?.kind;
+  if (repeatPrice) {
+    const sources = JSON.parse(previous?.sources || '[]');
+    return previous?.intent === 'price' &&
+      sources.some(s => s.type === 'catalogue' && s.courseId === c.course_id) &&
+      !sources.some(s => s.studentRateCourse || s.studentDocumentCourse)
+      ? 'repeat_price'
+      : null;
+  }
   if (pending && unsure) return pending;
   if (pending === 'ask_link' && choice) return linkTopic(said);
   if (pending === 'ask_recording' && yes) return 'recording_term';
@@ -75,9 +85,12 @@ export function conversationFollowup(db, c, trigger, said) {
   if (topic) return topic;
   if (
     previous?.intent === 'payment' &&
-    /\b(?:como (?:pago|puedo pagar)|formas? de pago|medios? de pago|metodos? de pago)\b/.test(question)
+    /\b(?:como (?:pago|puedo pagar)|formas? de pago|medios? de pago|metodos? de pago|quiero pagar|quisiera pagar|necesito pagar)\b/.test(
+      question,
+    )
   )
     return 'payment';
+  if (previous?.intent === 'modality' && /\b(?:clases?|sesion|meet|zoom|conecto)\b/.test(question)) return 'access';
   if (previous?.intent === 'access' || previous?.intent === 'enroll')
     return previous.intent === 'access' ? 'access' : 'payment';
   if (previous?.intent === 'recording') return 'recording_link';

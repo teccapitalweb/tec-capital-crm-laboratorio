@@ -56,6 +56,29 @@ const CUE =
 const COURSE_CUE =
   /\b((curso|cursos|diplomado|diplomados|taller|talleres|seminario) (de|del|sobre|en)|(el|la|los|las) de|el otro|la otra|cambia(r|me)? (a|al|de)|mejor (el|la) de)\b/;
 
+// Sólo interpretamos abreviaturas en la lista disponible de la propia marca.
+export function courseMentions(list, text) {
+  const plain = normalize(text)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\bcitolojia\b/g, 'citologia')
+    .replace(/\bdermato\b/g, 'dermatologia');
+  const titles = list.map(k => normalize(k.title).trim().replace(/\s+/g, ' '));
+  const counts = new Map();
+  for (const title of titles)
+    for (const word of new Set(title.split(' '))) counts.set(word, (counts.get(word) || 0) + 1);
+  const named = list.filter((_, i) => {
+    const title = titles[i],
+      first = title.split(' ')[0];
+    // «Primeros», «manejo» o «medicina» por sí solos no identifican una edición.
+    return (
+      (' ' + plain + ' ').includes(' ' + title + ' ') ||
+      (first.endsWith('logia') && counts.get(first) === 1 && plain.split(' ').includes(first))
+    );
+  });
+  return { plain, named };
+}
+
 // Cursos activos de la marca que tienen una edición disponible, por título. Es la lista que se ofrece y contra la que se reconoce.
 export function brandCourses(db, catalogue, brandId) {
   const editions = db

@@ -8,7 +8,7 @@ import { replyIsStale } from './lib/reply-rhythm.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
-import { brandCourses, correctedCourse, matchCourse, byNumber, candidates } from './course-match.mjs';
+import { brandCourses, correctedCourse, courseMentions, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
@@ -242,7 +242,7 @@ const PATTERNS = [
   ],
   [
     'modality',
-    /\b(modalidad|en linea|online|presencial|virtual|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran|quedan)|donde se toma|donde es la clase|donde son las clases|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
+    /\b(modalidad|en linea|online|presencial|virtual|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da|dan|imparten|se imparte|se imparten|se dan)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran|quedan)|donde se toma|donde es la clase|donde son las clases|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
     0.8,
   ],
   ['recording', /\b(grabaci|grabad|graban?\b|grabar\b|no puedo asistir|repeticion|ver despues)/, 0.8],
@@ -436,12 +436,12 @@ export function createReplies({
     return n;
   }; // pedir las opciones (o decir «no» a la persona) reinicia la cuenta
   // Último mensaje que recibió la persona, si fue del asistente: su texto y si era la propuesta de pasar con una persona.
-  const lastBot = conversationId => {
+  const lastBot = (conversationId, cycleId = null) => {
     const m = db
       .prepare(
-        "SELECT id,text,sender_kind FROM messages WHERE conversation_id=? AND sender_kind!='customer' ORDER BY seq DESC LIMIT 1",
+        "SELECT id,text,sender_kind FROM messages WHERE conversation_id=? AND sender_kind!='customer' AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) ORDER BY seq DESC LIMIT 1",
       )
-      .get(conversationId);
+      .get(conversationId, cycleId);
     if (!m || m.sender_kind !== 'automation') return null;
     const r = db
       .prepare('SELECT intent,sources FROM reply_log WHERE conversation_id=? AND reply_message_id=?')
@@ -449,6 +449,8 @@ export function createReplies({
     return {
       text: String(m.text || ''),
       intent: r?.intent || null,
+      choices:
+        r?.intent === 'choose_course' ? JSON.parse(r.sources || '[]').find(s => s.type === 'course_choices') : null,
       offer: Boolean(r && r.sources.includes('"kind":"offer_human"')),
     };
   };
@@ -503,17 +505,52 @@ export function createReplies({
     if (pending && list.length === 1) return { ...base, course: list[0] };
     // «Cambio de Citología a Dermatología» nombra ambos cursos, pero el destino es explícito.
     const words = clean(trigger.text);
-    if (!pending && /\bno (?:me cambio|(?:quiero|voy a) cambiar(?:me)?)\b/.test(words)) return base;
-    const change = !pending && /\b(?:cambio|cambiar(?:me)?|cambiame) de (.+?) (?:a|al|por) (.+)/.exec(words);
+    const shown = lastBot(c.id, c.cycle_id);
+    if (!pending && !shown?.choices && /\bno (?:me cambio|(?:quiero|voy a) cambiar(?:me)?)\b/.test(words)) return base;
+    const change =
+      !pending &&
+      !/\bno (?:me cambio|(?:quiero|voy a) cambiar(?:me)?)\b/.test(words) &&
+      /\b(?:cambio|cambiar(?:me)?|cambiame) de (.+?) (?:a|al|por) (.+)/.exec(words);
     const destination = change && matchCourse(list, change[1])?.id === c.course_id && matchCourse(list, change[2]);
-    const shown = lastBot(c.id),
-      hit =
-        destination ||
-        correctedCourse(list, trigger.text) ||
-        (shown && byNumber(list, trigger.text, shown.text)) ||
-        matchCourse(list, trigger.text, { strict: !pending });
+    const { named, plain } = courseMentions(list, trigger.text);
+    const explicit = destination || correctedCourse(list, trigger.text);
+    const choices = shown?.choices?.ids.map(id => list.find(k => k.id === id)).filter(Boolean);
+    const safeSelection = !/\b(?:no|excepto|menos|descarto)\b/.test(plain);
+    const wantsStudent = () =>
+      Boolean(
+        shown?.choices?.student ||
+        discountAudience(trigger.text, () => false) === 'estudiante' ||
+        requestedStudentRate(db, c, trigger.seq),
+      );
+    if (!explicit && named.length > 1 && safeSelection)
+      return { ...base, ask: true, narrow: named, clarify: true, studentChoice: wantsStudent() };
+    const selection =
+      safeSelection &&
+      named.length === 1 &&
+      (choices ||
+        pending ||
+        /\b(?:intere[sz]a|mejor|quiero|precio|cuesta|descuento|descueto|inscribirme|pagar)\b/.test(plain)) &&
+      named[0];
+    const hit =
+      explicit ||
+      (shown && byNumber(list, trigger.text, shown.text)) ||
+      selection ||
+      (!choices &&
+        !/\bno (?:me interesa|quiero|busco)\b/.test(plain) &&
+        matchCourse(list, trigger.text, { strict: !pending }));
+    if (choices && !hit && list.length < 2) return { ...base, clarificationHandoff: true };
+    if (choices && !hit)
+      return {
+        ...base,
+        ask: true,
+        narrow: choices.length >= 2 ? choices : list,
+        clarify: true,
+        studentChoice: wantsStudent(),
+      };
+    if (choices && hit && wantsStudent()) base.confirmStudent = true;
     if (hit && (pending || hit.id !== c.course_id)) {
       const verdict = courseSwitch(c, hit);
+      if (verdict === 'taken' && choices) return { ...base, clarificationHandoff: true };
       if (verdict === 'taken') return { ...base, ask: pending && list.length > 1 };
       if (verdict === 'blocked') return { ...base, blocked: hit };
       return { ...base, course: hit };
@@ -522,13 +559,13 @@ export function createReplies({
     const narrow = hit ? [] : candidates(list, trigger.text, { strict: !pending });
     return { ...base, ask: pending && list.length > 1, narrow: narrow.length ? narrow : null };
   }
-  const askedStreak = conversationId => {
+  const askedStreak = (conversationId, cycleId) => {
     let n = 0;
     for (const r of db
       .prepare(
-        "SELECT intent FROM reply_log WHERE conversation_id=? AND action IN ('replied','suggested') ORDER BY created_at DESC,rowid DESC LIMIT 4",
+        "SELECT intent FROM reply_log WHERE conversation_id=? AND action IN ('replied','suggested') AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) ORDER BY created_at DESC,rowid DESC LIMIT 4",
       )
-      .all(conversationId)) {
+      .all(conversationId, cycleId ?? null)) {
       if (r.intent === 'choose_course') n++;
       else break;
     }
@@ -607,6 +644,7 @@ export function createReplies({
   }
   function needsStudentRequote(c, trigger, routed) {
     if (c.id === 'simulacion') return false;
+    if (routed?.confirmStudent && !routed.blocked) return true;
     if (routed?.course && !routed.pending)
       return requestedStudentRate(db, c, trigger.seq) || discountAudience(trigger.text, () => false) === 'estudiante';
     return awaitingChangedCourseRate(db, c);
@@ -721,8 +759,13 @@ export function createReplies({
         : null;
     if (followup) {
       intent =
-        { payment: 'payment', access: 'access', recording_term: 'recording', recording_link: 'recording' }[followup] ||
-        'help';
+        {
+          repeat_price: 'price',
+          payment: 'payment',
+          access: 'access',
+          recording_term: 'recording',
+          recording_link: 'recording',
+        }[followup] || 'help';
       confidence = 0.9;
     }
     const discountGroup =
@@ -1184,8 +1227,15 @@ export function createReplies({
       ['opt_out', 'human', 'refund'].includes(intent) ||
       (intent === 'payment' && paidClaim) ||
       POSTSALE;
-    if (routed?.ask && !OWN_PATH) {
-      const asked = askedStreak(c.id);
+    if (routed?.clarificationHandoff && !OWN_PATH) {
+      out.intent = 'choose_course';
+      out.confidence = 1;
+      out.noFlow = true;
+      out.handoff = true;
+      out.reply = copy.escalate;
+      out.reason = 'La selección requiere revisar otra conversación abierta o cambió la disponibilidad de los cursos.';
+    } else if (routed?.ask && !OWN_PATH) {
+      const asked = askedStreak(c.id, c.cycle_id);
       out.intent = 'choose_course';
       out.confidence = 1;
       out.noFlow = true;
@@ -1194,12 +1244,19 @@ export function createReplies({
         out.reply = copy.escalate;
         out.reason = 'Se le preguntó dos veces qué curso le interesa y no se reconoció ninguno: pasa a una persona.';
       } else if (routed.narrow) {
+        if (routed.clarify)
+          out.sources.push({
+            type: 'course_choices',
+            ids: routed.narrow.map(k => k.id),
+            student: routed.studentChoice,
+          });
         out.reply = copy.whichCourse(
           routed.narrow.map(k => k.title),
           { ctx },
         );
-        out.reason =
-          'Nombró algo que comparten ' + routed.narrow.length + ' cursos de la marca: se le pregunta cuál de ésos.';
+        out.reason = routed.clarify
+          ? 'Falta elegir un curso antes de cotizar o inscribir.'
+          : 'Nombró algo que comparten ' + routed.narrow.length + ' cursos de la marca: se le pregunta cuál de ésos.';
       } else {
         out.reply = copy.chooseCourse(
           ctx.brand.name,
@@ -1285,6 +1342,19 @@ export function createReplies({
       out.sources.push({ type: 'followup_question', kind: followup });
       out.noFlow = true;
       out.reason = 'El mensaje admite varios referentes: se pide una aclaración antes de actuar.';
+    } else if (
+      /\b(?:reponen|repondran|reponer|recuperar|reposicion de) (?:la |esa |una |mi )?(?:clase|sesion)\b/.test(said) &&
+      !POSTSALE &&
+      !paidClaim
+    ) {
+      out.intent = 'recording';
+      out.reply =
+        'Voy a pedirle al equipo que te confirme si puedes reponer la clase de ' +
+        course.title +
+        ' en otra fecha y qué opciones tienes si faltas.';
+      out.handoff = true;
+      out.noFlow = true;
+      out.reason = 'La disponibilidad de una grabación no garantiza otra sesión en vivo.';
     } else if (followup === 'recording_term') {
       const policy = recordingTermEntry(entries, c.course_id);
       if (policy) {

@@ -1,5 +1,14 @@
 # Estado actual del CRM
 
+## Conversaciones con varios cursos · revisión local del 3 de diciembre de 2026
+
+Pendiente de publicación. La versión de producción y el esquema se mantienen. En números multicurso, si el alumno menciona dos opciones reconocibles sin elegir, se conserva la lista para interpretar el siguiente nombre o número. Tras dos aclaraciones fallidas se deriva al equipo. La selección conserva la solicitud de tarifa estudiantil y requiere confirmación. El reconocimiento abreviado cubre casos concretos como «citolojia» y «dermato» dentro del catálogo disponible de la marca.
+
+Las reglas distinguen el enlace de pago del de clase cuando el turno anterior lo aclara, retoman una pregunta breve de precio con respaldo de Catálogo y derivan la reposición de una clase sin prometer otra sesión. Las regresiones están en `test/mcp-conocimiento.test.mjs`. Al publicar, repetir en el simulador la elección ambigua seguida de inscripción, la selección por número con descuento y las preguntas de seguimiento. Mantener apagados los envíos del carrusel.
+
+En la revisión de producción los 60 recorridos de las 12 consultoras estaban en borrador. Sólo Dermalysse y OdonTeck ofrecieron cursos al simulador. Sus cuatro ediciones generales mostraron inicio y docente pendientes. Las otras diez requieren oferta disponible para probar el recorrido completo con datos propios.
+
+
 **3 dic 2026 · reemplazo de flyers por MCP, listo para verificar en producción:** consulta de fichas existentes y reemplazo por ID/revisión con el permiso `config_drafts`. Conserva historial, evita duplicar la ficha y deja la imagen en borrador; un reintento idéntico tampoco duplica archivo ni versión. Migración aditiva `mcp-uploads/0003-replace-flyer`, esquema `41+49.b9cce64a`. Validación local: 897/897 pruebas del servidor y `npm run check` sin errores (48 avisos existentes). No cambia números, pedidos ni mensajes. [Contrato y pruebas](PLAN_MCP_CLAUDE.md#reemplazar-un-flyer-existente--3-dic-2026).
 
 **3 dic 2026 · publicación autorizada, verificar despliegue:** pantalla WhatsApp → Carruseles y herramientas MCP para guardar y probar tarjetas por marca, siempre en borrador. La selección mantiene el descuento solicitado y exige una nueva tarifa al cambiar de curso. Sin envío a Meta/WhatsApp ni cobros reales. Validación local: 895/895 pruebas del servidor, 123/123 de interfaz y `npm run check` correcto. Esquema `41+48.f9019e90`. [Alcance y pruebas](PLAN_CARRUSELES.md).

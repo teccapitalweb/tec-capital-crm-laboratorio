@@ -9,7 +9,7 @@ import { call, openDb, registerAdmin } from './helpers/crm.mjs';
 import { ensureDefaultEdition } from '../server/catalogue-schema.mjs';
 import { simulateReplyThread } from '../server/lib/simulate-reply-thread.mjs';
 
-test('moderación por marca, reemplazo atómico y simulación de las respuestas vigentes', async t => {
+async function setup(t) {
   const dir = await mkdtemp(join(tmpdir(), 'crm-conocimiento-'));
   const code = randomUUID();
   const server = await startServer({ dir, env: { ADMIN_INVITE_CODE: code, AI_PROVIDER: '', CHANNEL_CONNECTOR: '' } });
@@ -43,6 +43,92 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
     return result.isError ? { error: result.content[0].text } : JSON.parse(result.content[0].text);
   }
   const reader = await key('globalvet', ['knowledge', 'editions']);
+  return { db, key, tool, reader };
+}
+function addCourses(db) {
+  for (const [id, title, price] of [
+    ['cito', 'Citología veterinaria', 55000],
+    ['derma', 'Dermatología veterinaria', 65000],
+  ]) {
+    db.prepare(
+      'INSERT INTO courses(id,brand_id,title,price_cents,date_label,syllabus,welcome,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+    ).run(id, 'globalvet', title, price, 'Prueba', 'Temario', 'Bienvenido', Date.now());
+    ensureDefaultEdition(db, db.prepare('SELECT * FROM courses WHERE id=?').get(id));
+  }
+}
+test('contexto de curso, selección ambigua, reposición, enlaces y precio repetido sin pedidos', async t => {
+  const { db, reader, tool, key } = await setup(t);
+  const reviewer = await key('globalvet', ['knowledge_review']);
+  const draft = await tool(reader, 'proponer_conocimiento', {
+    pregunta: '¿Hay descuento para estudiantes?',
+    respuesta:
+      'Sí, tenemos precio especial para estudiantes. Mándame tu credencial vigente y un asesor te confirma el importe.',
+    tema: 'general',
+  });
+  assert.equal(
+    (await tool(reviewer, 'moderar_conocimiento', { entradaId: draft.entradaId, accion: 'aprobar', revision: 1 }))
+      .estado,
+    'approved',
+  );
+  addCourses(db);
+  const simulate = (historial, mensaje, cursoId = 'cito') =>
+    tool(reader, 'probar_respuesta_asistente', { cursoId, historial, mensaje });
+  const missingLink = 'No me llegó el enlace.';
+  async function follow(history, message) {
+    const result = await simulate(history, message, 'derma');
+    const turn = result.turnos.at(-1);
+    assert.equal(turn.solicitariaPedido, false);
+    assert.deepEqual(result.enlacesSimulados, []);
+    t.diagnostic([...history, message].join(' → ') + ' ⇒ ' + turn.respuesta);
+    return turn;
+  }
+  const both = 'Me gustan Citología y Dermatología';
+  for (const [history, message] of [
+    [[], both],
+    [[both], '¿cuánto cuesta ese?'],
+  ]) {
+    const turn = await follow(history, message);
+    assert.equal(turn.intencion, 'choose_course');
+    assert.match(turn.respuesta, /Citología/);
+    assert.match(turn.respuesta, /Dermatología/);
+  }
+  assert.equal((await follow([both, '¿cuánto cuesta ese?'], 'Quiero inscribirme')).estado, 'esperando_asesor');
+  assert.equal(
+    (await follow(['¿Hay descuento de estudiante en Citología o Dermatología?'], 'la segunda')).estado,
+    'esperando_asesor',
+  );
+  assert.equal((await follow([both], 'Citología')).cursoId, 'cito');
+  assert.equal((await follow([both], 'la segunda')).cursoId, 'derma');
+  assert.equal((await follow([both], 'quiero un asesor')).estado, 'esperando_asesor');
+  assert.equal((await follow([], '¿Por dónde dan la clase?')).intencion, 'modality');
+  assert.match((await follow(['¿Por dónde dan la clase?'], missingLink)).respuesta, /inscripción activa/);
+  assert.match((await follow(['Quiero pagar Dermatología'], missingLink)).respuesta, /enlace de pago/);
+  assert.equal(
+    (await follow([], 'En caso que no me encuentre ese dia de clase me reponen la clase?')).estado,
+    'esperando_asesor',
+  );
+  assert.equal(
+    (await follow(['Cuánto cuesta dermatología', '¿y el precio?'], 'perdón, cuánto me dijiste?')).intencion,
+    'price',
+  );
+  assert.equal((await follow([], 'No me interesa Citología')).cursoId, 'derma');
+  assert.equal((await follow([both], 'no quiero cambiar')).intencion, 'choose_course');
+  assert.equal((await follow(['¿Hay descuento para estudiantes?', both], 'Dermatología')).estado, 'esperando_asesor');
+  assert.equal((await follow(['¿Por dónde dan la clase?'], 'no me llegó el enlace de pago')).intencion, 'payment');
+  const clear = await follow(['¿Hay descuento para estudiantes en Citología o Dermatología?'], 'la primera');
+  assert.equal(clear.cursoId, 'cito');
+  assert.equal(clear.precioPorConfirmar, true);
+  const misspelled = 'me intereza citolojia, hay descueto para estudientes?';
+  const changedWithTypos = (await simulate([misspelled], 'mejor dermato, cuanto me saldria?', 'cito')).turnos.at(-1);
+  assert.equal(changedWithTypos.solicitariaPedido, false);
+  assert.equal((await follow([], misspelled)).estado, 'esperando_asesor');
+  assert.equal((await follow([], misspelled)).cursoId, 'cito');
+  assert.equal(changedWithTypos.cursoId, 'derma');
+  assert.equal(changedWithTypos.precioPorConfirmar, true);
+  assert.equal((await follow([], '¿Tienen descuento de estudiante en Citología?')).cursoId, 'cito');
+});
+test('moderación por marca, reemplazo atómico y simulación de las respuestas vigentes', async t => {
+  const { db, key, tool, reader } = await setup(t);
   const reviewer = await key('globalvet', ['knowledge_review']);
   const foreign = await key('odonteck', ['knowledge_review']);
   const propose = (pregunta, respuesta, tema) => tool(reader, 'proponer_conocimiento', { pregunta, respuesta, tema });
@@ -95,15 +181,7 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   }
   const remaining = await tool(reader, 'listar_conocimiento', { estado: 'draft' });
   assert.equal(remaining.entradas.find(e => e.entradaId === scholarship.entradaId)?.revision, 1);
-  for (const [id, title, price] of [
-    ['cito', 'Citología veterinaria', 55000],
-    ['derma', 'Dermatología veterinaria', 65000],
-  ]) {
-    db.prepare(
-      'INSERT INTO courses(id,brand_id,title,price_cents,date_label,syllabus,welcome,updated_at) VALUES(?,?,?,?,?,?,?,?)',
-    ).run(id, 'globalvet', title, price, 'Prueba', 'Temario', 'Bienvenido', Date.now());
-    ensureDefaultEdition(db, db.prepare('SELECT * FROM courses WHERE id=?').get(id));
-  }
+  addCourses(db);
   const tables = [
     'users',
     'wa_numbers',
