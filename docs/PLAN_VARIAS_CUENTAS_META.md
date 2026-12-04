@@ -1,6 +1,6 @@
 # Varias cuentas de Meta a la vez
 
-**Estado:** construido en la rama `feat/meta-varias-apps` el 4 dic 2026; sin esquema nuevo; **sin publicar** (espera el «Sí, publicar» del dueño). Probado con un Meta de mentira de dos apps (`test/meta-varias-apps.test.mjs`).
+**Estado:** **publicado en `main` el 4 dic 2026** (commit `aa9be2d`; sin esquema nuevo). Probado con un Meta de mentira de dos apps (`test/meta-varias-apps.test.mjs`) y, con Meta de verdad, en una copia aislada del CRM: una app real declarada como cuenta adicional (la principal de relleno) recibió un mensaje y respondió con sus propias llaves. En producción no hay ninguna cuenta adicional declarada todavía.
 
 ## Para qué
 
@@ -49,7 +49,7 @@ Después, en **Operación → Sistema → Conectores**, el bloque «Otras cuenta
 - **La cuenta principal es obligatoria**: «WhatsApp real activo» sigue dependiendo de las cuatro variables `META_*` de siempre.
 - **Plantillas, salud de la cuenta y costos son todavía los de la cuenta principal.** Un número de una cuenta adicional conversa dentro de las 24 horas (texto, botones, archivos), pero aún no se administran sus plantillas desde el CRM, y los avisos de plantilla o de cuenta de una adicional se descartan. Es lo siguiente a construir cuando una consultora de otra cuenta necesite escribir fuera de las 24 horas.
 - El CRM no comprueba contra Meta que un número sea de la cuenta que lo declara: si se declara mal, Meta rechaza el envío con su motivo.
-- Falta probarlo con dos apps reales de Meta a la vez (se probó con un Meta de mentira de dos apps, que rechaza el token de una app en el número de la otra).
+- Falta probarlo con **dos apps reales de Meta a la vez en un mismo servidor** (se probó con un Meta de mentira de dos apps, que rechaza el token de una app en el número de la otra, y con una app real como cuenta adicional junto a una principal de relleno).
 
 ## Cuidados con Meta
 
