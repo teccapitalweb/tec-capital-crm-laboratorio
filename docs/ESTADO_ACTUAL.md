@@ -1,6 +1,8 @@
 # Estado actual del CRM
 
-## Memoria de respuestas · publicación autorizada el 3 de diciembre de 2026
+## Memoria de respuestas · publicada el 3 de diciembre de 2026
+
+Producción verificada en `58d6225`. Se cumplieron 98 de 100 guiones frente a 51 antes. Los casos 49 y 73 se detallan en [continuidad](CONTINUIDAD.md). Las cifras locales y la comparación previa que siguen son referencias históricas.
 
 La [revisión del contexto](PLAN_MEMORIA_CONTEXTO.md) evita repetir la pregunta, separa ciclos y cursos, recupera fragmentos relevantes y abrevia los recordatorios de precio. El equipo conserva su resumen. No se modificaron el esquema, las conexiones, los permisos ni las activaciones.
 

@@ -1,5 +1,13 @@
 # Estado del proyecto y decisiones
 
+## 3 dic 2026 · Memoria publicada y verificada
+
+Railway completó el despliegue `db7abd0f-c50e-4122-9e6f-ced57bf02df8` de `58d6225`. Pasaron [servidor e interfaz en GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47239912688). Salud correcta, versión 0.34.0, esquema 41+50.c85db1d8. La página y sus tres archivos JavaScript respondieron 200. MCP sin sesión respondió 401.
+
+En el mismo simulador de GlobalVet pasaron de 51 a 98 los guiones cumplidos de 100. Se evitaron los diez pedidos prematuros. El caso 49 requiere IA para «No, mejor sigo en Citología». El 73 aclara si desea una persona en vez de transferir automáticamente. El simulador no mide calidad generativa ni costo real.
+
+En el carrusel, cambiar de Citología a Dermatología conservó la solicitud de descuento. Confirmar Citología no habilitó el pago. Se bloquearon 650 y 625 MXN frente a los 600 acordados. Con el cupón correcto hubo un solo enlace simulado por 600 incluso al repetir. Carrusel y tres flyers en borrador, mismos estados y revisiones de recorridos de GlobalVet, 4444 conectado a la marca. Sin envíos ni cobros reales.
+
 ## 3 dic 2026 · Publicación autorizada de memoria, selección de curso y tarifas
 
 El bloque hasta `fa7513e` incluye la aclaración entre cursos, la conservación de solicitudes de descuento al cambiar de edición y la selección de contexto para el asistente. Sin cambios de esquema, permisos, canales ni activaciones. Se mantienen los borradores y el número de prueba reservado para GlobalVet.
