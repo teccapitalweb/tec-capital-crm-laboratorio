@@ -1,5 +1,13 @@
 # Estado del proyecto y decisiones
 
+## 3 dic 2026 · Publicación autorizada de memoria, selección de curso y tarifas
+
+El bloque hasta `fa7513e` incluye la aclaración entre cursos, la conservación de solicitudes de descuento al cambiar de edición y la selección de contexto para el asistente. Sin cambios de esquema, permisos, canales ni activaciones. Se mantienen los borradores y el número de prueba reservado para GlobalVet.
+
+Antes del despliegue se repitieron 100 conversaciones en el simulador de producción sobre `5487e71`. Cumplieron 51, otras 22 se detuvieron para consultar al modelo y 27 quedaron para revisión. Diez habrían preparado un pedido antes de resolver la duda. El simulador no envía mensajes ni crea pedidos reales.
+
+En local pasaron 907 pruebas de servidor y 123 de interfaz en escritorio y celular. La comprobación estática terminó sin errores y con 48 avisos. En la base temporal cumplieron 99 de los 100 guiones. Ver [límites de la medición](PLAN_MEMORIA_CONTEXTO.md). Verificar el despliegue por commit, repetir los mismos guiones en producción y registrar los resultados por separado.
+
 ## 3 dic 2026 · Coordinación y conciliación por MCP en producción
 
 Railway completó el despliegue `7e6b3521-bec7-4b41-a43a-f631ec69b304` de [5487e71](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/commit/5487e71), que incluye ffceecc. Salud correcta, versión 0.34.0 y esquema 41+50.c85db1d8. La consulta inicial sin sesión devolvió 401. Al consultar los paquetes en paralelo con la primera carga se observaron dos 404. Tras cargar /crm, sus dos paquetes JavaScript y el arranque del kit respondieron 200. Se volvió a comprobar la página y ambos paquetes después de que pasaran las [pruebas de servidor e interfaz en GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47229162935).

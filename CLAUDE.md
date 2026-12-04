@@ -127,6 +127,8 @@ La referencia vigente es **845 pruebas aprobadas** más 109 de navegador con `np
 
 ## Lo siguiente
 
+**3 dic 2026 · Memoria y elección de curso.** La publicación autorizada reúne los cambios hasta `fa7513e`. Ver [estado](docs/ESTADO_ACTUAL.md), [memoria](docs/PLAN_MEMORIA_CONTEXTO.md) y [continuidad](docs/CONTINUIDAD.md). Comprobar la revisión desplegada antes de interpretar resultados. El simulador omite las llamadas al modelo. Conservar las automatizaciones y los números sin cambios.
+
 **2 dic 2026 · Habilidades versionadas (local).** La [guía del asistente](docs/HABILIDADES_DEL_ASISTENTE.md) explica el despacho de mensajes, fuentes, revisión de borradores, aprendizaje, bitácora y lectura por MCP. Esquema local `41+45.395787b8`. Publicación pendiente de autorización del dueño.
 
 **2 dic 2026 · Rama local `feat/memoria-descuentos-venta`.** Ya se comprobó la evaluación de producción del 2 dic con Claude (42 de 48). Para retomar las correcciones locales de perfil y tarifa por tipo de alumno, ver [memoria](docs/PLAN_MEMORIA_CONTEXTO.md) y [conector](docs/PLAN_MCP_CLAUDE.md). Antes de publicar, revisar la política aprobada, los borradores incompatibles, las pruebas y la autorización expresa del dueño.
