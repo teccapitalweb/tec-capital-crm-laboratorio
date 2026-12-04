@@ -105,7 +105,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
   function paid(d) {
     const a = d.access || {},
       o = d.order;
-    let title = 'Pago confirmado · accesos enviados',
+    let title = 'Pago confirmado · accesos en el chat',
       detail = a.last ? when(a.last.at) : '',
       action = a.canSend ? button('sale-send', 'Reenviar accesos') : '',
       tone = 'sale-done';
@@ -118,8 +118,16 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
       tone = 'sale-missing';
     } else if (!a.sent) {
       title = 'Pago confirmado · accesos sin enviar';
-      detail = a.last?.reasonLabel || 'Todavía no se le han enviado.';
-      action = a.canSend ? button('sale-send', 'Enviar accesos', true) : '';
+      detail =
+        a.problem ||
+        (a.canSend
+          ? 'El acceso está pendiente. Puedes enviarlo desde aquí.'
+          : a.last?.reasonLabel || 'Todavía no se le han enviado.');
+      action = a.canSend
+        ? button('sale-send', 'Enviar accesos', true)
+        : a.problem && a.canManage
+          ? button('sale-config', 'Revisar accesos', true)
+          : '';
       tone = 'sale-missing';
     }
     return `<div class="sale-strip ${tone}" role="group" aria-label="Accesos del curso">
@@ -281,7 +289,9 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
       await run(id, async () => {
         await api('/api/payments/receipts/' + d.receipt.id + '/accept', { method: 'POST', body: { note: '' } });
         toast(
-          d.access?.state === 'ready' ? 'Pago validado: ya recibe sus accesos.' : 'Pago validado e inscripción hecha.',
+          d.access?.state === 'ready'
+            ? 'Pago validado. Revisa el estado del envío en el chat.'
+            : 'Pago validado e inscripción hecha.',
         );
       });
       return;
@@ -308,7 +318,7 @@ window.createSaleUI = function ({ api, esc, icon, toast, setView, showModal, clo
           method: 'POST',
           body: { clientRef: crypto.randomUUID() },
         });
-        toast('Accesos enviados.');
+        toast('Accesos registrados en el chat. Revisa ahí el estado del envío.');
       });
     }
   }

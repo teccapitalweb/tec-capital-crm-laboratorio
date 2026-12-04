@@ -21,6 +21,8 @@ import { isRealBrand } from '../../lib/real-mode.mjs';
 import { transferSurplus } from '../../lib/transfer-surplus.mjs';
 import { startText } from '../../reply-copy.mjs';
 import { createRepo } from './repo.mjs';
+import { KEYS, MAX_BODY, MIN_BODY, problemsOf, VARIABLES } from './validation.mjs';
+export { problemsOf, VARIABLES };
 
 const MANAGE = 'sales.access.manage';
 const SEND = 'sales.charge';
@@ -28,26 +30,10 @@ const CONFIRM_PAID = 'sales.payments.confirm'; // registrar un pago a mano (mód
 const REF = /^[A-Za-z0-9_:-]{1,120}$/;
 const UUID = '([a-f0-9-]{36})';
 const EDITION = '([a-zA-Z0-9_-]{1,80})';
-const MAX_BODY = 2000;
-const MIN_BODY = 20;
 const BULK = 100;
 const RECENT_MS = 30 * 24 * 3600 * 1000;
 const ASSISTANT_RESENDS_PER_DAY = 2; // reenvíos que hace el asistente por inscripción en 24 horas
 
-export const VARIABLES = Object.freeze([
-  { key: 'nombre', label: 'Nombre de la persona' },
-  { key: 'curso', label: 'Nombre del curso' },
-  { key: 'edicion', label: 'Apertura' },
-  { key: 'fecha', label: 'Fecha de inicio' },
-  { key: 'docente', label: 'Docente' },
-  { key: 'modalidad', label: 'Modalidad' },
-  { key: 'grupo', label: 'Enlace del grupo (Coordinación)' },
-  { key: 'pedido', label: 'Número de pedido' },
-  { key: 'marca', label: 'Nombre de la marca' },
-]);
-const KEYS = VARIABLES.map(v => v.key);
-// Marca de «falta llenar» del texto sugerido: mientras siga en el texto, la entrega no se puede encender.
-const BLANK_MARK = /\(pega aqu[ií][^)]*\)/i;
 export const SUGGESTION =
   '¡Te damos la bienvenida, {{nombre}}! Ya tienes tu lugar en {{curso}} · {{edicion}}.\n\n' +
   'Inicio: {{fecha}}\n\n' +
@@ -58,28 +44,12 @@ export const SUGGESTION =
 
 const REASONS = Object.freeze({
   off: 'La entrega automática está apagada en esta apertura.',
+  incomplete: 'Acceso pendiente. Revisa el mensaje y el enlace de grupo de esta apertura antes de enviarlo.',
   empty: 'La apertura todavía no tiene accesos escritos.',
   test_payment: 'El pago fue de prueba (tarjeta u OXXO simulados) y esta apertura sólo entrega con pagos confirmados.',
   cancelled: 'La inscripción está cancelada.',
   failed: 'El mensaje no se pudo guardar en la conversación.',
 });
-
-// Lo que le falta a un texto para poder enviarse. Devuelve frases para la persona que lo escribe.
-export function problemsOf(body, edition) {
-  const out = [];
-  const text = String(body || '');
-  if (!text.trim()) return ['Escribe el mensaje con los accesos.'];
-  if (text.trim().length < MIN_BODY) out.push('El mensaje es muy corto: escribe al menos ' + MIN_BODY + ' caracteres.');
-  if (text.length > MAX_BODY) out.push('El mensaje admite hasta ' + MAX_BODY + ' caracteres.');
-  const used = [...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map(m => m[1]);
-  const unknown = [...new Set(used.filter(k => !KEYS.includes(k)))];
-  if (unknown.length) out.push('Hay datos que no existen: ' + unknown.map(k => '{{' + k + '}}').join(', ') + '.');
-  if (/\{\{|\}\}/.test(text.replace(/\{\{\s*[^{}]*?\s*\}\}/g, ''))) out.push('Hay unas llaves {{ }} sin cerrar.');
-  if (BLANK_MARK.test(text)) out.push('Todavía hay un «(pega aquí…)» sin llenar.');
-  if (used.includes('grupo') && !String(edition?.group_url || '').trim())
-    out.push('Usas {{grupo}}, pero esta apertura no tiene enlace de grupo (se pone en Coordinación).');
-  return out;
-}
 
 // Reenvíos que el asistente hizo de los accesos de una inscripción en las 24 horas anteriores a `at` (el tope es por día).
 export const assistantResends = (db, enrollmentId, at) =>
@@ -110,7 +80,14 @@ export default {
         throw fail(400, 'clientRef no válido.', { code: 'invalid_client_ref', field: 'clientRef' });
       return ref;
     };
-    const stateOf = a => (!String(a.body || '').trim() ? 'empty' : a.enabled === 1 ? 'ready' : 'off');
+    const stateOf = (a, e) =>
+      !String(a.body || '').trim()
+        ? 'empty'
+        : a.enabled !== 1
+          ? 'off'
+          : problemsOf(a.body, e).length
+            ? 'incomplete'
+            : 'ready';
     const firstName = name =>
       String(name || '')
         .trim()
@@ -148,7 +125,7 @@ export default {
         enrolled: row.enrolled ?? 0,
         delivered: row.delivered ?? 0,
         access: {
-          state: stateOf(a),
+          state: stateOf(a, row),
           enabled: a.enabled === 1,
           onTestPayment: a.on_test_payment === 1,
           body: a.body,
@@ -274,9 +251,10 @@ export default {
 
     // Por qué la entrega automática no saldría para un pedido confirmado ('' = sí sale). Lo usan la entrega y la frase de
     // la confirmación del pago. `o` trae brand_id y confirmed_by (un pedido, o la inscripción con los datos de su pedido).
-    function autoSkip(a, o) {
+    function autoSkip(a, o, e) {
       if (!String(a.body || '').trim()) return 'empty';
       if (a.enabled !== 1) return 'off';
+      if (!e || problemsOf(a.body, e).length) return 'incomplete';
       // marca en laboratorio y nadie del equipo confirmó: fue un pago simulado
       if (!o.confirmed_by && !isRealBrand(db, o.brand_id) && a.on_test_payment !== 1) return 'test_payment';
       return '';
@@ -294,7 +272,8 @@ export default {
       let skip = '';
       if (n.status !== 'enrolled') skip = 'cancelled';
       else if (!a.body.trim()) skip = 'empty';
-      else if (kind === 'auto') skip = autoSkip(a, n);
+      else if (kind === 'auto') skip = autoSkip(a, n, e);
+      else if (problemsOf(a.body, e).length) skip = 'incomplete';
       if (kind === 'manual' && skip)
         throw fail(409, REASONS[skip], { code: skip === 'cancelled' ? 'invalid_state' : 'not_ready' });
       const text = skip ? '' : render(a.body, e, { name: n.contact_name, reference: n.reference });
@@ -302,6 +281,8 @@ export default {
         t = now();
       const out = transaction(db, () => {
         const before = kind === 'auto' ? repo.autoDelivery(n.id) : ref ? repo.byRef(ref) : null;
+        if (before && before.enrollment_id !== n.id)
+          throw fail(409, 'La referencia ya corresponde a otra entrega.', { code: 'conflict' });
         if (before) return { row: before, fresh: false };
         let messageId = null,
           reason = skip;
@@ -384,6 +365,7 @@ export default {
         r = o.status === 'review' ? repo.pendingReceipt(o.id) : null,
         n = o.status === 'paid' ? repo.enrollmentOfOrder(o.id) : null,
         a = repo.access(o.edition_id),
+        e = repo.edition(o.brand_id, o.edition_id),
         last = n ? repo.lastDelivery(n.id) : null;
       return {
         order: {
@@ -442,7 +424,8 @@ export default {
           return r ? { name: r.requested_name, status: r.status, confirmedName: r.confirmed_name } : null;
         })(),
         access: {
-          state: stateOf(a),
+          state: stateOf(a, e),
+          problem: problemsOf(a.body, e)[0] || null,
           sent: n ? repo.wasSent(n.id) : false,
           last: last
             ? {
@@ -453,14 +436,23 @@ export default {
                 at: last.created_at,
               }
             : null,
-          canSend: Boolean(n && n.status === 'enrolled' && a.body.trim() && host.access.can(user, SEND, c.brand_id)),
+          canSend: Boolean(
+            n &&
+            n.status === 'enrolled' &&
+            e &&
+            !problemsOf(a.body, e).length &&
+            host.access.can(user, SEND, c.brand_id),
+          ),
           canManage: host.access.can(user, MANAGE, c.brand_id),
         },
       };
     }
 
     // La confirmación del pago dice «enseguida te mando tus accesos» sólo si de verdad van a salir solos.
-    payments.useAccessHint?.(o => o.kind !== 'session' && autoSkip(repo.access(o.edition_id), o) === '');
+    payments.useAccessHint?.(
+      o =>
+        o.kind !== 'session' && autoSkip(repo.access(o.edition_id), o, repo.edition(o.brand_id, o.edition_id)) === '',
+    );
 
     // El asistente (server/replies.mjs) reenvía los accesos a quien los pide por el chat («¿dónde entro?», «no me llegó el
     // enlace») sólo si ya está inscrito y los accesos de su apertura se pueden enviar tal cual: los mismos que ya recibió o
@@ -470,7 +462,14 @@ export default {
       forConversation(c) {
         const o = repo.latestOrder(c.id);
         // del curso de ESTA conversación: tras cambiar de curso, lo del anterior no cuenta
-        if (!o || o.status !== 'paid' || o.brand_id !== c.brand_id || o.course_id !== c.course_id) return null;
+        if (
+          !o ||
+          o.status !== 'paid' ||
+          o.brand_id !== c.brand_id ||
+          o.course_id !== c.course_id ||
+          o.edition_id !== c.edition_id
+        )
+          return null;
         const n0 = repo.enrollmentOfOrder(o.id);
         if (!n0 || n0.status !== 'enrolled') return null;
         const n = repo.enrollment(n0.id),
@@ -480,9 +479,11 @@ export default {
         // última entrega enviada y un tope de reenvíos del asistente por inscripción y día. Si no, lo ve una persona.
         const lastSent = db
           .prepare(
-            "SELECT access_revision FROM course_access_deliveries WHERE enrollment_id=? AND status='sent' ORDER BY created_at DESC,rowid DESC LIMIT 1",
+            "SELECT d.access_revision,m.text FROM course_access_deliveries d LEFT JOIN messages m ON m.id=d.message_id AND m.conversation_id=d.conversation_id WHERE d.enrollment_id=? AND d.status='sent' ORDER BY d.created_at DESC,d.rowid DESC LIMIT 1",
           )
           .get(n.id);
+        // Coordinación puede cambiar el grupo sin modificar la revisión del mensaje.
+        const text = e ? render(a.body, e, { name: n.contact_name, reference: n.reference }) : '';
         const today = assistantResends(db, n.id, now());
         const reason = !e
           ? 'empty'
@@ -492,7 +493,7 @@ export default {
               ? 'empty'
               : !lastSent
                 ? 'not_sent'
-                : lastSent.access_revision !== a.revision
+                : lastSent.access_revision !== a.revision || !lastSent.text?.endsWith(text)
                   ? 'changed'
                   : today >= ASSISTANT_RESENDS_PER_DAY
                     ? 'limit'
@@ -502,7 +503,7 @@ export default {
           enrolled: true,
           ready: true,
           enrollmentId: n.id,
-          text: render(a.body, e, { name: n.contact_name, reference: n.reference }),
+          text,
         };
       },
       record(enrollmentId, messageId) {

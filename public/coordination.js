@@ -130,7 +130,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
     const accessChip =
       r.status === 'enrolled'
         ? r.delivered
-          ? chip('Accesos enviados', 'good')
+          ? chip('Accesos en el chat', 'good')
           : chip('Accesos pendientes', 'high')
         : '';
     const canSend = r.status === 'enrolled' && !r.delivered && g.accessReady && g.canSend;
@@ -140,7 +140,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
   function groupSummary() {
     const g = detail.group;
     if (!g || !g.enrolled) return '';
-    return `<div class="co-meta co-traspaso">${chip(g.enrolled + ' inscritos')}${chip(g.delivered + ' con accesos', 'good')}${g.pending ? chip(g.pending + ' sin accesos', 'high') : ''}${g.pending && !g.accessReady ? note('Escribe los accesos de esta apertura en Ventas → Accesos para poder enviarlos.') : ''}</div>`;
+    return `<div class="co-meta co-traspaso">${chip(g.enrolled + ' inscritos')}${chip(g.delivered + ' con accesos', 'good')}${g.pending ? chip(g.pending + ' sin accesos', 'high') : ''}${g.pending && !g.accessReady ? note('Revisa el mensaje en Ventas → Accesos y completa el enlace de grupo en Coordinación si el mensaje lo usa.') : ''}</div>`;
   }
   // El texto del resumen de la IA: negritas de WhatsApp *así* y saltos de línea, ya escapado.
   const summaryText = t =>
@@ -428,7 +428,7 @@ window.createCoordinationUI = function ({ state, api, esc, icon, showModal, toas
           method: 'POST',
           body: { clientRef: 'co-access-' + id + '-' + Date.now().toString(36) },
         });
-        toast('Accesos enviados.');
+        toast('Accesos registrados en el chat. Revisa ahí el estado del envío.');
         await refreshDetail();
         return true;
       }

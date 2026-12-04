@@ -1,3 +1,4 @@
+import { problemsOf as accessProblems } from './modules/course-access/validation.mjs';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { transaction } from './database.mjs';
 import { SURVEY_MODES } from './surveys.mjs';
@@ -408,7 +409,7 @@ export function createCoordination({
       enrolled: active.length,
       delivered: deliveredCount,
       pending: active.length - deliveredCount,
-      accessReady: Boolean(accessRow && String(accessRow.body || '').trim()),
+      accessReady: Boolean(accessRow && !accessProblems(accessRow.body, e).length),
       canSend: Boolean(access && access.can(user, 'sales.charge', e.brand_id)),
     };
     return {

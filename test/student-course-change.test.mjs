@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ensureDefaultEdition } from '../server/catalogue-schema.mjs';
 import { call, until, whatsappLab } from './helpers/crm.mjs';
-import { metaText, NUMBER } from './helpers/fake-meta.mjs';
+import { metaInbound, metaText, NUMBER } from './helpers/fake-meta.mjs';
 
 test('WhatsApp con pagos automáticos: el cambio de curso requiere una nueva cotización de estudiante', async t => {
   const lab = await whatsappLab(t, { AI_PROVIDER: '' });
@@ -18,6 +18,14 @@ test('WhatsApp con pagos automáticos: el cambio de curso requiere una nueva cot
       'INSERT INTO courses(id,brand_id,title,price_cents,date_label,syllabus,welcome,updated_at) VALUES(?,?,?,?,?,?,?,?)',
     ).run(id, 'globalvet', title, price, 'Prueba', 'Temario', 'Bienvenido', Date.now());
     ensureDefaultEdition(db, db.prepare('SELECT * FROM courses WHERE id=?').get(id));
+    const edition = db.prepare('SELECT id FROM editions WHERE course_id=?').get(id);
+    db.prepare('UPDATE editions SET group_url=? WHERE id=?').run('https://grupo.example.test/' + id, edition.id);
+    await api(
+      '/api/course-access/editions/' + edition.id,
+      { enabled: true, body: 'Tu acceso a {{curso}} es {{grupo}}. Pedido {{pedido}}.', expectedRevision: 0 },
+      200,
+      'PUT',
+    );
   }
   const { entry } = await api(
     '/api/replies/knowledge',
@@ -118,6 +126,44 @@ test('WhatsApp con pagos automáticos: el cambio de curso requiere una nueva cot
     assert.equal(order.amount_cents, 60000);
     const links = () => lab.meta.sent.filter(m => m.to === from && m.text?.body?.includes('?pay='));
     await until(() => links().length, 'enlace enviado en el simulador');
+    assert.equal(links().length, 1);
+    // El mismo chat termina la compra por transferencia en el transporte local de prueba.
+    const access = () =>
+      lab.meta.sent.filter(m => !m.refused && m.to === from && m.text?.body?.includes('grupo.example.test'));
+    assert.equal(access().length, 0);
+    const media = from.slice(-7);
+    lab.meta.media.set(media, {
+      mime: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 Comprobante ficticio de 600 MXN ' + from),
+    });
+    const event = 'wamid.' + randomUUID();
+    const proof = {
+      type: 'document',
+      document: {
+        id: media,
+        mime_type: 'application/pdf',
+        filename: 'prueba.pdf',
+        caption: 'Ya pagué, adjunto comprobante de transferencia',
+      },
+    };
+    await metaInbound(lab.origin(), from, event, proof);
+    const receipt = await until(
+      () => db.prepare("SELECT id FROM receipts WHERE order_id=? AND status='pending'").get(order.id),
+      'comprobante de Dermatología en revisión',
+    );
+    assert.equal(access().length, 0);
+    await api('/api/payments/receipts/' + receipt.id + '/accept', { note: 'Validación de laboratorio' });
+    await until(() => access().length, 'acceso en el transporte simulado');
+    await metaInbound(lab.origin(), from, event, proof);
+    assert.equal(access().length, 1);
+    assert.match(access()[0].text.body, /Dermatología veterinaria.*grupo\.example\.test\/derma/);
+    assert.doesNotMatch(access()[0].text.body, /Citología|\/cito/);
+    assert.equal(
+      db
+        .prepare("SELECT count(*) n FROM enrollments WHERE order_id=? AND edition_id=? AND status='enrolled'")
+        .get(order.id, order.edition_id).n,
+      1,
+    );
     assert.equal(links().length, 1);
     assert.match(links()[0].text.body, /600\.00/);
   }

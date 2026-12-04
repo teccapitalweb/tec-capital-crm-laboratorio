@@ -1,3 +1,4 @@
+import { problemsOf } from './validation.mjs';
 // SQL de los accesos del curso (docs/PLAN_CIERRE_DE_VENTA.md). Las consultas por marca llevan la marca primero; las que
 // parten de una inscripción o de una conversación las resuelve el módulo, que comprueba la marca antes de responder.
 const BLANK = Object.freeze({
@@ -59,12 +60,13 @@ export function createRepo(db) {
     // Aperturas publicadas con fecha futura (o sin fecha) que todavía no entregan accesos: lo que «Preparar marca» avisa.
     openWithoutAccess: (brandId, now) =>
       all(
-        `SELECT c.title FROM editions e JOIN courses c ON c.id=e.course_id LEFT JOIN course_access a ON a.edition_id=e.id
-         WHERE e.brand_id=? AND e.status='published' AND c.active=1 AND (e.starts_at IS NULL OR e.starts_at>?)
-           AND (a.edition_id IS NULL OR a.enabled=0 OR TRIM(a.body)='') ORDER BY c.title`,
+        `SELECT c.title,e.group_url,a.enabled,a.body FROM editions e JOIN courses c ON c.id=e.course_id LEFT JOIN course_access a ON a.edition_id=e.id
+         WHERE e.brand_id=? AND e.status='published' AND c.active=1 AND (e.starts_at IS NULL OR e.starts_at>?) ORDER BY c.title`,
         brandId,
         now,
-      ).map(r => r.title),
+      )
+        .filter(r => !r.enabled || problemsOf(r.body, r).length)
+        .map(r => r.title),
     publishedCount: (brandId, now) =>
       one(
         "SELECT COUNT(*) n FROM editions e JOIN courses c ON c.id=e.course_id WHERE e.brand_id=? AND e.status='published' AND c.active=1 AND (e.starts_at IS NULL OR e.starts_at>?)",

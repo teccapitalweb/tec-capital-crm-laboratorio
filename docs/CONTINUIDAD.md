@@ -1,5 +1,11 @@
 # Estado del proyecto y decisiones
 
+## 4 dic 2026 · Venta y entrega probadas en laboratorio
+
+La revisión local vuelve a validar el mensaje con los datos de la edición cuando se confirma el pago y antes de enviar o reenviar. Ver [cierre de venta](PLAN_CIERRE_DE_VENTA.md) y [estado](ESTADO_ACTUAL.md). La consulta del 3 de diciembre encontró los siete grupos pendientes. Sin despliegue, cambios de números, cobros ni mensajes reales.
+
+Verificación local del 4 de diciembre. La corrida final pasó las 917 pruebas de servidor. La prueba de reinicio entre imagen y botones agotó el tiempo en una corrida previa y pasó tres repeticiones aisladas y la corrida final. Causa sin confirmar. Pasaron nueve pruebas de navegador contando preparación, escritorio y celular para Accesos, cierre de venta, Cobrar y excedentes. Antes de publicar queda correr la interfaz completa y obtener autorización nueva.
+
 ## 3 dic 2026 · Memoria publicada y verificada
 
 Railway completó el despliegue `db7abd0f-c50e-4122-9e6f-ced57bf02df8` de `58d6225`. Pasaron [servidor e interfaz en GitHub](https://github.com/teccapitalweb/tec-capital-crm-laboratorio/actions/runs/47239912688). Salud correcta, versión 0.34.0, esquema 41+50.c85db1d8. La página y sus tres archivos JavaScript respondieron 200. MCP sin sesión respondió 401.

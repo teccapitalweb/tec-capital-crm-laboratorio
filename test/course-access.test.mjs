@@ -272,6 +272,8 @@ test('accesos de punta a punta: comprobante validado, entrega automática, pago 
   state = await chat(agent, second.conv.id);
   assert.equal(state.access.sent, false);
   assert.match(state.access.last.reasonLabel, /pago fue de prueba/);
+  // Un reintento de otra inscripción no puede figurar como una entrega de ésta.
+  await send(agent, state.enrollment.id, { clientRef: ref }, 409);
   await send(agent, state.enrollment.id, { clientRef: randomUUID() });
   assert.equal(texts(second.conv.id).filter(x => /bienvenida, Luis!/.test(x)).length, 1);
 

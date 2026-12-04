@@ -16,6 +16,7 @@ import { empty, failure, loading } from '../../kit/components/feedback.js';
 let enVivo = null;
 
 const ESTADOS = {
+  incomplete: { texto: 'Revisar accesos', clase: 'k-chip--warn' },
   ready: { texto: 'Se envía solo', clase: 'k-chip--ok' },
   off: { texto: 'Escrito, apagado', clase: 'k-chip--draft' },
   empty: { texto: 'Sin accesos', clase: 'k-chip--warn' },
@@ -141,7 +142,8 @@ export default {
           </div>
           <span class="${['k-chip', 'k-chip--lg', estado.clase]}">${estado.texto}</span>
         </div>
-        <p class="acc-apertura__dato">${e.delivered ?? 0} de ${e.enrolled ?? 0} inscritos lo recibieron</p>
+        <p class="acc-apertura__dato">Acceso registrado en el chat de ${e.delivered ?? 0} de ${e.enrolled ?? 0} inscritos</p>
+        ${when(e.access.problems.length > 0, () => html`<p class="acc-apertura__dato">${e.access.problems[0]}</p>`)}
         <div class="k-actions">
           <button type="button" class="k-btn" data-do="editar" data-id="${e.editionId}">
             ${etiqueta}
@@ -163,7 +165,8 @@ export default {
           lista.length
             ? html`<ul class="acc-entregas__lista">
                 ${lista.map(d => {
-                  const conTexto = apertura(d.editionId)?.access.state !== 'empty';
+                  const config = apertura(d.editionId)?.access;
+                  const conTexto = config && config.state !== 'empty' && !config.problems?.length;
                   return html`<li class="acc-entrega" data-key="${d.id}">
                     <div class="acc-entrega__datos">
                       <strong class="acc-entrega__nombre">${d.contactName}</strong>

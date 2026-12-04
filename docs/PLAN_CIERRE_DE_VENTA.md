@@ -1,5 +1,13 @@
 # Cierre de la venta: del comprobante al acceso
 
+## Revisión local del 4 de diciembre de 2026
+
+La validación de Accesos se repite al preparar la confirmación y al registrar la entrega individual, automática o por lote. Si desaparece un grupo obligatorio, el pago sigue confirmado y la inscripción permanece. El equipo ve el pendiente, corrige el dato y puede procesarlo una vez. El asistente sólo repite el acceso de la edición pagada cuando la revisión y el texto resultante siguen coincidiendo. Un cambio de grupo requiere revisión humana aunque siga igual la plantilla. El estado en el chat refleja el registro del mensaje. Revisar aparte la entrega del canal.
+
+Para reproducir en bases temporales, ejecutar `node --test test/globalvet-sale-access.test.mjs test/student-course-change.test.mjs test/course-access.test.mjs test/sales-replies.test.mjs`. La consulta de Catálogo y los requisitos para operar están en [estado](ESTADO_ACTUAL.md).
+
+## Comportamiento histórico publicado en noviembre
+
 Qué pasa después de que la persona recibe su pedido. **Publicado en `main` el 20 nov 2026** (commits `853a151` y `204b569`) y comprobado con WhatsApp real el 20 nov 2026 (4:10–4:13 p.m., número de prueba de Meta en GlobalVet, capturas del dueño): imagen enviada desde WhatsApp con un pedido vigente → acuse «Recibimos tu comprobante» → franja «Comprobante por revisar» en el chat → «Validar pago» → confirmación con «Enseguida te mando por aquí tus accesos» y, en el mismo minuto, el mensaje de accesos con la fecha en palabras; la franja pasó a «Pago confirmado · accesos enviados» y la oportunidad a ganada. Esquema: una migración con nombre nueva, `course-access/0001-course-access`.
 
 ## Qué había y qué faltaba

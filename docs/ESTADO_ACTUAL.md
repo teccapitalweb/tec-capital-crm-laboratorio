@@ -1,5 +1,13 @@
 # Estado actual del CRM
 
+## GlobalVet · De la consulta al acceso · 3 de diciembre de 2026 · sólo local
+
+En una base temporal, `test/globalvet-sale-access.test.mjs` recorre las siete ofertas consultadas, con precios de Catálogo, fechas relativas y grupos ficticios. Repetir la inscripción conserva el pedido y su enlace. El pago de prueba habilita una inscripción y el mensaje de la edición pagada. Repetir el pago se rechaza. En `test/student-course-change.test.mjs`, tres formas de cambiar de Citología a Dermatología conservan la solicitud de descuento. Sólo se prepara el enlace de $600 con la cotización correcta y su cupón. La transferencia requiere validar el comprobante antes del acceso.
+
+Si falta el grupo requerido, se conservan pago e inscripción. La entrega queda pendiente en «Qué toca ahora». El equipo debe completar el grupo en Coordinación, revisar el mensaje en Accesos y procesar los pendientes cuando corresponda. Si el grupo cambia tras una entrega, el asistente pide revisión. El registro del mensaje en el chat no acredita su recepción en WhatsApp.
+
+En la consulta de producción, las siete aperturas tenían la entrega apagada y carecían del grupo requerido. Validar cada enlace con el responsable de la edición. Mantener los borradores apagados y el 4444 exclusivo de GlobalVet. Esta revisión no publicó cambios ni hizo envíos o cobros reales.
+
 ## Confirmación del mismo curso · sólo local
 
 El caso 49 de producción motivó una respuesta de catálogo cuando el alumno ratifica el curso actual por nombre, incluso si termina con «gracias». Si pregunta el precio en el mismo mensaje se conserva esa consulta. La prueba local confirma que sigue en Citología sin preparar pedido. El caso 73 mantiene la aclaración antes de transferir. Para publicar este ajuste se requiere otra autorización y repetir el caso 49 en el simulador de producción.

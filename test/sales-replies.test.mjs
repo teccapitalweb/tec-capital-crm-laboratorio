@@ -873,8 +873,9 @@ test('respuestas de venta de punta a punta', async t => {
   assert.equal(sister.orders().length, 0);
 
   // ---- posventa: comprobante validado, accesos y reenvío (puntos 2, 4 y 7)
-  const BODY =
-    '¡Te damos la bienvenida, {{nombre}}! Ya tienes tu lugar en {{curso}}.\nEnlace de las clases: https://clases.example.test/aves-ficticio';
+  const setGroup = link => db.prepare('UPDATE editions SET group_url=? WHERE id=?').run(link, edition);
+  setGroup('https://clases.example.test/aves-ficticio');
+  const BODY = '¡Te damos la bienvenida, {{nombre}}! Ya tienes tu lugar en {{curso}}.\nEnlace de las clases: {{grupo}}';
   const access = await call(origin, '/api/course-access/editions/' + edition, {
     cookie: admin,
     method: 'PUT',
@@ -914,6 +915,14 @@ test('respuestas de venta de punta a punta', async t => {
   assert.doesNotMatch(thanks.text, /inscribirte/, 'a quien ya pagó no se le ofrece inscribirse');
   // B3: con inscripción activa, el descuento no invita a inscribirse otra vez
   assert.doesNotMatch((await ana.say('hay descuento para la siguiente?')).text, /Quiero inscribirme/);
+  // Coordinación cambió el enlace, pero la revisión de la plantilla sigue igual.
+  setGroup('https://clases.example.test/grupo-distinto');
+  const different = await ana.say('¿me pasan el link de la clase?');
+  assert.equal(different.log.action, 'escalated');
+  assert.doesNotMatch(different.text, /grupo-distinto/);
+  assert.equal(resends().length, 0);
+  ana.reopen();
+  setGroup('https://clases.example.test/aves-ficticio');
   const again = await ana.say('no me llegó el enlace, ¿dónde entro a la clase?');
   assert.equal(again.log.intent, 'access');
   assert.match(again.text, /aquí tienes de nuevo tus accesos/);
