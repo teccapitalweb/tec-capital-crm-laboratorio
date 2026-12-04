@@ -1,5 +1,9 @@
 # Estado del proyecto y decisiones
 
+## 4 dic 2026 · Publicación autorizada de confirmación de curso y accesos
+
+La entrega incluye los cambios de `7a7cae9` y `00849f3`. Antes del envío pasaron las 917 pruebas del servidor y las 123 de navegador (preparación, 61 de escritorio y 61 de celular). La autorización cubre una publicación. Verificar la revisión exacta en Railway, los archivos públicos, los guiones del simulador y la configuración de GlobalVet sin modificar datos operativos. El caso 73 conserva la pregunta de aclaración por diseño.
+
 ## 4 dic 2026 · Venta y entrega probadas en laboratorio
 
 La revisión local vuelve a validar el mensaje con los datos de la edición cuando se confirma el pago y antes de enviar o reenviar. Ver [cierre de venta](PLAN_CIERRE_DE_VENTA.md) y [estado](ESTADO_ACTUAL.md). La consulta del 3 de diciembre encontró los siete grupos pendientes. Sin despliegue, cambios de números, cobros ni mensajes reales.

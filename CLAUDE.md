@@ -127,7 +127,7 @@ La referencia vigente es **845 pruebas aprobadas** más 109 de navegador con `np
 
 ## Lo siguiente
 
-**4 dic 2026 · Cierre de venta de GlobalVet, sólo local.** Revisar [el recorrido](docs/PLAN_CIERRE_DE_VENTA.md) y [el estado](docs/ESTADO_ACTUAL.md). Faltan grupos verificados en las siete ediciones consultadas. Mantener apagada la entrega. La autorización anterior se consumió y el ajuste de confirmación del mismo curso también sigue local.
+**4 dic 2026 · Entrega autorizada de cierre de venta y confirmación de curso.** Revisar [el recorrido](docs/PLAN_CIERRE_DE_VENTA.md) y [el estado](docs/ESTADO_ACTUAL.md). Faltan grupos verificados en las siete ediciones consultadas. Mantener apagada la entrega. La autorización del 4 de diciembre cubre una publicación de estas correcciones. Comprobar la revisión de Railway y el simulador tras el despliegue.
 
 **3 dic 2026 · Memoria y elección de curso.** La publicación autorizada reúne los cambios hasta `fa7513e`. Ver [estado](docs/ESTADO_ACTUAL.md), [memoria](docs/PLAN_MEMORIA_CONTEXTO.md) y [continuidad](docs/CONTINUIDAD.md). Comprobar la revisión desplegada antes de interpretar resultados. El simulador omite las llamadas al modelo. Conservar las automatizaciones y los números sin cambios.
 

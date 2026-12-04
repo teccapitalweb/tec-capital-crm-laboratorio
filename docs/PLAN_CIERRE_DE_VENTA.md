@@ -1,6 +1,6 @@
 # Cierre de la venta: del comprobante al acceso
 
-## Revisión local del 4 de diciembre de 2026
+## Correcciones del 4 de diciembre de 2026
 
 La validación de Accesos se repite al preparar la confirmación y al registrar la entrega individual, automática o por lote. Si desaparece un grupo obligatorio, el pago sigue confirmado y la inscripción permanece. El equipo ve el pendiente, corrige el dato y puede procesarlo una vez. El asistente sólo repite el acceso de la edición pagada cuando la revisión y el texto resultante siguen coincidiendo. Un cambio de grupo requiere revisión humana aunque siga igual la plantilla. El estado en el chat refleja el registro del mensaje. Revisar aparte la entrega del canal.
 
