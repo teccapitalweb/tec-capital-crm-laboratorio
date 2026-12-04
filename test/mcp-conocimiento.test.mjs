@@ -123,6 +123,23 @@ test('contexto de curso, selección ambigua, reposición, enlaces y precio repet
   const clear = await follow(['¿Hay descuento para estudiantes en Citología o Dermatología?'], 'la primera');
   assert.equal(clear.cursoId, 'cito');
   assert.equal(clear.precioPorConfirmar, true);
+  for (const uncertain of ['No sé si Citología o Dermatología', 'Entre citolojia y dermato no me decido']) {
+    assert.equal((await follow([uncertain], 'Quiero inscribirme')).intencion, 'choose_course');
+  }
+  const typoSwitch = await simulate(
+    ['Soy estudiante, ¿hay descuento para Citología?', 'me interesa dermatolojia'],
+    'Quiero inscribirme',
+  );
+  assert.equal(typoSwitch.turnos.at(-1).cursoId, 'derma');
+  assert.equal(typoSwitch.turnos.at(-1).precioPorConfirmar, true);
+  assert.equal(typoSwitch.turnos.at(-1).solicitariaPedido, false);
+  assert.match((await follow(['¿Cuánto cuesta?'], 'No me mandes enlace de pago')).respuesta, /dejamos el pago/);
+  assert.match((await follow(['¿Cuánto cuesta?'], 'Solo estoy viendo opciones')).respuesta, /comparar opciones/);
+  const person = '¿Me atiende una persona?';
+  assert.match((await follow([], person)).respuesta, /asistente automático.*¿Quieres que te pase/);
+  assert.equal((await follow([person], 'Sí')).estado, 'esperando_asesor');
+  assert.equal((await follow([person], 'No gracias')).estado, 'bot');
+  assert.equal((await follow([], '¿Eres un bot?')).intencion, 'identity');
   const misspelled = 'me intereza citolojia, hay descueto para estudientes?';
   const changedWithTypos = (await simulate([misspelled], 'mejor dermato, cuanto me saldria?', 'cito')).turnos.at(-1);
   assert.equal(changedWithTypos.solicitariaPedido, false);

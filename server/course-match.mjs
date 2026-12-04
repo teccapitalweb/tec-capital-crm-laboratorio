@@ -69,8 +69,9 @@ export function courseMentions(list, text) {
     ['cito', 'citologia'],
     ['derma', 'dermatologia'],
     ['dermato', 'dermatologia'],
+    ['dermatolojia', 'dermatologia'],
   ]);
-  plain = plain.replace(/\b(?:citolojia|cito|derma|dermato)\b/g, (word, offset) => {
+  plain = plain.replace(/\b(?:citolojia|cito|derma|dermato|dermatolojia)\b/g, (word, offset) => {
     if (word === 'cito' && /\bcito (?:a|al|lo|textualmente|sus|tus|las|los)\b/.test(plain.slice(offset))) return word;
     const full = aliases.get(word);
     return !counts.has(word) && counts.get(full) === 1 ? full : word;

@@ -522,7 +522,8 @@ export function createReplies({
         discountAudience(trigger.text, () => false) === 'estudiante' ||
         requestedStudentRate(db, c, trigger.seq),
       );
-    if (!explicit && named.length > 1 && safeSelection)
+    // «No sé si A o B» sigue siendo una elección pendiente. Una negación no elige un curso.
+    if (!explicit && named.length > 1)
       return { ...base, ask: true, narrow: named, clarify: true, studentChoice: wantsStudent() };
     const selection =
       safeSelection &&
@@ -1337,6 +1338,29 @@ export function createReplies({
         intent === 'refund'
           ? 'Queja o reembolso: siempre lo atiende una persona.'
           : 'El cliente pidió hablar con una persona.';
+    } else if (
+      !forced &&
+      !pressed &&
+      /^(?:por favor )?(?:no me (?:mandes|envies|pases)|no quiero recibir) (?:el |un |ningun )?(?:link|enlace|liga)(?: de pago| para pagar)?(?: todavia| por ahora| por favor)?$/.test(
+        said,
+      )
+    ) {
+      out.intent = 'decline';
+      out.reply = 'Claro, por ahora dejamos el pago de lado. ¿Hay algo del curso que quieras revisar?';
+      out.reason = 'Pidió continuar sin enlace de pago.';
+      out.noFlow = true;
+    } else if (
+      !forced &&
+      !pressed &&
+      /^(?:por ahora )?(?:solo|nada mas) (?:estoy |ando )?(?:viendo|comparando|revisando) opciones(?: por ahora)?$/.test(
+        said,
+      )
+    ) {
+      out.intent = 'help';
+      out.reply =
+        'Claro, podemos comparar opciones. ¿Qué tema te interesa aprender o qué te gustaría resolver en tu práctica?';
+      out.reason = 'Está explorando opciones antes de elegir.';
+      out.noFlow = true;
     } else if (followupQuestions[followup]) {
       out.reply = followupQuestions[followup];
       out.sources.push({ type: 'followup_question', kind: followup });
@@ -1870,6 +1894,17 @@ export function createReplies({
     } else if (intent === 'menu') {
       options(flow ? flows.render(flow.steps[0].text, flowValues()) : copy.menu(ctx));
       out.reason = 'Pidió ver las opciones.';
+    } else if (
+      intent === 'identity' &&
+      /^(?:me atiende|me contesta) (?:una persona(?: real)?|un humano)(?: por favor)?$/.test(said)
+    ) {
+      out.reply =
+        'Ahora te responde el asistente automático de ' +
+        ctx.brand.name +
+        '. ¿Quieres que te pase con una persona del equipo?';
+      out.sources.push({ type: 'template', kind: 'offer_human' });
+      out.noFlow = true;
+      out.reason = 'Puede estar preguntando quién responde o solicitando atención humana. Se confirma antes del pase.';
     } else if (intent === 'identity') {
       options(copy.identity(ctx), WITH_HUMAN);
       out.reason = 'Preguntó con quién habla: se le dice que es el asistente automático y cómo pedir una persona.';
