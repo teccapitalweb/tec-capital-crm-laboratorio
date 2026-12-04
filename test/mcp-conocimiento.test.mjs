@@ -143,6 +143,17 @@ test('contexto de curso, selección ambigua, reposición, enlaces y precio repet
   assert.equal(typoSwitch.turnos.at(-1).solicitariaPedido, false);
   assert.match((await follow(['¿Cuánto cuesta?'], 'No me mandes enlace de pago')).respuesta, /dejamos el pago/);
   assert.match((await follow(['¿Cuánto cuesta?'], 'Solo estoy viendo opciones')).respuesta, /comparar opciones/);
+  for (const stay of ['No, mejor sigo en Citología', 'Me quedo con el curso de Citología veterinaria, gracias']) {
+    const same = await simulate(['Me interesa Citología', stay], '¿Cuánto cuesta?');
+    assert.match(same.turnos[1].respuesta, /seguimos con Citología/);
+    assert.equal(same.turnos[1].intencion, 'menu');
+    assert.equal(same.turnos[1].solicitariaPedido, false);
+    assert.equal(same.turnos[2].cursoId, 'cito');
+    assert.equal(same.turnos[2].intencion, 'price');
+    assert.deepEqual(same.enlacesSimulados, []);
+  }
+  const priceAgain = await simulate(['Me interesa Citología'], 'Sigo en Citología, ¿cuánto cuesta?');
+  assert.equal(priceAgain.turnos.at(-1).intencion, 'price');
   const person = '¿Me atiende una persona?';
   assert.match((await follow([], person)).respuesta, /asistente automático.*¿Quieres que te pase/);
   assert.equal((await follow([person], 'Sí')).estado, 'esperando_asesor');

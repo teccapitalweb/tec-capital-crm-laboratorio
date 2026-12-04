@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Confirmación del mismo curso · sólo local
+
+El caso 49 de producción motivó una respuesta de catálogo cuando el alumno ratifica el curso actual por nombre, incluso si termina con «gracias». Si pregunta el precio en el mismo mensaje se conserva esa consulta. La prueba local confirma que sigue en Citología sin preparar pedido. El caso 73 mantiene la aclaración antes de transferir. Para publicar este ajuste se requiere otra autorización y repetir el caso 49 en el simulador de producción.
+
 ## Memoria de respuestas · publicada el 3 de diciembre de 2026
 
 Producción verificada en `58d6225`. Se cumplieron 98 de 100 guiones frente a 51 antes. Los casos 49 y 73 se detallan en [continuidad](CONTINUIDAD.md). Las cifras locales y la comparación previa que siguen son referencias históricas.

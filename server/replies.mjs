@@ -1114,6 +1114,19 @@ export function createReplies({
         ),
       );
     };
+    // Sólo una ratificación completa. Si añade otra duda, debe seguir su ruta normal.
+    const staysOnCourse = () => {
+      const choice =
+        /^(?:no )?(?:mejor )?(?:sigo (?:en|con)|me quedo (?:en|con)) (?:el curso de )?(.+?)(?: gracias)?$/.exec(
+          said,
+        )?.[1];
+      if (!choice || fresh || flow) return null;
+      const list = routed?.list || brandCourses(db, catalogue, c.brand_id);
+      const current = matchCourse(list, choice);
+      if (!current || current.id !== c.course_id || !(clean(current.title) + ' ').startsWith(choice + ' ')) return null;
+      return current.title;
+    };
+    const keptCourse = ['unknown', 'thanks'].includes(intent) ? staysOnCourse() : null;
     const recommendation = () => {
       const notes = courseNotes(c.brand_id);
       const list = brandList();
@@ -1852,7 +1865,12 @@ export function createReplies({
       out.reason =
         'No le acomoda el horario: se le dice lo que el conocimiento aprobado dice de la grabación, el calendario real de la apertura (inicio, fin y sesiones del catálogo) y cómo preguntar por otra fecha.';
     } else if (intent === 'greeting' || (fresh && !asks && !DIRECT_INTENTS.includes(intent))) welcome();
-    else if (intent === 'thanks') {
+    else if (keptCourse) {
+      out.intent = 'menu';
+      options('Perfecto, seguimos con ' + keptCourse + '. ¿Qué te gustaría saber?');
+      out.sources.push(catalogueSource);
+      out.reason = 'Ratificó el curso actual sin pedir inscripción ni cambiar la tarifa.';
+    } else if (intent === 'thanks') {
       const done = c.id !== 'simulacion' && (enrolledHere(c) || lastOrder(c)?.status === 'review');
       out.reply = done
         ? copy.thanksEnrolled(user?.name)
