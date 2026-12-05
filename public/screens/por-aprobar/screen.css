@@ -681,6 +681,81 @@
   line-height: 1.5;
 }
 
+/* «Antes / Ahora»: lo que cambió después de la nota, con lo quitado tachado y lo nuevo subrayado. */
+.pa-diff {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-item);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pa-diff__resumen {
+  margin: 0;
+  font-size: var(--font-lg);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pa-diff__par {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pa-diff__lado {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pa-diff__par + .pa-diff__par {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.pa-diff__texto {
+  max-height: 260px;
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--font-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-diff__lado[data-lado='antes'] .pa-diff__texto {
+  color: var(--text-2);
+}
+
+.pa-diff__vacio,
+.pa-diff__clave {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.pa-diff del,
+.pa-diff ins {
+  padding: 1px 2px;
+  border-radius: var(--radius-1);
+  color: var(--ink);
+}
+
+.pa-diff del {
+  background: var(--bad-soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--bad);
+}
+
+.pa-diff ins {
+  background: var(--ok-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--ok);
+  text-underline-offset: 3px;
+}
+
 /* ---- pie: los botones, siempre a la vista ---- */
 
 .pa-pie {
@@ -901,6 +976,12 @@
 
   .pa-cambio {
     flex: none;
+  }
+
+  /* En celular el «antes» y el «ahora» van enteros: un desplazamiento dentro de otro estorba al pulgar. */
+  .pa-diff__texto {
+    max-height: none;
+    overflow-y: visible;
   }
 
   .pa-banda,

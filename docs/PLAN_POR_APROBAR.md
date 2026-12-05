@@ -218,6 +218,51 @@ auditoría de diseño) y a mano en el CRM local. `npm run check` sin errores; se
 (corridas completas). Siguiente paso posible, sin construir: que la lista se arme sola con lo
 que el equipo más escribe en sus notas.
 
+## «Antes / Ahora» (5 dic 2026)
+
+Tercera de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama `feat/por-aprobar-antes-ahora`):
+espera su «Sí, publicar». **Trae un cambio pequeño de esquema**: la migración con nombre
+`por-aprobar/0002-note-before` (aditiva: una columna, `approval_notes.before_preview`); en local el esquema queda
+`41+52.80d6257c`.
+
+Qué resuelve: la persona deja una nota («Hazla más corta»), Claude corrige el borrador y la tarjeta sólo decía «Esto
+cambió después de la nota: revísalo de nuevo». Había que acordarse de cómo estaba. Ahora, dentro de la nota, el bloque
+**«Qué cambió»** enseña:
+
+- una línea con el resumen («Quedó 47 % más corta (de 466 a 247 caracteres)»);
+- **Antes**, con lo que se quitó tachado, y **Ahora**, con lo nuevo subrayado (se compara palabra por palabra);
+- en una plantilla, cada parte por separado (cuerpo, «Encabezado», «Pie»: «No estaba» / «Se quitó») y los botones de
+  antes y de ahora si cambiaron;
+- la clave de lectura («Tachado: lo que se quitó. Subrayado: lo nuevo»).
+
+Lo de la izquierda («Así le llega») no cambia: sigue siendo lo que se aprueba. Si lo que cambió no se ve en el mensaje
+(por ejemplo, sólo el tema de una respuesta), lo dice: «El mensaje quedó igual que cuando se escribió la nota».
+
+Cómo funciona:
+
+- Al guardar la nota, el servidor guarda con ella **una copia de cómo se veía** el mensaje en ese momento (las partes y
+  los botones de «Así le llega»; hasta 12 partes y 16 000 caracteres; si es más grande, no guarda copia). Es el mismo
+  contenido que la persona ya tenía a la vista; vive en la fila de la nota (sin tabla nueva) y no sale por el conector
+  (`pendientes_de_visto_bueno` sigue dando sólo el texto de la nota y si ya cambió).
+- La bandeja manda ese «antes» **sólo cuando la cosa cambió después de la nota** (`note.before`); la comparación la hace
+  la pantalla (`public/screens/por-aprobar/diff.js`: funciones puras, sin dependencias; con más de 900 palabras por lado
+  no marca palabra por palabra y lo avisa).
+- Una nota escrita **antes de este cambio** no tiene copia: en una respuesta del conocimiento el «antes» sale de su
+  historial de versiones (`knowledge_versions`); en una plantilla o difusión se ve el aviso de siempre, sin «Antes /
+  Ahora». Una copia ilegible tampoco rompe la bandeja.
+- Vale para respuestas del conocimiento, plantillas y difusiones. Una propuesta no cambia en su lugar (se retira y se
+  propone otra), así que ahí no aparece.
+
+Nada de esto aprueba, envía ni cambia un borrador: sólo enseña. No hay rutas ni permisos nuevos. En celular el «antes»
+y el «ahora» van enteros (sin desplazamiento por dentro).
+
+Probado en `test/por-aprobar-diff.test.mjs` (las funciones de comparar), `test/por-aprobar.test.mjs` (la copia en una
+plantilla, la nota sin copia o con copia ilegible y la migración sobre una base con la 0001),
+`test/mcp-corregir-conocimiento.test.mjs` (la respuesta corregida por el conector y el «antes» sacado del historial) y
+`test/ui/por-aprobar.spec.mjs` (computadora y celular, con la auditoría de diseño); a mano en el CRM local con una
+respuesta y una plantilla inventadas. `npm run check` sin errores; servidor 934 de 934 y navegador 129 de 129 (corridas
+completas).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
@@ -252,6 +297,8 @@ puntos, todos corregidos con su prueba donde aplica:
   `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`; reloj de avisos.
 - `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
   `mcp_activity_entity_writes` sobre la actividad del conector.
+- `server/migrations/named/por-aprobar/0002-note-before.mjs`: columna `approval_notes.before_preview` («Antes /
+  Ahora»); `public/screens/por-aprobar/diff.js`: la comparación.
 - `server/modules/wa-templates/module.mjs`: `expectedRevision` opcional al enviar una plantilla a aprobación.
 - `server/lib/approval-link.mjs`, `server/lib/mcp-approvals.mjs`; una línea en `server/mcp.mjs`,
   `server/lib/mcp-config.mjs` y `server/lib/mcp-proposals.mjs` para el enlace.

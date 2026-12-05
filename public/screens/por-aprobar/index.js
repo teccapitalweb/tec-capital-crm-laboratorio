@@ -32,6 +32,7 @@ import { isAbort, newClientRef } from '../../kit/api.js';
 import { dialog } from '../../kit/components/dialog.js';
 import { glyph } from '../../kit/glyphs.js';
 import { empty, failure, loading } from '../../kit/components/feedback.js';
+import { lengthChange, pairBlocks, wordDiff } from './diff.js';
 
 // Cada tipo lleva su color (el mismo en el filtro, en la fila y en la tarjeta) y su icono: se reconoce sin leer.
 const TIPO = {
@@ -210,6 +211,74 @@ function avisos(item) {
   </section>`;
 }
 
+/**
+ * «Antes / Ahora»: cómo estaba el mensaje cuando la persona escribió su nota y cómo quedó, con lo que se quitó tachado
+ * y lo nuevo subrayado. Sólo cuando esto cambió después de la nota y el servidor guardó el «antes».
+ */
+function queCambio(item) {
+  const n = item.note;
+  if (!n?.changedAfter || !n.before) return '';
+  const pares = pairBlocks(n.before.blocks, item.preview?.blocks || []);
+  const distintos = pares.filter(p => p.before !== p.after);
+  const botonesAntes = n.before.buttons || [];
+  const botonesAhora = (item.preview?.buttons || []).map(String);
+  const cambiaronBotones = botonesAntes.join('\n') !== botonesAhora.join('\n');
+  if (!distintos.length && !cambiaronBotones)
+    return html`<p class="pa-nota__estado">El mensaje quedó igual que cuando se escribió la nota: lo que cambió no se ve aquí.</p>`;
+
+  const largo = lado => pares.reduce((suma, p) => suma + (p[lado] || '').length, 0);
+  const trozos = (lado, marca) =>
+    lado.map(c => (c.changed ? (marca === 'del' ? html`<del>${c.text}</del>` : html`<ins>${c.text}</ins>`) : c.text));
+  let sinMarcar = false;
+  const partes = distintos.map(p => {
+    const d = wordDiff(p.before ?? '', p.after ?? '');
+    if (!d.compared) sinMarcar = true;
+    const rotulo = p.label ? ` · ${p.label}` : '';
+    return html`<div class="pa-diff__par">
+      <div class="pa-diff__lado" data-lado="antes">
+        <p class="pa-rotulo">Antes${rotulo}</p>
+        ${p.before === null ? html`<p class="pa-diff__vacio">No estaba.</p>` : html`<p class="pa-diff__texto">${trozos(d.before, 'del')}</p>`}
+      </div>
+      <div class="pa-diff__lado" data-lado="ahora">
+        <p class="pa-rotulo">Ahora${rotulo}</p>
+        ${p.after === null ? html`<p class="pa-diff__vacio">Se quitó.</p>` : html`<p class="pa-diff__texto">${trozos(d.after, 'ins')}</p>`}
+      </div>
+    </div>`;
+  });
+  // Un botón que sólo está de un lado va marcado; los que siguen, tal cual.
+  const botones = (lista, otra, marca) =>
+    lista.length
+      ? lista.map((t, i) => [
+          i ? ' · ' : '',
+          otra.includes(t) ? t : marca === 'del' ? html`<del>${t}</del>` : html`<ins>${t}</ins>`,
+        ])
+      : 'Ninguno';
+  return html`<div class="pa-diff" aria-label="Qué cambió después de la nota">
+    <p class="pa-rotulo">Qué cambió</p>
+    ${when(distintos.length, () => html`<p class="pa-diff__resumen">${lengthChange(largo('before'), largo('after'))}</p>`)}
+    ${partes}
+    ${when(
+      cambiaronBotones,
+      () =>
+        html`<div class="pa-diff__par">
+          <div class="pa-diff__lado" data-lado="antes">
+            <p class="pa-rotulo">Antes · Botones</p>
+            <p class="pa-diff__texto">${botones(botonesAntes, botonesAhora, 'del')}</p>
+          </div>
+          <div class="pa-diff__lado" data-lado="ahora">
+            <p class="pa-rotulo">Ahora · Botones</p>
+            <p class="pa-diff__texto">${botones(botonesAhora, botonesAntes, 'ins')}</p>
+          </div>
+        </div>`,
+    )}
+    ${
+      sinMarcar
+        ? html`<p class="pa-diff__clave">Es muy largo para marcar palabra por palabra: compáralo completo.</p>`
+        : html`<p class="pa-diff__clave"><del>Tachado</del>: lo que se quitó. <ins>Subrayado</ins>: lo nuevo.</p>`
+    }
+  </div>`;
+}
+
 function notaDelEquipo(item, ocupado) {
   const n = item.note;
   if (!n) return '';
@@ -223,6 +292,7 @@ function notaDelEquipo(item, ocupado) {
           : 'Claude la lee la próxima vez que trabaje en esta marca. Mientras, esto no cambia.'
       }
     </p>
+    ${queCambio(item)}
     ${when(
       n.canClose,
       () =>

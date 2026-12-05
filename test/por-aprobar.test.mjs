@@ -5,6 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvalLink, approvalLinkField } from '../server/lib/approval-link.mjs';
+import { openDatabase } from '../server/database.mjs';
+import { NAMED, migrate } from '../server/migrations/index.mjs';
+import { defineRegistry } from '../server/migrations/named.mjs';
 import { KINDS, NOTEABLE } from '../server/modules/por-aprobar/module.mjs';
 import { assertSchemaCurrent } from './helpers/schema.mjs';
 import { startServer } from './helpers/server.mjs';
@@ -251,6 +254,7 @@ test('la bandeja junta lo pendiente, decide por la ruta de siempre, guarda notas
   let noted = (await api('/api/por-aprobar')).items.find(i => i.key === 'wa_template:' + tpl.plantillaId);
   assert.equal(noted.note.text, 'Quita el pie y hazla más corta.');
   assert.equal(noted.note.changedAfter, false);
+  assert.equal(noted.note.before, null, 'mientras no cambie, no hay «antes» que enseñar');
   assert.equal(noted.note.mine, true);
   assert.equal(noted.note.canClose, true);
   // los caracteres invisibles o de control no llegan al asistente; los saltos de línea sí
@@ -307,6 +311,34 @@ test('la bandeja junta lo pendiente, decide por la ruta de siempre, guarda notas
   assert.equal(edited.error, undefined, edited.error);
   noted = (await api('/api/por-aprobar')).items.find(i => i.key === 'wa_template:' + tpl.plantillaId);
   assert.equal(noted.note.changedAfter, true, 'la plantilla cambió después de la nota');
+  // «Antes / Ahora»: la nota guardó cómo se veía al escribirla; lo de ahora es la vista de siempre
+  assert.deepEqual(
+    noted.note.before.blocks.map(b => b.label),
+    ['Encabezado', '', 'Pie'],
+    JSON.stringify(noted.note.before),
+  );
+  assert.equal(noted.note.before.blocks[2].text, 'TEC Capital');
+  assert.match(noted.note.before.blocks[1].text, /sin negrita/);
+  assert.deepEqual(noted.note.before.buttons, ['Quiero informes']);
+  assert.deepEqual(
+    noted.preview.blocks.map(b => b.label),
+    ['Encabezado', ''],
+    'ahora ya no trae pie',
+  );
+  // una nota de antes de este cambio (sin copia guardada) no rompe la bandeja: sólo no enseña el «antes»
+  const shot = db.prepare('SELECT before_preview FROM approval_notes WHERE id=?').get(noted.note.id).before_preview;
+  db.prepare('UPDATE approval_notes SET before_preview=NULL WHERE id=?').run(noted.note.id);
+  assert.equal(
+    (await api('/api/por-aprobar')).items.find(i => i.key === 'wa_template:' + tpl.plantillaId).note.before,
+    null,
+  );
+  db.prepare("UPDATE approval_notes SET before_preview='{no es json' WHERE id=?").run(noted.note.id);
+  assert.equal(
+    (await api('/api/por-aprobar')).items.find(i => i.key === 'wa_template:' + tpl.plantillaId).note.before,
+    null,
+    'una copia ilegible tampoco',
+  );
+  db.prepare('UPDATE approval_notes SET before_preview=? WHERE id=?').run(shot, noted.note.id);
   // quien tenía abierta la tarjeta de antes no manda a Meta un texto que no leyó
   const stale = await api(card.actions[0].call.path, { body: card.actions[0].call.body, expected: 409 });
   assert.match(stale.error, /cambió después/);
@@ -368,6 +400,36 @@ test('la bandeja junta lo pendiente, decide por la ruta de siempre, guarda notas
   const n1 = db.prepare("SELECT count(*) n FROM notifications WHERE kind='por_aprobar'").get().n;
   await new Promise(done => setTimeout(done, 3500));
   assert.equal(db.prepare("SELECT count(*) n FROM notifications WHERE kind='por_aprobar'").get().n, n1);
+});
+
+test('migración por-aprobar/0002: la copia del «antes» es aditiva sobre la 0001', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'crm-por-aprobar-mig2-'));
+  const db = openDatabase(dir);
+  t.after(async () => {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  migrate(db, {
+    backup: false,
+    registry: defineRegistry(NAMED.filter(m => m.name !== 'por-aprobar/0002-note-before')),
+  });
+  db.prepare(
+    'INSERT INTO users(id,username,name,password_hash,role,test_number,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?)',
+  ).run('u-pa2', 'pa2', 'Persona', 'unused', 'admin', 800003, 1, 1);
+  const cols = () =>
+    db
+      .prepare('PRAGMA table_info(approval_notes)')
+      .all()
+      .map(c => c.name);
+  assert.ok(!cols().includes('before_preview'));
+  db.prepare(
+    "INSERT INTO approval_notes(id,brand_id,kind,entity_id,entity_name,note,stamp,created_by,created_at) VALUES('n1','globalvet','knowledge','e1','Una respuesta','Hazla más corta.','1','u-pa2',1)",
+  ).run();
+  assert.deepEqual(migrate(db, { backup: false }).applied, ['por-aprobar/0002-note-before']);
+  assertSchemaCurrent(db);
+  const row = db.prepare('SELECT note,before_preview FROM approval_notes WHERE id=?').get('n1');
+  assert.deepEqual({ ...row }, { note: 'Hazla más corta.', before_preview: null });
+  assert.deepEqual(migrate(db, { backup: false }).applied, [], 'una sola vez');
 });
 
 test('con origen público, el conector entrega el enlace de la bandeja', async t => {

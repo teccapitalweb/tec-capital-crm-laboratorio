@@ -241,3 +241,71 @@ test('por aprobar: aprobar varias con una sola confirmación', async ({ page, ba
   expect(aprobadas.items.some(i => preguntas.includes(i.title))).toBe(false);
   watcher.done();
 });
+
+// «Antes / Ahora»: una persona deja una nota en una respuesta, el asistente la corrige por el conector y la tarjeta
+// enseña cómo estaba y cómo quedó, con lo quitado tachado y lo nuevo subrayado.
+test('por aprobar: antes y ahora de lo que cambió después de la nota', async ({ page, baseURL }, testInfo) => {
+  const watcher = watch(page);
+  const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
+  const made = await page.request.post('/api/integrations/keys', {
+    headers: { Origin: baseURL },
+    data: { brandId: 'globalvet', name: 'Claude del antes y ahora', scopes: ['knowledge'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const token = (await made.json()).token;
+  let n = 0;
+  const tool = async (name, args) => {
+    const r = await page.request.post('/mcp', {
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      data: { jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } },
+    });
+    const out = (await r.json()).result;
+    expect(out.isError, out.content[0].text).toBe(false);
+    return out.structuredContent ?? JSON.parse(out.content[0].text);
+  };
+  const pregunta = `¿Cómo son las clases? (${tag})`;
+  const larga =
+    'Las sesiones son en vivo por videollamada. En cada una el docente explica el tema con casos y al final hay un espacio largo para preguntas. Si un día no puedes conectarte, la grabación queda disponible.';
+  const corta = 'Las sesiones son en vivo por videollamada. Si un día no puedes conectarte, ves la grabación.';
+  const draft = await tool('proponer_conocimiento', { pregunta, respuesta: larga, tema: 'modality' });
+  const nota = await page.request.post('/api/por-aprobar/notes', {
+    headers: { Origin: baseURL },
+    data: { kind: 'knowledge', id: draft.entradaId, note: 'Hazla más corta.' },
+  });
+  expect(nota.status(), await nota.text()).toBe(201);
+
+  // con la nota recién puesta todavía no hay nada que comparar
+  await page.goto('/crm#por-aprobar/knowledge:' + draft.entradaId);
+  const root = page.locator('#page .pa');
+  const tarjeta = root.locator('.pa-detalle');
+  await expect(tarjeta.locator('.pa-nota')).toContainText('Hazla más corta.');
+  await expect(tarjeta.locator('.pa-diff')).toHaveCount(0);
+
+  await tool('corregir_conocimiento_borrador', { entradaId: draft.entradaId, revision: 1, respuesta: corta });
+  await page.reload();
+  await page.goto('/crm#por-aprobar/knowledge:' + draft.entradaId);
+  const cambio = tarjeta.locator('.pa-diff');
+  await expect(cambio).toBeVisible();
+  await expect(cambio).toContainText('Qué cambió');
+  await expect(cambio.locator('.pa-diff__resumen')).toContainText('más corta');
+  await expect(cambio.locator('[data-lado="antes"] .pa-diff__texto')).toHaveText(larga);
+  await expect(cambio.locator('[data-lado="ahora"] .pa-diff__texto')).toHaveText(corta);
+  await expect(cambio.locator('[data-lado="antes"] del').first()).toContainText('En cada una el docente');
+  await expect(cambio.locator('[data-lado="ahora"] ins').first()).toBeVisible();
+  await expect(cambio.locator('[data-lado="ahora"] del')).toHaveCount(0);
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // se descarta para no dejarla en la bandeja de las otras pruebas
+  const item = (await (await page.request.get('/api/por-aprobar')).json()).items.find(
+    i => i.key === 'knowledge:' + draft.entradaId,
+  );
+  const descartar = item.actions.find(a => a.label === 'Descartar');
+  const fuera = await page.request.fetch(descartar.call.path, {
+    method: descartar.call.method,
+    headers: { Origin: baseURL },
+    data: descartar.call.body,
+  });
+  expect(fuera.ok(), await fuera.text()).toBe(true);
+  watcher.done();
+});

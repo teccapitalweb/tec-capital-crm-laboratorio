@@ -117,6 +117,14 @@ test('el conector corrige el mismo borrador de conocimiento y la bandeja lo refl
   const card = (await api('/api/por-aprobar')).items.find(i => i.key === 'knowledge:' + id);
   assert.equal(card.note.changedAfter, true);
   assert.equal(card.preview.blocks[0].text, SHORT);
+  // «Antes / Ahora»: la bandeja enseña la respuesta como estaba cuando la persona escribió su nota
+  assert.deepEqual(card.note.before, { blocks: [{ label: card.preview.blocks[0].label, text: LONG }], buttons: [] });
+  // una nota anterior a esa copia toma el «antes» del historial de la respuesta
+  const noteRow = db.prepare('SELECT id,before_preview FROM approval_notes WHERE entity_id=?').get(id);
+  db.prepare('UPDATE approval_notes SET before_preview=NULL WHERE id=?').run(noteRow.id);
+  const fromHistory = (await api('/api/por-aprobar')).items.find(i => i.key === 'knowledge:' + id);
+  assert.deepEqual(fromHistory.note.before, { blocks: [{ label: '', text: LONG }], buttons: [] });
+  db.prepare('UPDATE approval_notes SET before_preview=? WHERE id=?').run(noteRow.before_preview, noteRow.id);
   const after = (await tool('pendientes_de_visto_bueno')).pendientes.find(p => p.id === id);
   assert.equal(after.revision, 2);
   assert.equal(after.nota_del_equipo.ya_cambio_despues, true);

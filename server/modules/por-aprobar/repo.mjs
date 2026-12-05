@@ -119,12 +119,14 @@ export function createRepo(db) {
     note: one('SELECT * FROM approval_notes WHERE id=?'),
     noteByRef: one('SELECT * FROM approval_notes WHERE client_ref=?'),
     insertNote: run(
-      'INSERT INTO approval_notes(id,brand_id,kind,entity_id,entity_name,note,stamp,created_by,created_at,client_ref) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO approval_notes(id,brand_id,kind,entity_id,entity_name,note,stamp,created_by,created_at,client_ref,before_preview) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
     ),
     closeOpenNotesOf: run(
       'UPDATE approval_notes SET closed_at=?,closed_by=? WHERE brand_id=? AND kind=? AND entity_id=? AND closed_at IS NULL',
     ),
     closeNote: run('UPDATE approval_notes SET closed_at=?,closed_by=? WHERE id=? AND closed_at IS NULL'),
+    // Cómo estaba una respuesta en la revisión que la nota vio (para las notas que no guardaron su «antes»).
+    knowledgeVersion: one('SELECT snapshot FROM knowledge_versions WHERE entry_id=? AND revision=?'),
 
     // ---- avisos de la campana (la tabla de notificaciones de siempre; un aviso repetido no se duplica)
     staff: () => db.prepare("SELECT id,role FROM users WHERE role IN ('admin','agent') AND disabled=0").all(),

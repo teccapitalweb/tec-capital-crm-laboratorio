@@ -29,6 +29,9 @@ import { createRepo } from './repo.mjs';
 const DAY = 24 * 3600_000;
 const LIMIT = 100; // tarjetas por tipo: la pantalla es para decidir, no un archivo
 const NOTE_MAX = 600;
+// «Antes / Ahora»: lo más que se guarda de la vista previa con una nota.
+const BEFORE_BLOCKS = 12;
+const BEFORE_MAX = 16_000;
 const NOTES_PER_MINUTE = 20;
 const READS_PER_MINUTE = 60;
 const COUNTS_PER_MINUTE = 120;
@@ -426,6 +429,43 @@ export default {
       });
     }
 
+    // ---- «Antes / Ahora»: cómo se veía algo cuando se escribió la nota
+    // Lo que se guarda con la nota: los textos de su vista previa, acotados. Demasiado grande → no se guarda.
+    const beforeOf = item => {
+      const p = item.preview;
+      if (!p) return null;
+      const shot = JSON.stringify({
+        blocks: (p.blocks || [])
+          .slice(0, BEFORE_BLOCKS)
+          .map(b => ({ label: String(b.label || ''), text: String(b.text ?? '') })),
+        buttons: (p.buttons || []).slice(0, BEFORE_BLOCKS).map(String),
+      });
+      return shot.length <= BEFORE_MAX ? shot : null;
+    };
+    // Lo que se enseña: lo guardado con la nota o, en una nota anterior de una respuesta, su versión de entonces.
+    const beforeView = (n, item) => {
+      try {
+        if (n.before_preview) {
+          const shot = JSON.parse(n.before_preview);
+          return {
+            blocks: (Array.isArray(shot.blocks) ? shot.blocks : []).map(b => ({
+              label: String(b?.label || ''),
+              text: String(b?.text ?? ''),
+            })),
+            buttons: (Array.isArray(shot.buttons) ? shot.buttons : []).map(String),
+          };
+        }
+        if (item.kind === 'knowledge' && /^\d+$/.test(n.stamp || '')) {
+          const old = repo.knowledgeVersion(item.id, Number(n.stamp));
+          const answer = old ? JSON.parse(old.snapshot).answer : null;
+          if (typeof answer === 'string') return { blocks: [{ label: '', text: answer }], buttons: [] };
+        }
+      } catch {
+        // una copia ilegible no impide ver la bandeja: sólo no hay «antes»
+      }
+      return null;
+    };
+
     // ---- la bandeja completa de una persona
     async function collect(user, brand = null) {
       host.requireStaff(user);
@@ -481,7 +521,8 @@ export default {
         // La nota es un encargo al asistente: sólo la deja quien puede decidir sobre esa cosa.
         item.noteable = item.noteable && item.canDecide;
         const n = notes.get(item.key);
-        if (n)
+        if (n) {
+          const changedAfter = n.stamp !== item.stamp;
           item.note = {
             id: n.id,
             text: n.note,
@@ -489,8 +530,11 @@ export default {
             at: n.created_at,
             mine: n.created_by === user.id,
             canClose: n.created_by === user.id || user.role === 'admin' || item.canDecide,
-            changedAfter: n.stamp !== item.stamp,
+            changedAfter,
+            // Sólo cuando cambió: cómo estaba cuando se escribió la nota, para enseñar qué cambió.
+            before: changedAfter ? beforeView(n, item) : null,
           };
+        }
       }
 
       items.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -573,7 +617,19 @@ export default {
         const again = ref ? repo.noteByRef(ref) : null;
         if (again) return again;
         repo.closeOpenNotesOf(t, user.id, item.brandId, kind, id); // una nota abierta por cosa: la nueva sustituye
-        repo.insertNote(noteId, item.brandId, kind, id, cut(item.title, 200), text, item.stamp || '', user.id, t, ref);
+        repo.insertNote(
+          noteId,
+          item.brandId,
+          kind,
+          id,
+          cut(item.title, 200),
+          text,
+          item.stamp || '',
+          user.id,
+          t,
+          ref,
+          beforeOf(item),
+        );
         return null;
       });
       if (twin) return repeated(twin, user, kind, id);
