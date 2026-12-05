@@ -72,7 +72,7 @@ herramienta `pendientes_de_visto_bueno` (o una tarea programada que la consulte)
 
 ## Corregir el mismo borrador (5 dic 2026)
 
-**Estado:** rama `feat/corregir-conocimiento`, **sin publicar**; sin esquema nuevo.
+**Estado:** **publicado en `main` el 5 dic 2026** (commit `b4a7227`; sin esquema nuevo; comprobado en producción con la llave real de GlobalVet: 99 herramientas, un borrador corregido en su lugar (revisión 2, «cambió después de la nota»), `/api/health` ok, `/crm` 200, `/api/por-aprobar` 401).
 
 Al probar la bandeja en producción con el dueño, su nota «hazla más corta» sobre una respuesta llegó bien al asistente,
 pero el conector sólo podía **crear otra** respuesta con la misma pregunta: quedaban dos tarjetas y había que descartar
@@ -148,7 +148,6 @@ puntos, todos corregidos con su prueba donde aplica:
 
 ## Lo que falta
 
-- Publicar «Corregir el mismo borrador» (espera el «Sí, publicar»).
 - Probar el enlace que entrega el conector desde la app de Claude normal (las herramientas nuevas se ven al reconectar).
 
 Hecho el 5 dic 2026: el dueño la vio con sesión en producción (contador en 13, igual que el conector), dejó una nota
