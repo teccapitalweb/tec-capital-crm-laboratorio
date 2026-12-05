@@ -691,6 +691,94 @@
   color: var(--ink);
 }
 
+.pa-diff__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pa-diff__cabeza .pa-rotulo {
+  margin: 0;
+}
+
+.pa-diff__datos {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-md);
+  line-height: 1.5;
+}
+
+/* «¿Hizo lo que pediste?»: lo que se puede contar de la nota, con su palomita o su tache (y dicho en palabras). */
+.pa-diff__pedido {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-4);
+  background: var(--soft);
+}
+
+.pa-diff__lista {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pa-diff__punto {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pa-diff__marca {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+}
+
+.pa-diff__marca svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pa-diff__punto[data-ok='si'] .pa-diff__marca {
+  background: var(--mint);
+  color: var(--ok);
+}
+
+.pa-diff__punto[data-ok='no'] .pa-diff__marca {
+  background: var(--peach);
+  color: var(--bad);
+}
+
+/* En la ventana ancha: antes y ahora lado a lado, enteros. */
+.pa-diff--grande {
+  padding: 0;
+  background: none;
+}
+
+.pa-diff--grande .pa-diff__texto {
+  max-height: none;
+  overflow-y: visible;
+  font-size: var(--font-lg);
+}
+
+@media (min-width: 700px) {
+  .pa-diff--grande .pa-diff__par {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+}
+
 .pa-diff__resumen {
   margin: 0;
   font-size: var(--font-lg);
@@ -705,6 +793,7 @@
 
 .pa-diff__lado {
   display: grid;
+  align-content: start;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -744,13 +833,13 @@
 }
 
 .pa-diff del {
-  background: var(--bad-soft);
+  background: var(--peach);
   text-decoration: line-through;
   text-decoration-color: var(--bad);
 }
 
 .pa-diff ins {
-  background: var(--ok-soft);
+  background: var(--mint);
   text-decoration: underline;
   text-decoration-color: var(--ok);
   text-underline-offset: 3px;

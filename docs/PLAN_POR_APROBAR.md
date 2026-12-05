@@ -263,6 +263,30 @@ plantilla, la nota sin copia o con copia ilegible y la migración sobre una base
 respuesta y una plantilla inventadas. `npm run check` sin errores; servidor 934 de 934 y navegador 129 de 129 (corridas
 completas).
 
+### Segunda pasada (5 dic 2026, misma rama de trabajo, sin publicar)
+
+El dueño lo vio en local («súper bien») y pidió mejorarlo más. Cuatro cosas, **sólo interfaz** (rama
+`feat/por-aprobar-antes-ahora-2`, sobre la anterior); opciones nuevas, dichas aquí:
+
+- **«¿Hizo lo que pediste?»**: de la nota se revisa solo lo que se puede **contar**, sin IA y sin interpretar: «más
+  corta» (cuánto bajó el texto), «sin emojis» (cuántos quedan), «quita el pie» (si todavía lo trae) y «agrega un botón»
+  (de cuántos a cuántos). Cada punto sale con palomita o tache **y dicho en palabras** («Sin emojis: todavía tiene 2»).
+  Lo que no se puede contar («más cálida», «menos vendedora», «agrega el siguiente paso»…) **no se juzga**, y lo dice:
+  «Lo demás léelo tú». Función pura `checkRequests` en `diff.js`.
+- **Cifras en corto**: bajo el resumen, lo que cambió de número («Emojis: de 3 a 0 · Botones: de 1 a 2»).
+- **«Ver en grande»**: la misma comparación en una ventana ancha, antes y ahora lado a lado y enteros; su único botón
+  es «Cerrar» (no aprueba nada). En celular va a pantalla completa, una debajo de otra.
+- **La nota sube**: cuando lo suyo cambió después de la nota, la nota (con su «Qué cambió») es **lo primero** de la
+  columna derecha, junto a «Así le llega»; mientras no cambie, sigue donde estaba.
+
+Además, las marcas se leen mejor: una o dos palabras cortas iguales («y», «de la») atrapadas entre dos cambios se
+marcan con ellos, en vez de quedar como retazos sueltos (nunca al principio ni al final del texto).
+
+Probado en `test/por-aprobar-diff.test.mjs` (islas, contar emojis y la revisión de la nota, con lo que sí y lo que no) y
+`test/ui/por-aprobar.spec.mjs` (la revisión, la nota arriba y «Ver en grande»; computadora y celular); a mano en el CRM
+local, también en modo noche (las marcas usan `--mint` y `--peach`, que sí cambian de noche). `npm run check` sin
+errores; servidor 937 de 937 y navegador 129 de 129 (corridas completas).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que

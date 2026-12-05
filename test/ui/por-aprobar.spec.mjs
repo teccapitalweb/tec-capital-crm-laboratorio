@@ -293,8 +293,24 @@ test('por aprobar: antes y ahora de lo que cambió después de la nota', async (
   await expect(cambio.locator('[data-lado="antes"] del').first()).toContainText('En cada una el docente');
   await expect(cambio.locator('[data-lado="ahora"] ins').first()).toBeVisible();
   await expect(cambio.locator('[data-lado="ahora"] del')).toHaveCount(0);
+  // lo que pidió la nota y se puede contar, revisado solo; y la nota es lo primero de su columna
+  await expect(cambio.locator('.pa-diff__punto[data-ok="si"]')).toHaveText(/Más corta: sí, \d+ % menos texto\./);
+  await expect(cambio.locator('.pa-diff__punto')).toHaveCount(1);
+  await expect(tarjeta.locator('.pa-lado > *').first()).toHaveClass(/pa-nota/);
   await settled(page);
   await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // «Ver en grande»: la misma comparación en una ventana, que sólo se cierra
+  await cambio.getByRole('button', { name: 'Ver en grande' }).click();
+  const grande = page.locator('.k-dialog');
+  await expect(grande).toContainText('Antes y ahora');
+  await expect(grande).toContainText(pregunta);
+  await expect(grande.locator('.pa-diff--grande [data-lado="antes"] .pa-diff__texto')).toHaveText(larga);
+  await expect(grande.locator('.pa-diff--grande [data-lado="ahora"] .pa-diff__texto')).toHaveText(corta);
+  await expect(grande.getByRole('button', { name: 'Ver en grande' })).toHaveCount(0);
+  await grande.locator('button', { hasText: 'Cerrar' }).click();
+  await expect(grande).toHaveCount(0);
+  await expect(cambio).toBeVisible();
 
   // se descarta para no dejarla en la bandeja de las otras pruebas
   const item = (await (await page.request.get('/api/por-aprobar')).json()).items.find(

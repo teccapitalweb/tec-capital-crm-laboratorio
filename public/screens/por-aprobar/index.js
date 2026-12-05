@@ -32,7 +32,7 @@ import { isAbort, newClientRef } from '../../kit/api.js';
 import { dialog } from '../../kit/components/dialog.js';
 import { glyph } from '../../kit/glyphs.js';
 import { empty, failure, loading } from '../../kit/components/feedback.js';
-import { lengthChange, pairBlocks, wordDiff } from './diff.js';
+import { checkRequests, countEmojis, lengthChange, pairBlocks, wordDiff } from './diff.js';
 
 // Cada tipo lleva su color (el mismo en el filtro, en la fila y en la tarjeta) y su icono: se reconoce sin leer.
 const TIPO = {
@@ -214,19 +214,29 @@ function avisos(item) {
 /**
  * «Antes / Ahora»: cómo estaba el mensaje cuando la persona escribió su nota y cómo quedó, con lo que se quitó tachado
  * y lo nuevo subrayado. Sólo cuando esto cambió después de la nota y el servidor guardó el «antes».
+ *
+ * `grande` es la misma comparación en una ventana ancha: antes y ahora lado a lado, sin el botón de abrirla.
  */
-function queCambio(item) {
+function queCambio(item, grande = false) {
   const n = item.note;
   if (!n?.changedAfter || !n.before) return '';
-  const pares = pairBlocks(n.before.blocks, item.preview?.blocks || []);
+  const ahora = { blocks: item.preview?.blocks || [], buttons: (item.preview?.buttons || []).map(String) };
+  const antes = { blocks: n.before.blocks || [], buttons: n.before.buttons || [] };
+  const pares = pairBlocks(antes.blocks, ahora.blocks);
   const distintos = pares.filter(p => p.before !== p.after);
-  const botonesAntes = n.before.buttons || [];
-  const botonesAhora = (item.preview?.buttons || []).map(String);
-  const cambiaronBotones = botonesAntes.join('\n') !== botonesAhora.join('\n');
+  const cambiaronBotones = antes.buttons.join('\n') !== ahora.buttons.join('\n');
   if (!distintos.length && !cambiaronBotones)
     return html`<p class="pa-nota__estado">El mensaje quedó igual que cuando se escribió la nota: lo que cambió no se ve aquí.</p>`;
 
   const largo = lado => pares.reduce((suma, p) => suma + (p[lado] || '').length, 0);
+  const emojis = lado =>
+    lado.blocks.reduce((suma, b) => suma + countEmojis(b.text), 0) + countEmojis(lado.buttons.join(' '));
+  // Lo que se puede contar, dicho en corto: sólo lo que de verdad cambió.
+  const datos = [
+    emojis(antes) !== emojis(ahora) && `Emojis: de ${emojis(antes)} a ${emojis(ahora)}`,
+    antes.buttons.length !== ahora.buttons.length && `Botones: de ${antes.buttons.length} a ${ahora.buttons.length}`,
+  ].filter(Boolean);
+  const pedido = checkRequests(n.text, antes, ahora);
   const trozos = (lado, marca) =>
     lado.map(c => (c.changed ? (marca === 'del' ? html`<del>${c.text}</del>` : html`<ins>${c.text}</ins>`) : c.text));
   let sinMarcar = false;
@@ -253,9 +263,34 @@ function queCambio(item) {
           otra.includes(t) ? t : marca === 'del' ? html`<del>${t}</del>` : html`<ins>${t}</ins>`,
         ])
       : 'Ninguno';
-  return html`<div class="pa-diff" aria-label="Qué cambió después de la nota">
-    <p class="pa-rotulo">Qué cambió</p>
+  return html`<div class="pa-diff ${grande ? 'pa-diff--grande' : ''}" aria-label="Qué cambió después de la nota">
+    ${when(
+      !grande,
+      () =>
+        html`<div class="pa-diff__cabeza">
+          <p class="pa-rotulo">Qué cambió</p>
+          <button type="button" class="k-link pa-diff__abrir" data-do="ver-cambio">Ver en grande</button>
+        </div>`,
+    )}
     ${when(distintos.length, () => html`<p class="pa-diff__resumen">${lengthChange(largo('before'), largo('after'))}</p>`)}
+    ${when(datos.length, () => html`<p class="pa-diff__datos">${datos.join(' · ')}</p>`)}
+    ${when(
+      pedido.length,
+      () =>
+        html`<div class="pa-diff__pedido">
+          <p class="pa-rotulo">¿Hizo lo que pediste?</p>
+          <ul class="pa-diff__lista">
+            ${pedido.map(
+              r =>
+                html`<li class="pa-diff__punto" data-ok="${r.ok ? 'si' : 'no'}">
+                  <span class="pa-diff__marca" aria-hidden="true">${glyph(r.ok ? 'check' : 'x')}</span>
+                  <span>${r.text}</span>
+                </li>`,
+            )}
+          </ul>
+          <p class="pa-diff__clave">Sólo se revisa lo que se puede contar (largo, emojis, pie, botones). Lo demás léelo tú.</p>
+        </div>`,
+    )}
     ${partes}
     ${when(
       cambiaronBotones,
@@ -263,11 +298,11 @@ function queCambio(item) {
         html`<div class="pa-diff__par">
           <div class="pa-diff__lado" data-lado="antes">
             <p class="pa-rotulo">Antes · Botones</p>
-            <p class="pa-diff__texto">${botones(botonesAntes, botonesAhora, 'del')}</p>
+            <p class="pa-diff__texto">${botones(antes.buttons, ahora.buttons, 'del')}</p>
           </div>
           <div class="pa-diff__lado" data-lado="ahora">
             <p class="pa-rotulo">Ahora · Botones</p>
-            <p class="pa-diff__texto">${botones(botonesAhora, botonesAntes, 'ins')}</p>
+            <p class="pa-diff__texto">${botones(ahora.buttons, antes.buttons, 'ins')}</p>
           </div>
         </div>`,
     )}
@@ -312,6 +347,8 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
   const principal = item.actions.find(a => a.tone === 'primary' && a.call && a.confirm?.text);
   const efecto = principal && !principal.disabled ? principal.confirm.text : '';
   const conMuestra = Boolean(item.preview || item.image);
+  // Si lo suyo cambió después de la nota, la nota (con su «Antes / Ahora») es lo primero que se ve al volver.
+  const cambioTrasNota = Boolean(item.note?.changedAfter);
   return html`<article class="pa-detalle__tarjeta" data-key="${item.key}" data-tono="${tonoDe(item.kind)}">
     <header class="pa-banda">
       <div class="pa-banda__fila">
@@ -349,6 +386,7 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
     <div class="pa-cuerpo">
       ${muestra(item)}
       <div class="pa-lado">
+        ${when(cambioTrasNota, () => notaDelEquipo(item, ocupado))}
         ${when(
           conMuestra && item.summary && item.summary !== efecto,
           () =>
@@ -375,7 +413,7 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
               <p class="pa-efecto__texto">${efecto}</p>
             </section>`,
         )}
-        ${notaDelEquipo(item, ocupado)}
+        ${when(!cambioTrasNota, () => notaDelEquipo(item, ocupado))}
         ${when(!item.canDecide && item.cannotWhy, () => html`<p class="pa-porque">${item.cannotWhy}</p>`)}
         ${when(
           item.screen,
@@ -966,6 +1004,18 @@ export default {
               pintar();
             },
             'quitar-nota': (_evento, boton) => quitarNota(boton.dataset.id),
+            // «Antes / Ahora» en una ventana ancha, lado a lado. Sólo enseña: su único botón cierra.
+            'ver-cambio': () => {
+              const item = actual();
+              if (!item?.note?.before) return;
+              dialog({
+                title: 'Antes y ahora',
+                content: html`<p class="pa-confirma__que">${item.title}</p>
+                  ${queCambio(item, true)}`,
+                actions: [{ id: 'cerrar', label: 'Cerrar', primary: true, autofocus: true }],
+                wide: true,
+              });
+            },
             ir: (_evento, boton) => ctx.go(boton.dataset.target),
           },
           change: {
