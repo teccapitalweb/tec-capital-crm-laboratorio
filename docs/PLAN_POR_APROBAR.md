@@ -164,8 +164,10 @@ como intermitente.
 
 ## Aprobar varias (5 dic 2026)
 
-De las cinco ideas que se le propusieron al dueño tras el rediseño, eligió la primera: aprobar varias de una vez. Rama
-local `feat/por-aprobar-varias`, **sin publicar**. Sin esquema, rutas ni permisos nuevos.
+De las cinco ideas que se le propusieron al dueño tras el rediseño, eligió la primera: aprobar varias de una vez.
+**Publicado en `main` el 5 dic 2026** (commit `6bbd5be`; comprobado sin sesión: `/api/health` ok con el esquema
+`41+51.a6100ee8`, `/crm` 200, `/api/por-aprobar` 401, `/mcp` 401 y la pantalla servida ya trae «Aprobar varias»). Falta
+que el dueño apruebe su primer lote real con su sesión. Sin esquema, rutas ni permisos nuevos.
 
 - **Qué ve la persona.** Cuando en la lista hay dos o más que se pueden aprobar juntas, aparece el botón «Aprobar
   varias». Al tocarlo, cada una de ésas lleva una casilla y arriba queda una barra (se mantiene a la vista al
