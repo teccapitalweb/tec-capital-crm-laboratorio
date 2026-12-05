@@ -22,6 +22,7 @@
 //  · Sin datos de clientes: las vistas previas devuelven CUÁNTOS (con la regla «menos de 3»), nunca a quién; los
 //    segmentos no filtran por nombre, teléfono, correo ni datos personales; nada devuelve nombres de contactos.
 import { fail } from '../app/http.mjs';
+import { approvalLinkField } from './approval-link.mjs';
 import { scenarios } from '../catalogue.mjs';
 import { zonedToUtc } from '../catalogue-import.mjs';
 import { createAccess } from './access.mjs';
@@ -1100,6 +1101,7 @@ export function createConfigTools({ db, crm, audit, module, actorOf, catalogue }
         avisos: out.warnings || check.warnings || [],
         loQueFaltaParaEnviarAMeta: check.problems || [],
         nota: 'Quedó como BORRADOR del CRM: no se envió a Meta y no se puede usar. Enviarla a revisión lo hace una persona en Conectores → Plantillas.',
+        ...approvalLinkField('wa_template', out.template.id),
       };
     },
     async actualizar_plantilla_whatsapp(key, a) {
@@ -1208,6 +1210,7 @@ export function createConfigTools({ db, crm, audit, module, actorOf, catalogue }
         guardado: true,
         ...broadcastView(out.campaign),
         nota: 'Quedó en BORRADOR: no está programada y no se envía. Usa estimar_difusion para ver cuántos la recibirían. Programarla lo hace una persona en Difusiones.',
+        ...approvalLinkField('broadcast', out.campaign?.id),
       };
     },
     async actualizar_difusion_borrador(key, a) {

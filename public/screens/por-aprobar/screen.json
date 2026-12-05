@@ -1,0 +1,15 @@
+{
+  "id": "por-aprobar",
+  "title": "Por aprobar",
+  "visibility": "live",
+  "nav": {
+    "group": "Atención",
+    "icon": "clipboard-check",
+    "label": "Por aprobar",
+    "order": 5,
+    "badge": "/api/por-aprobar/count"
+  },
+  "roles": ["admin", "agent"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}

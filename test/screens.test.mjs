@@ -98,6 +98,15 @@ test('una pantalla mal declarada dice qué está mal; el servidor la omite y las
     dir,
   );
   assert.deepEqual([valid.id, valid.permission], ['nueva', 'broadcasts.view']);
+  // contador del menú: sólo una ruta propia de la API; sin él, el menú no lleva la clave
+  const nav = { group: 'Gestión', icon: 'x', order: 1 };
+  for (const badge of ['https://otro.example/api/x', '//otro.example/api', '/api/../secreto', '/crm', '', 7])
+    check(screen('nueva', { nav: { ...nav, badge } }), /«nav\.badge»/);
+  assert.equal(
+    validateScreen(screen('nueva', { nav: { ...nav, badge: '/api/nueva/count' } }), 'nueva', dir).nav.badge,
+    '/api/nueva/count',
+  );
+  assert.equal('badge' in validateScreen(screen('nueva', { nav }), 'nueva', dir).nav, false);
 
   const root = await project(t, {
     'public/screens/buena/screen.json': screen('buena', { visibility: 'live' }),

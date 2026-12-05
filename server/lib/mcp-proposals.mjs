@@ -13,6 +13,7 @@
 //  · La nota del asistente es texto plano de hasta 500 caracteres: la pantalla la muestra aparte, escapada y rotulada
 //    como escrita por el asistente.
 import { fail } from '../app/http.mjs';
+import { approvalLinkField } from './approval-link.mjs';
 import { ACTIONS, ACTION_KEYS, STATUS } from '../modules/mcp-proposals/actions.mjs';
 import { LIMITS } from '../modules/mcp-proposals/module.mjs';
 
@@ -180,6 +181,7 @@ export function createProposalTools({ module, has, actorOf, audit, scopeName = s
         nota_para_ti: made.duplicate
           ? 'Ya había una propuesta pendiente igual: no se creó otra.'
           : 'Quedó PENDIENTE. Con crm_publish y autorización explícita del cambio puedes revisarla y ejecutarla por MCP; de lo contrario se decide en el CRM.',
+        ...approvalLinkField('proposal', made.row.id),
       };
     },
     // Sólo las propuestas de esta misma llave o conexión: no las de otra.

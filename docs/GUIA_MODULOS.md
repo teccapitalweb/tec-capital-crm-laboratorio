@@ -134,6 +134,8 @@ public/screens/<id>/screen.css        opcional
 - `id`: de 3 a 31 caracteres en minúsculas; no puede repetir una vista actual (`inbox`, `contacts`, `team`, `settings`, `analytics`, `operations`…).
 - **`visibility`**: `"preview"` (por omisión) sólo aparece con `SCREENS_PREVIEW=1`, que se usa al desarrollar y en las pruebas; `"live"` aparece siempre. Una pantalla puede estar en `main` sin verse en producción hasta que se decide publicarla.
 - `nav` es opcional (sin él la pantalla no sale en el menú); `permission` es opcional (clave del catálogo de permisos, además de `roles`). La lista no es un secreto: el permiso real lo impone cada API.
+- **`nav.badge`** (opcional): una ruta GET propia (`/api/…`) que responde `{ "total": n }`. El kit (`public/kit/nav-extras.js`) pinta ese número junto al botón del menú y lo mantiene al día; con cero no se pinta nada. Ejemplo: `public/screens/por-aprobar/screen.json`.
+- **Enlace directo:** `/crm#<id>` abre esa pantalla al entrar (sólo pantallas registradas y del rol de la persona). Lo que venga después de `/` (`/crm#<id>/<algo>`) lo lee la propia pantalla en `location.hash`.
 - Una carpeta sin `screen.json` todavía no es una pantalla y se ignora.
 - El contrato de `index.js` (`mount(root, ctx)`, `onEvent`), el kit (`public/kit/`), las variables de diseño (`public/tokens.css`) y cómo empezar una pantalla copiando `public/screens/ejemplo/` están en [GUIA_PANTALLAS.md](GUIA_PANTALLAS.md). Las reglas de diseño (Tinta) que toda pantalla debe cumplir, la paleta y las clases de ayuda, en [DISENO_Y_AUDITORIA.md](DISENO_Y_AUDITORIA.md).
 

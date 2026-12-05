@@ -1,0 +1,257 @@
+/*
+ * Pantalla «Por aprobar»: sólo lo que el kit no trae, con el prefijo pa- y variables de public/tokens.css.
+ * Dos columnas en computadora (lista y tarjeta); en celular, primero la lista y la tarjeta al tocar una fila.
+ */
+
+.pa-cols {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.pa-cols > * {
+  min-width: 0;
+}
+
+.pa-lista-filas {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pa-fila {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--space-6) var(--space-7);
+  border: 2px solid transparent;
+  border-radius: var(--radius-block);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pa-fila:hover {
+  border-color: var(--accent-line);
+}
+
+.pa-fila[aria-current='true'] {
+  border-color: var(--ink);
+}
+
+.pa-fila__fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pa-fila__titulo {
+  font-size: var(--font-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pa-fila__pie {
+  color: var(--text-3);
+  font-size: var(--font-sm);
+}
+
+.pa-detalle__tarjeta {
+  display: grid;
+  gap: var(--space-7);
+}
+
+.pa-volver {
+  display: none;
+  justify-self: start;
+}
+
+.pa-cabeza {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-titulo {
+  margin: 0;
+  font-size: var(--font-2xl);
+  font-weight: var(--weight-black);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pa-resumen,
+.pa-texto {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.pa-dato {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pa-bloque {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-rotulo {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* «Así le llega»: un globo, como lo verá la persona. No imita a ningún servicio. */
+.pa-globo {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 520px;
+  padding: var(--space-7);
+  border-radius: var(--radius-block) var(--radius-block) var(--radius-block) var(--radius-1);
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.pa-globo__imagen {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: var(--radius-4);
+  object-fit: contain;
+}
+
+.pa-globo__parte {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.pa-globo__rotulo {
+  color: var(--text-3);
+  font-size: var(--font-min);
+  font-weight: var(--weight-bold);
+}
+
+.pa-globo__texto {
+  margin: 0;
+  font-size: var(--font-lg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-globo__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pa-globo__boton {
+  padding: var(--space-2) var(--space-6);
+  border: 2px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+}
+
+.pa-aviso {
+  align-items: flex-start;
+}
+
+.pa-lista {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.pa-nota {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-7);
+  border-radius: var(--radius-block);
+  background: var(--lilac);
+  color: var(--ink);
+}
+
+.pa-nota .pa-rotulo,
+.pa-nota .k-hint {
+  color: var(--text-2);
+}
+
+.pa-nota__texto {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-form__texto {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.pa-enlace {
+  margin: 0;
+}
+
+.pa-confirma__que {
+  margin: 0;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.pa-confirma__avisos {
+  padding: var(--space-5) var(--space-5) var(--space-5) 2em;
+  border-radius: var(--radius-block);
+  background: var(--butter);
+  color: var(--ink);
+}
+
+/* En computadora la tarjeta acompaña a la lista al desplazarse. */
+@media (min-width: 900px) {
+  .pa-detalle {
+    position: sticky;
+    top: var(--space-5);
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    border-radius: var(--radius-card);
+  }
+}
+
+@media (max-width: 899px) {
+  .pa-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pa-cols[data-abierta='si'] .pa-lista-filas,
+  .pa-cols[data-abierta='no'] .pa-detalle {
+    display: none;
+  }
+
+  .pa-volver {
+    display: inline-flex;
+  }
+}

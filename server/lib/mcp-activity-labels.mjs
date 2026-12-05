@@ -11,6 +11,7 @@ export const TOOL_LABELS = Object.freeze({
   ver_operacion_crm: 'Consultó el resultado de un cambio de gestión',
   revisar_propuesta: 'Revisó el efecto y los avisos de una propuesta',
   ejecutar_propuesta: 'Ejecutó una propuesta autorizada por MCP',
+  pendientes_de_visto_bueno: 'Consultó lo que espera el visto bueno del equipo',
   resumen: 'Consultó el resumen de la marca',
   listar_imagenes_catalogo: 'Consultó los flyers existentes de la marca',
   preparar_reemplazo_imagen: 'Preparó el reemplazo de un flyer en borrador',

@@ -6,6 +6,8 @@ import { INSIGHT_TOOLS, createInsightTools } from './lib/mcp-insights.mjs';
 import { CONFIG_SCOPE, CONFIG_TOOLS, createConfigTools } from './lib/mcp-config.mjs';
 import { PROPOSAL_TOOLS, createProposalTools } from './lib/mcp-proposals.mjs';
 import { UPLOAD_TOOLS, createUploadTools } from './lib/mcp-uploads.mjs';
+import { APPROVAL_TOOLS, createApprovalTools } from './lib/mcp-approvals.mjs';
+import { approvalLinkField } from './lib/approval-link.mjs';
 import { redactPersonal } from './lib/redact.mjs';
 import { bestMatch, normalize } from './ai-provider.mjs';
 import { decideDiscount, matchesDiscountPolicy } from './lib/discount-policy.mjs';
@@ -379,6 +381,7 @@ export const TOOLS = [
   ...CONFIG_TOOLS,
   ...UPLOAD_TOOLS,
   ...PROPOSAL_TOOLS,
+  ...APPROVAL_TOOLS,
 ];
 // El esquema que se le anuncia a Claude se hace cumplir aquí: un dato de otro tipo o fuera de los valores permitidos se rechaza antes de tocar nada
 // (sin esto, «estado: archived» archivaba una apertura y «docente: {}» la dejaba sin docente).
@@ -1048,6 +1051,7 @@ export function createMcp({
         entradaId: made.id,
         estado: made.status,
         nota: 'Quedó como borrador. Requiere aprobación en Catálogo → Conocimiento o con el permiso de moderación del conector.',
+        ...approvalLinkField('knowledge', made.id),
       };
     },
     moderar_conocimiento(key, a) {
@@ -1267,6 +1271,8 @@ export function createMcp({
     run,
     createProposalTools({ module: name => moduleOf(name), has, actorOf, audit, scopeName: integrations.scopeName }).run,
   );
+  // «Por aprobar»: el conector sólo LEE lo pendiente de su marca y las notas que el equipo le dejó.
+  Object.assign(run, createApprovalTools({ module: name => moduleOf(name), has, actorOf }).run);
   // Subir la imagen de un curso: la herramienta sólo pide la dirección de subida; la imagen llega por esa dirección.
   Object.assign(run, createUploadTools({ module: name => moduleOf(name), actorOf, audit }).run);
 

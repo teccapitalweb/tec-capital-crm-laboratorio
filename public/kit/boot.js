@@ -3,11 +3,13 @@
  *
  *   window.TC.host     lo que public/app.js presta ({state, api, icons, toast, setView…}); lo asigna él.
  *   window.TC.screens  el registro de pantallas (ver screens.js): ready, get, list, mount, unmount, notify.
+ *   window.TC.nav      el contador del menú y el enlace directo de las pantallas nuevas (ver nav-extras.js).
  *
  * Se carga como módulo antes de app.js. Con la carpeta public/screens/ vacía no cambia nada: la lista
  * llega vacía y ninguna vista es de una pantalla nueva.
  */
 import { createScreens } from './screens.js';
+import { startNavExtras } from './nav-extras.js';
 
 // Todo se resuelve respecto de este archivo: funciona se sirva public/ en la raíz o bajo otra ruta.
 const SCREENS = new URL('../screens/', import.meta.url);
@@ -49,3 +51,12 @@ TC.screens = createScreens({
   addStyles: screen =>
     Promise.all((screen.styles ?? []).map(file => addStyle(new URL(`${screen.id}/${file}`, SCREENS).href, screen.id))),
 });
+
+// Contador del menú (nav.badge) y enlace directo (/crm#<pantalla>). Un aviso en vivo, además de llegar a la pantalla
+// montada, refresca los contadores.
+TC.nav = startNavExtras({ screens: TC.screens });
+const notifyScreen = TC.screens.notify;
+TC.screens.notify = event => {
+  TC.nav.poke();
+  notifyScreen(event);
+};

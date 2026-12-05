@@ -273,7 +273,14 @@ test('nada nuevo escucha fuera de su raíz, crea globales ni guarda en el navega
     /data-(?:action|view|mode|source|filter|conversation|new-channel|quick|chat-action|template|start-course|course-detail|edit-course|course-flyer)\b/;
   for (const ruta of JS) {
     const codigo = sinComentariosJs(leer(ruta));
-    assert.ok(!HEREDADOS.test(codigo), `${ruta} usa un atributo data-… del código actual; los eventos van con data-do`);
+    // Única excepción: nav-extras.js LOCALIZA (no emite) los botones del menú actual por su data-view, para pintarles
+    // el contador y saber si el menú ya existe.
+    const emitido =
+      ruta === 'public/kit/nav-extras.js' ? codigo.replaceAll('.nav button[data-view', '.nav button[') : codigo;
+    assert.ok(
+      !HEREDADOS.test(emitido),
+      `${ruta} usa un atributo data-… del código actual; los eventos van con data-do`,
+    );
     assert.ok(
       !/\b(?:localStorage|sessionStorage|indexedDB)\b/.test(codigo),
       `${ruta} guarda en el navegador; lo que deba sobrevivir va en ctx.keep`,

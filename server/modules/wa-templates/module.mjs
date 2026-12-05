@@ -453,8 +453,11 @@ export default {
     }
 
     // ---- envío a revisión de Meta (asíncrono, fuera de transacción)
-    async function submit(id, user) {
+    async function submit(id, user, input = {}) {
       const row = getRow(id, user);
+      // Quien la manda desde otra pantalla (la bandeja «Por aprobar») dice qué versión leyó: si cambió, no sale.
+      if (input?.expectedRevision !== undefined && Number(input.expectedRevision) !== row.revision)
+        throw fail(409, 'La plantilla cambió después de que la viste: revísala de nuevo.', { code: 'stale' });
       if (!['draft', 'rejected'].includes(row.status) || row.archived_at)
         throw fail(409, 'Esta plantilla ya se envió a Meta.', { code: 'already_submitted' });
       const def = definitionOf(row);
@@ -1145,7 +1148,7 @@ export default {
         const [, id, action] = x;
         if (action === 'submit' && req.method === 'POST') {
           rate('wa-submit:' + user.id, 12);
-          json(res, 200, await submit(id, user));
+          json(res, 200, await submit(id, user, await body(req)));
           return true;
         }
         if (action === 'duplicate' && req.method === 'POST') {

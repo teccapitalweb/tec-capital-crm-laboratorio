@@ -39,6 +39,7 @@ const SCRIPT = /^[a-z0-9][a-z0-9._-]*\.js$/;
 const STYLE = /^[a-z0-9][a-z0-9._-]*\.css$/;
 const ICON = /^[a-z][a-z0-9-]{0,40}$/;
 const PERMISSION = /^[a-z][a-z0-9._:-]{1,60}$/;
+const BADGE = /^\/api\/[a-z0-9][a-z0-9/-]{1,80}$/;
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 
 // Devuelve la pantalla normalizada o lanza un error que dice qué está mal y dónde.
@@ -65,12 +66,14 @@ export function validateScreen(raw, folder, dir) {
   if (permission !== null && !PERMISSION.test(permission)) throw bad('«permission» debe ser una clave de permiso.');
   let nav = null;
   if (raw.nav != null) {
-    const { group, icon, label, order } = raw.nav;
+    const { group, icon, label, order, badge } = raw.nav;
     if (!text(group, 30)) throw bad('«nav.group» es obligatorio (el grupo del menú).');
     if (!ICON.test(icon ?? '')) throw bad('«nav.icon» debe ser el nombre de un icono.');
     if (label !== undefined && !text(label, 30)) throw bad('«nav.label» admite hasta 30 caracteres.');
     if (!Number.isFinite(order)) throw bad('«nav.order» debe ser un número.');
-    nav = { group: group.trim(), icon, label: (label ?? raw.title).trim(), order };
+    // Contador en el menú (opcional): una ruta GET de la API propia que responde {total}. Lo pinta public/kit/nav-extras.js.
+    if (badge !== undefined && !BADGE.test(badge ?? '')) throw bad('«nav.badge» debe ser una ruta /api/… propia.');
+    nav = { group: group.trim(), icon, label: (label ?? raw.title).trim(), order, ...(badge ? { badge } : {}) };
   }
   return {
     id: raw.id,

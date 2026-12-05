@@ -41,6 +41,7 @@ import rules from './named/rules/index.mjs';
 import sequences from './named/sequences/index.mjs';
 import waCutover from './named/wa-cutover/index.mjs';
 import carousels from './named/carousels/index.mjs';
+import porAprobar from './named/por-aprobar/index.mjs';
 
 // «contacts» va después de «identity» aunque el alfabeto diga otra cosa: su búsqueda usa la clave de teléfono.
 // «messages» va después de «queues»: las dos añaden columnas a messages y una base nueva debe quedar con el mismo orden
@@ -66,6 +67,7 @@ import carousels from './named/carousels/index.mjs';
 // «metas» va al final: tabla propia (la meta mensual de cada persona por marca), después de todas las publicadas.
 // «reactivacion» va al final: tabla propia (el ajuste de la reactivación automática), con FK a sequences, después de todas.
 // «roles» va al final: tabla propia (roles con permisos) y una columna a users (team_role_id), después de todas las publicadas.
+// «por-aprobar» va al final: tabla propia (notas «Pedir cambio a Claude» de la bandeja única), después de todas.
 export const NAMED = defineRegistry([
   ...attributes,
   ...broadcasts,
@@ -101,4 +103,5 @@ export const NAMED = defineRegistry([
   ...roles,
   ...replySkills,
   ...carousels,
+  ...porAprobar,
 ]);

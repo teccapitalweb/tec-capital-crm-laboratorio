@@ -1,0 +1,128 @@
+# Por aprobar: la bandeja única
+
+**Estado:** construido en la rama `feat/por-aprobar` (5 dic 2026). **Sin publicar**: espera el «Sí, publicar» del dueño.
+Migración con nombre `por-aprobar/0001-notes` (una tabla nueva, aditiva). Maqueta aprobada por el dueño el 5 dic 2026.
+
+## Para qué
+
+El rumbo del 5 dic 2026 es «IA y conector primero»: se le pide el trabajo a Claude y una persona sólo revisa y aprueba.
+Hasta hoy, lo que Claude dejaba listo quedaba repartido en cinco pantallas distintas (Propuestas del asistente,
+Plantillas, Difusiones, Conocimiento, Certificados) y los comprobantes en el chat: había que saber dónde buscar. La
+bandeja **Atención → Por aprobar** junta todo lo que espera un visto bueno, de todas las marcas que la persona puede
+ver, con un contador en el menú y un enlace directo que el propio Claude entrega al terminar.
+
+## Qué muestra
+
+| Tipo                     | De dónde sale                                           | Qué se puede hacer desde la bandeja                                                                    |
+| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Comprobante              | «Qué toca ahora» (pedido en revisión)                   | Abrir el chat, donde se valida como siempre (la bandeja no confirma pagos)                             |
+| Propuesta del asistente  | `mcp-proposals` (pendientes)                            | Aprobar o Rechazar: la misma ruta y las mismas reglas de «Propuestas del asistente»                    |
+| Plantilla de WhatsApp    | plantillas en borrador                                  | «Aprobar y mandar a Meta» (la ruta de enviar a aprobación de Plantillas)                               |
+| Difusión                 | difusiones en borrador                                  | Sólo revisar: «Revisar y programar en Difusiones» abre su pantalla                                     |
+| Nombre para la constancia | nombres propuestos por el cliente                       | Confirmar el nombre (administración o quien coordina esa apertura)                                     |
+| Respuesta (conocimiento) | conocimiento en borrador                                | Aprobar o Archivar (sólo administración); «Por completar…» no se deja aprobar                          |
+
+Cada tarjeta dice quién la dejó («Lo dejó Claude (conexión «…»)» cuando vino por el conector), un resumen, los datos
+que importan, «Así le llega» con el texto tal como lo verá el cliente, los avisos (en rojo lo que impide aprobar, en
+ámbar lo que conviene mirar, en verde lo que está en orden) y un enlace a su pantalla de siempre.
+
+Toda acción pide confirmación y queda a nombre de quien la toca.
+
+## Decisiones de diseño
+
+- **La bandeja sólo junta; no decide.** El servidor arma cada tarjeta con la ruta de su módulo dueño
+  (`actions[].call`) y la pantalla llama a esa ruta. Permisos, revisiones, auditoría y efectos siguen viviendo en el
+  módulo de siempre: nada se puede aprobar aquí que no se pudiera aprobar allá, y las pantallas de siempre siguen
+  funcionando igual (lo manual se conserva).
+- **Alcance por marca y por rol.** Cada tipo se lista sólo para las marcas donde la persona tiene el permiso de ese
+  tipo. Un asesor no ve el conocimiento en borrador; sí ve las propuestas de su marca (igual que en «Propuestas del
+  asistente»), pero sin botones: decidirlas sigue siendo de quien tiene el permiso.
+- **Sólo con sesión.** `/api/por-aprobar` rechaza llaves de la API y conexiones del conector (403). El asistente no
+  puede leer la bandeja completa ni aprobar por ninguna vía.
+- **Diferencias con la maqueta, a propósito:**
+  - Una **difusión** no se programa desde aquí: programar es mandar mensajes a mucha gente y pide ver la audiencia,
+    el costo y la hora en su pantalla (cuidado con Meta).
+  - Una **plantilla** no tiene «Rechazar»: borrarla es definitivo. Se usa «Pedir cambio a Claude» o se abre Plantillas.
+  - Los **carruseles** no aparecen: hoy no tienen un paso de aprobación.
+
+## «Pedir cambio a Claude»
+
+En propuestas, plantillas, difusiones y respuestas hay un botón para dejar una nota («hazla más corta y quita el
+pie»). La nota:
+
+- no aprueba ni cambia nada; queda en la tarjeta (bloque lila) y la fila se marca «Con nota»;
+- la deja sólo quien puede decidir sobre esa tarjeta (es un encargo al asistente), y la quita quien la escribió,
+  administración o quien puede decidirla; va en texto plano, sin caracteres invisibles ni de control;
+- hay una sola nota abierta por tarjeta (una nueva reemplaza a la anterior); se puede quitar;
+- si el borrador cambió después de la nota, la tarjeta lo dice («Esto cambió después de la nota: revísalo de nuevo»);
+- se cierra sola cuando la tarjeta deja de estar pendiente.
+
+El CRM **no puede despertar a Claude**: la nota la lee el asistente la próxima vez que trabaje con esa marca, con la
+herramienta `pendientes_de_visto_bueno` (o una tarea programada que la consulte).
+
+## El conector
+
+- **`pendientes_de_visto_bueno`** (permiso `proposals`; sólo lee): lo que espera visto bueno en la marca de la llave
+  —sólo lo que el asistente puede volver a escribir y lo que cubren sus permisos; nunca comprobantes ni nombres de
+  personas— y la nota del equipo si la hay. La nota es un encargo sobre ese borrador, no una autorización.
+- **`enlace_para_aprobar`**: `proponer_accion`, `crear_plantilla_whatsapp`, `crear_difusion_borrador` y
+  `proponer_conocimiento` devuelven el enlace a su tarjeta (`<APP_ORIGIN>/crm#por-aprobar/<tipo>:<id>`) para que el
+  asistente se lo dé a la persona. Sólo cuando el entorno tiene `APP_ORIGIN`.
+
+## Contador, aviso y enlace directo
+
+- **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
+  responde `{total}`); `public/kit/nav-extras.js` pinta el número junto a su botón, lo repone tras cada redibujo del
+  menú y lo actualiza cada minuto, al volver a la pestaña y poco después de cualquier aviso en vivo.
+- **Campanita.** El reloj del módulo (cada minuto) deja un aviso «Por aprobar · <Marca>: …» a quien puede aprobar
+  cuando el asistente deja algo nuevo (últimas 24 h; las respuestas de conocimiento van agrupadas por marca y día).
+- **Enlace directo.** `/crm#<pantalla>` abre esa pantalla nueva al entrar (sólo pantallas registradas y del rol de la
+  persona; el fragmento no viaja al servidor). `/crm#por-aprobar/<tipo>:<id>` deja abierta esa tarjeta.
+
+## Revisión de seguridad (5 dic 2026)
+
+Una revisión independiente del bloque no halló fugas entre marcas ni forma de que el conector apruebe. Dejó ocho
+puntos, todos corregidos con su prueba donde aplica:
+
+1. «Aprobar y mandar a Meta» manda la revisión que la persona leyó (`expectedRevision`, nuevo y opcional en la ruta de
+   enviar a aprobación de Plantillas): si el asistente cambió la plantilla mientras tanto, responde 409 y no sale.
+2. `pendientes_de_visto_bueno` sólo devuelve las propuestas de la misma llave o conexión (como `listar_propuestas`).
+3. La nota la deja quien puede decidir; la cierra su autor, administración o quien puede decidir; se sanea.
+4. El contador cuenta con las mismas condiciones y topes que la lista (propuestas «aprobando» incluidas), y una nota no
+   se cierra sola mientras su propuesta está «aprobando».
+5. La referencia de reintento se valida, se vuelve a mirar dentro de la transacción y no sirve para otra tarjeta.
+6. Topes de frecuencia en las lecturas y antes de armar la bandeja al anotar; «quién lo dejó» se busca por la cosa
+   (índice `mcp_activity_entity_writes`); el menú pide su número como mucho cada 4 s.
+7. El reloj no recorre al equipo por un aviso ya dado; el aviso de conocimiento va por el día (en México) de la última
+   escritura del asistente y dice cuántas respuestas hay por aprobar; los nombres van saneados.
+8. `forConnector` exige la marca de la llave.
+
+## Dónde está
+
+- `server/modules/por-aprobar/` (`module.mjs`, `repo.mjs`): `GET /api/por-aprobar`, `GET /api/por-aprobar/count`,
+  `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`; reloj de avisos.
+- `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
+  `mcp_activity_entity_writes` sobre la actividad del conector.
+- `server/modules/wa-templates/module.mjs`: `expectedRevision` opcional al enviar una plantilla a aprobación.
+- `server/lib/approval-link.mjs`, `server/lib/mcp-approvals.mjs`; una línea en `server/mcp.mjs`,
+  `server/lib/mcp-config.mjs` y `server/lib/mcp-proposals.mjs` para el enlace.
+- `public/screens/por-aprobar/` (pantalla), `public/kit/nav-extras.js` (contador y enlace directo),
+  `server/app/screens.mjs` (valida `nav.badge`).
+
+## Verificación
+
+- `test/por-aprobar.test.mjs`: contenido de la bandeja, alcance por marca y rol, 401/403, contador, notas
+  (validación, repetición, reemplazo, cierre), la herramienta del conector con llaves de distinto alcance, decidir por
+  la ruta de cada tarjeta, avisos y cierre automático de la nota, y el enlace con `APP_ORIGIN`.
+- `test/ui/por-aprobar.spec.mjs` (computadora y celular): enlace directo, contador, nota escapada, nota para Claude,
+  aprobar con confirmación y auditoría de diseño.
+- Batería completa en la rama (5 dic 2026): 928 de 928 pruebas del servidor, 125 de 125 de navegador y
+  `npm run check` sin errores.
+- A mano en el CRM local de demostración: lista y tarjeta como la maqueta, aprobar baja el contador, celular.
+
+## Lo que falta
+
+- Publicarlo (espera el «Sí, publicar») y verlo en producción con datos reales.
+- Probar el enlace que entrega el conector desde la app de Claude (las herramientas nuevas se ven al reconectar).
+- Siguientes bloques del rumbo «IA primero» (aprobar por lote desde la bandeja, que una tarea programada lea las
+  notas): se acuerdan con el dueño.
