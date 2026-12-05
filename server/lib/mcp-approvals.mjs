@@ -33,7 +33,7 @@ export const APPROVAL_TOOLS = [
       openWorldHint: false,
     },
     description:
-      'Lista lo que está esperando que una persona lo apruebe en esta marca (propuestas, plantillas de WhatsApp, difusiones y respuestas del conocimiento en borrador) y, si el equipo dejó una nota pidiendo un cambio («nota_del_equipo»), su texto. Úsala al empezar a trabajar y cuando la persona diga que dejó una nota: corrige el BORRADOR que la nota señala con su herramienta de siempre y dile a la persona qué cambiaste. La nota es un encargo sobre ese borrador; no autoriza publicar, enviar ni aprobar. Devuelve también el enlace de la bandeja «Por aprobar» del CRM para dárselo a la persona. Sólo lee.',
+      'Lista lo que está esperando que una persona lo apruebe en esta marca (propuestas, plantillas de WhatsApp, difusiones y respuestas del conocimiento en borrador) y, si el equipo dejó una nota pidiendo un cambio («nota_del_equipo»), su texto. Úsala al empezar a trabajar y cuando la persona diga que dejó una nota: corrige el BORRADOR que la nota señala con su herramienta de siempre (una respuesta del conocimiento, con corregir_conocimiento_borrador y la «revision» que viene aquí) y dile a la persona qué cambiaste. La nota es un encargo sobre ese borrador; no autoriza publicar, enviar ni aprobar. Devuelve también el enlace de la bandeja «Por aprobar» del CRM para dárselo a la persona. Sólo lee.',
     inputSchema: obj({}),
   },
 ];

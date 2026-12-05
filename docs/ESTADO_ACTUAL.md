@@ -2,7 +2,9 @@
 
 ## Bandeja «Por aprobar» · publicada el 5 de diciembre de 2026
 
-Producción en `83aebfc`, esquema `41+51.a6100ee8`. Atención → Por aprobar junta lo que espera un visto bueno en las marcas de la persona: comprobantes, propuestas del asistente, plantillas de WhatsApp, difusiones, nombres para la constancia y respuestas en borrador. Aprobar usa la ruta del módulo dueño, con su confirmación; las pantallas de siempre no cambian. Añade el contador del menú, «Pedir cambio a Claude», el enlace directo `/crm#por-aprobar` y la herramienta `pendientes_de_visto_bueno` del conector. Migración aditiva `por-aprobar/0001-notes`. Una difusión sólo se revisa aquí y se programa en Difusiones. Detalle y verificación en [PLAN_POR_APROBAR.md](PLAN_POR_APROBAR.md). Falta verla con sesión en producción y probar el enlace desde la app de Claude.
+Producción en `83aebfc`, esquema `41+51.a6100ee8`. Atención → Por aprobar junta lo que espera un visto bueno en las marcas de la persona: comprobantes, propuestas del asistente, plantillas de WhatsApp, difusiones, nombres para la constancia y respuestas en borrador. Aprobar usa la ruta del módulo dueño, con su confirmación; las pantallas de siempre no cambian. Añade el contador del menú, «Pedir cambio a Claude», el enlace directo `/crm#por-aprobar` y la herramienta `pendientes_de_visto_bueno` del conector. Migración aditiva `por-aprobar/0001-notes`. Una difusión sólo se revisa aquí y se programa en Difusiones. Detalle y verificación en [PLAN_POR_APROBAR.md](PLAN_POR_APROBAR.md). El dueño la vio con sesión el 5 dic y su nota llegó al asistente por el conector. Falta probar el enlace desde la app de Claude normal.
+
+Local, sin publicar (rama `feat/corregir-conocimiento`, sin esquema nuevo): `corregir_conocimiento_borrador` corrige en su lugar una respuesta en borrador; publicar requiere la autorización expresa del dueño.
 
 ## GlobalVet · De la consulta al acceso · entrega autorizada el 4 de diciembre de 2026
 

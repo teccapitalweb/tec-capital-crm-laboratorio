@@ -228,6 +228,28 @@ const BASE_TOOLS = [
     ),
   },
   {
+    name: 'corregir_conocimiento_borrador',
+    scope: 'knowledge',
+    annotations: write('Corregir una respuesta en borrador', false),
+    description:
+      'Corrige en su lugar una respuesta del conocimiento que sigue en BORRADOR (por ejemplo, cuando el equipo dejó una nota pidiendo un cambio): la misma entrada cambia de texto y sigue esperando aprobación. Manda la revisión vigente (de listar_conocimiento o pendientes_de_visto_bueno) y sólo lo que cambia. No sirve para una respuesta aprobada ni la aprueba. No escribas precios: el precio sale del catálogo.',
+    inputSchema: obj(
+      {
+        entradaId: { type: 'string' },
+        revision: { type: 'integer', minimum: 1, description: 'La revisión del borrador que leíste.' },
+        pregunta: { type: 'string', description: 'Sólo si cambia la pregunta.' },
+        respuesta: { type: 'string', description: 'Sólo si cambia la respuesta.' },
+        tema: { type: 'string', description: 'Sólo si cambia el tema.' },
+        variantes: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Sólo si cambian: la lista completa de otras formas de preguntar lo mismo.',
+        },
+      },
+      ['entradaId', 'revision'],
+    ),
+  },
+  {
     name: 'proponer_caso_evaluacion',
     scope: 'knowledge',
     annotations: write('Añadir un caso al banco de evaluación', false),
@@ -1052,6 +1074,27 @@ export function createMcp({
         estado: made.status,
         nota: 'Quedó como borrador. Requiere aprobación en Catálogo → Conocimiento o con el permiso de moderación del conector.',
         ...approvalLinkField('knowledge', made.id),
+      };
+    },
+    corregir_conocimiento_borrador(key, a) {
+      if ([a.pregunta, a.respuesta, a.tema, a.variantes].every(value => value === undefined))
+        throw fail(400, 'Indica qué cambia: pregunta, respuesta, tema o variantes.');
+      const actor = actorOf(key),
+        saved = replies.reviseDraft(actor, key.brand_id, {
+          entradaId: a.entradaId,
+          revision: a.revision,
+          question: a.pregunta,
+          answer: a.respuesta,
+          topic: a.tema === undefined ? undefined : text(a.tema, 40) || 'general',
+          variants: a.variantes,
+        });
+      audit(actor, 'mcp.knowledge.update', saved.id);
+      return {
+        entradaId: saved.id,
+        estado: saved.status,
+        revision: saved.revision,
+        nota: 'El mismo borrador quedó corregido y sigue esperando aprobación en el CRM. Dile a la persona qué cambiaste.',
+        ...approvalLinkField('knowledge', saved.id),
       };
     },
     moderar_conocimiento(key, a) {

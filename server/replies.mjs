@@ -2835,17 +2835,46 @@ export function createReplies({
       return view(entry(id));
     });
   }
+  // Dentro de una transacción: guarda el texto nuevo de una entrada, que queda (o sigue) en borrador.
+  function writeEntry(user, e, input) {
+    const n = normalizeEntry({ ...view(e), courseId: e.course_id, ...input }, e.brand_id);
+    db.prepare(
+      "UPDATE knowledge_entries SET topic=?,question=?,variants=?,answer=?,course_id=?,status='draft',approved_by=NULL,approved_at=NULL,revision=revision+1,updated_at=? WHERE id=?",
+    ).run(n.topic, n.question, JSON.stringify(n.variants), n.answer, n.courseId, now(), e.id);
+    snapshot(e.id, user.id);
+    return view(entry(e.id));
+  }
   function updateEntry(user, id, input) {
     return transaction(db, () => {
       const e = entry(id);
       guard(e, input);
       crm.requireBrand(user, e.brand_id);
-      const n = normalizeEntry({ ...view(e), courseId: e.course_id, ...input }, e.brand_id);
-      db.prepare(
-        "UPDATE knowledge_entries SET topic=?,question=?,variants=?,answer=?,course_id=?,status='draft',approved_by=NULL,approved_at=NULL,revision=revision+1,updated_at=? WHERE id=?",
-      ).run(n.topic, n.question, JSON.stringify(n.variants), n.answer, n.courseId, now(), id);
-      snapshot(id, user.id);
-      return view(entry(id));
+      return writeEntry(user, e, input);
+    });
+  }
+  // Corregir un BORRADOR en su lugar (lo usa el conector: `corregir_conocimiento_borrador`). A diferencia de
+  // updateEntry, nunca toca una respuesta aprobada: editarla la sacaría de servicio sin que nadie lo decidiera.
+  // Sólo cambia pregunta, respuesta, tema y variantes; el curso al que aplica no se mueve.
+  function reviseDraft(user, brandId, { entradaId, revision, question, answer, topic, variants }) {
+    crm.requireBrand(user, brandId);
+    return transaction(db, () => {
+      const e = typeof entradaId === 'string' ? entry(entradaId) : null;
+      if (!e || e.brand_id !== brandId) throw fail(404, 'Entrada no disponible en esta marca.');
+      if (e.status !== 'draft')
+        throw fail(409, 'Sólo se corrige un borrador. Para cambiar una respuesta aprobada, propón una nueva.');
+      guard(e, { expectedRevision: revision });
+      const changes = Object.fromEntries(
+        Object.entries({ question, answer, topic, variants }).filter(([, value]) => value !== undefined),
+      );
+      const before = view(e);
+      const next = normalizeEntry({ ...before, courseId: e.course_id, ...changes }, e.brand_id);
+      const same =
+        next.question === e.question &&
+        next.answer === e.answer &&
+        next.topic === e.topic &&
+        JSON.stringify(next.variants) === e.variants;
+      if (same) throw fail(400, 'El borrador ya dice eso: no hay nada que corregir.');
+      return writeEntry(user, e, changes);
     });
   }
   function setStatus(user, id, input, status) {
@@ -3113,6 +3142,7 @@ export function createReplies({
       );
     },
     createEntry,
+    reviseDraft,
     moderateKnowledge,
     gapsFor,
     normalizeEntry,

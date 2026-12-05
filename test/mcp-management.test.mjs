@@ -77,7 +77,7 @@ test('MCP gestión: aislamiento, permisos, reintentos, versiones y ciclo adminis
     );
   const before = count();
   const caps = await ok(old, 'capacidades_crm');
-  assert.equal(caps.herramientas.length, 98);
+  assert.equal(caps.herramientas.length, 99);
   assert.equal(caps.operaciones.length, 38);
   assert.equal(caps.consultas.length, 32);
   assert(caps.consultas.every(x => !x.disponible));

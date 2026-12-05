@@ -70,6 +70,31 @@ herramienta `pendientes_de_visto_bueno` (o una tarea programada que la consulte)
   `proponer_conocimiento` devuelven el enlace a su tarjeta (`<APP_ORIGIN>/crm#por-aprobar/<tipo>:<id>`) para que el
   asistente se lo dé a la persona. Sólo cuando el entorno tiene `APP_ORIGIN`.
 
+## Corregir el mismo borrador (5 dic 2026)
+
+**Estado:** rama `feat/corregir-conocimiento`, **sin publicar**; sin esquema nuevo.
+
+Al probar la bandeja en producción con el dueño, su nota «hazla más corta» sobre una respuesta llegó bien al asistente,
+pero el conector sólo podía **crear otra** respuesta con la misma pregunta: quedaban dos tarjetas y había que descartar
+la vieja a mano. Las plantillas y las difusiones ya se corregían en su lugar; el conocimiento no.
+
+- **`corregir_conocimiento_borrador`** (permiso `knowledge`): cambia la pregunta, la respuesta, el tema o las variantes
+  de una respuesta que **sigue en borrador**, con la revisión que el asistente leyó. La misma entrada sube de revisión
+  y sigue esperando aprobación; lo que no se manda se conserva; el curso al que aplica no se mueve.
+- **Nunca toca una respuesta aprobada** (409): editarla la devolvería a borrador y el asistente dejaría de usarla sin
+  que nadie lo decidiera. Para cambiar una aprobada se propone una nueva, como siempre.
+- Rechaza: otra marca (404), revisión vieja (409), sin cambios (400), precios en la respuesta (400).
+- `pendientes_de_visto_bueno` devuelve ahora la **`revision`** de plantillas, difusiones y respuestas, para corregir
+  sin una segunda consulta.
+- En la bandeja, la tarjeta dice «Esto cambió después de la nota» y «Aprobar» lleva la revisión nueva: quien tenía la
+  tarjeta abierta con la versión anterior recibe «cambió» en vez de aprobar algo que no leyó.
+
+Código: `reviseDraft` en `server/replies.mjs` (comparte el guardado con la edición de siempre), la herramienta en
+`server/mcp.mjs`, la revisión en `forConnector` (`server/modules/por-aprobar/module.mjs`). Pruebas en
+`test/mcp-corregir-conocimiento.test.mjs`. Batería en la rama (5 dic 2026): 929 de 929 pruebas del servidor,
+`npm run check` sin errores y la prueba de navegador de la bandeja en computadora y celular (el cambio no toca la
+interfaz, así que no se repitió la batería completa de navegador).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
@@ -123,7 +148,11 @@ puntos, todos corregidos con su prueba donde aplica:
 
 ## Lo que falta
 
-- Verlo con sesión en producción, con datos reales (publicado el 5 dic 2026; sin sesión sólo se comprobaron las rutas).
-- Probar el enlace que entrega el conector desde la app de Claude (las herramientas nuevas se ven al reconectar).
+- Publicar «Corregir el mismo borrador» (espera el «Sí, publicar»).
+- Probar el enlace que entrega el conector desde la app de Claude normal (las herramientas nuevas se ven al reconectar).
+
+Hecho el 5 dic 2026: el dueño la vio con sesión en producción (contador en 13, igual que el conector), dejó una nota
+desde la bandeja y el asistente la leyó con `pendientes_de_visto_bueno` usando la llave real de GlobalVet;
+`proponer_conocimiento` devolvió el enlace directo a la tarjeta.
 - Siguientes bloques del rumbo «IA primero» (aprobar por lote desde la bandeja, que una tarea programada lea las
   notas): se acuerdan con el dueño.

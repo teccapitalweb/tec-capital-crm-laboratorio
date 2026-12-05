@@ -67,6 +67,8 @@ export const KINDS = Object.freeze([
 const ORDER = KINDS.map(k => k.id);
 // Sobre qué se le puede dejar una nota a Claude: lo que el asistente puede volver a escribir.
 export const NOTEABLE = Object.freeze(['proposal', 'wa_template', 'broadcast', 'knowledge']);
+// Los tipos cuyo sello es su número de revisión (lo que el asistente manda al corregirlos).
+const REVISED = Object.freeze(['wa_template', 'broadcast', 'knowledge']);
 
 const TOPICS = {
   payment: 'Pagos',
@@ -608,6 +610,8 @@ export default {
           id: i.id,
           titulo: i.title,
           desde: i.createdAt ? new Date(i.createdAt).toISOString() : null,
+          // La revisión vigente, para corregir ese mismo borrador (plantilla, difusión o respuesta) sin pisar un cambio ajeno.
+          ...(REVISED.includes(i.kind) && /^\d+$/.test(i.stamp || '') ? { revision: Number(i.stamp) } : {}),
           pendientes: i.problems,
           nota_del_equipo: i.note
             ? {
