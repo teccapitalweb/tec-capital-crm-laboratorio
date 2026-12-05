@@ -19,6 +19,10 @@
  * Qué entra en un lote lo decide el servidor (`actions[].batch`): respuestas, propuestas y nombres de constancia; una
  * plantilla va a Meta una por una, y difusiones y comprobantes se deciden en su pantalla.
  *
+ * Cambios frecuentes: al pedir un cambio a Claude, unos botones escriben por la persona lo que más se pide de ese tipo
+ * («Hazla más corta», «Sin emojis»…). Tocar uno lo añade a la nota y tocarlo otra vez lo quita; se pueden juntar varios
+ * y seguir escribiendo. Sólo llenan el cuadro: la nota se guarda con el botón de siempre.
+ *
  * Enlace directo: /crm#por-aprobar abre la pantalla y /crm#por-aprobar/<tipo>:<id> deja elegida esa tarjeta
  * (public/kit/deep-link.js abre la vista; aquí sólo se lee qué tarjeta).
  */
@@ -42,6 +46,25 @@ const tonoDe = kind => TIPO[kind]?.tono || 'soft';
 // Las partes de un mensaje que se pintan distinto (el servidor las rotula así): el encabezado pesa, el pie se apaga.
 const PARTE = { Encabezado: 'encabezado', Pie: 'pie' };
 const NOTE_MAX = 600;
+// Lo que más se le pide cambiar a cada tipo: un toque lo escribe en la nota para Claude.
+const CAMBIOS = {
+  knowledge: [
+    'Hazla más corta.',
+    'Más cálida y cercana.',
+    'Sin emojis.',
+    'Agrega el siguiente paso al final.',
+    'Quita lo que no esté confirmado.',
+  ],
+  wa_template: [
+    'Hazla más corta.',
+    'Menos vendedora, más informativa.',
+    'Sin emojis.',
+    'Quita el pie.',
+    'Agrega un botón de respuesta.',
+  ],
+  broadcast: ['Hazla más corta.', 'Menos vendedora, más informativa.', 'Sin emojis.', 'Acota a quién le llega.'],
+  proposal: ['Hazlo más corto.', 'Más cálido y cercano.', 'Sin emojis.', 'Agrega el siguiente paso al final.'],
+};
 const EVENTOS = new Set([
   'por_aprobar.changed',
   'mcp_proposals.changed',
@@ -299,7 +322,25 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
         () =>
           html`<form class="pa-form" data-form="nota" novalidate>
             <label class="k-label" for="${campo}">¿Qué quieres que Claude cambie?</label>
-            <textarea class="k-input pa-form__texto" id="${campo}" name="nota" rows="3" maxlength="${NOTE_MAX}" placeholder="Por ejemplo: hazla más corta y quita el pie.">
+            ${when(
+              CAMBIOS[item.kind]?.length,
+              () =>
+                html`<div class="pa-cambios" role="group" aria-label="Cambios frecuentes">
+                  ${CAMBIOS[item.kind].map(
+                    frase =>
+                      html`<button
+                        type="button"
+                        class="pa-estado__btn pa-cambio"
+                        data-do="cambio"
+                        data-id="${frase}"
+                        aria-pressed="${borrador.includes(frase) ? 'true' : 'false'}"
+                      >
+                        ${frase.replace(/\.$/, '')}
+                      </button>`,
+                  )}
+                </div>`,
+            )}
+            <textarea class="k-input pa-form__texto" id="${campo}" name="nota" rows="3" maxlength="${NOTE_MAX}" placeholder="Toca un cambio frecuente o escríbelo con tus palabras.">
 ${borrador}</textarea
             >
             <p class="k-hint">No aprueba ni cambia nada: Claude la lee cuando le pidas seguir con esta marca.</p>
@@ -831,6 +872,24 @@ export default {
               refNota = newClientRef();
               pintar();
               root.querySelector('.pa-form__texto')?.focus();
+              // Con los cambios frecuentes el formulario es más alto: que «Guardar la nota» quede a la vista.
+              root.querySelector('.pa-form')?.scrollIntoView({ block: 'nearest' });
+            },
+            // Un cambio frecuente: se añade a lo escrito o, si ya estaba, se quita. No guarda nada.
+            cambio: (_evento, boton) => {
+              const cuadro = root.querySelector('.pa-form__texto');
+              if (!cuadro || !elegida) return;
+              const frase = boton.dataset.id;
+              const escrito = cuadro.value;
+              let texto;
+              if (escrito.includes(frase)) texto = escrito.replace(frase, '').replace(/ {2,}/g, ' ').trim();
+              else {
+                texto = (escrito.trim() ? escrito.trim() + ' ' : '') + frase;
+                if (texto.length > NOTE_MAX) return ctx.toast('La nota ya no admite más texto.');
+              }
+              cuadro.value = texto;
+              borradores.set(elegida, texto);
+              marcarCambios(texto);
             },
             'cerrar-nota': () => {
               notaAbierta = false;
@@ -859,8 +918,15 @@ export default {
       evento.preventDefault();
       guardarNota(form).catch(error => ctx.toast(error.message));
     };
+    // Cada botón de cambio frecuente queda marcado mientras su frase siga en la nota.
+    const marcarCambios = texto => {
+      for (const boton of root.querySelectorAll('.pa-cambio'))
+        boton.setAttribute('aria-pressed', texto.includes(boton.dataset.id) ? 'true' : 'false');
+    };
     const alEscribir = evento => {
-      if (evento.target.matches?.('.pa-form__texto') && elegida) borradores.set(elegida, evento.target.value);
+      if (!evento.target.matches?.('.pa-form__texto') || !elegida) return;
+      borradores.set(elegida, evento.target.value);
+      marcarCambios(evento.target.value);
     };
     // Con el foco dentro de la bandeja (no al escribir), ← y → pasan a la anterior y a la siguiente.
     const alTeclear = evento => {

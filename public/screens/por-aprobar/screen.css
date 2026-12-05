@@ -748,6 +748,17 @@
   gap: var(--space-3);
 }
 
+/* Cambios frecuentes: un toque los escribe en la nota. En celular van en una fila que se desliza. */
+.pa-cambios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pa-cambio[aria-pressed='true'] {
+  background: var(--lilac);
+}
+
 .pa-form__texto {
   min-height: 84px;
   resize: vertical;
@@ -880,6 +891,16 @@
 
   .pa-varias__botones .k-btn--primary {
     flex: 1 1 100%;
+  }
+
+  .pa-cambios {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pa-cambio {
+    flex: none;
   }
 
   .pa-banda,

@@ -138,7 +138,21 @@ test('por aprobar: enlace directo, contador del menú, nota para Claude y aproba
 
   // «Pedir cambio a Claude»: no aprueba nada, deja la nota en la tarjeta y la marca en la lista
   await card.getByRole('button', { name: 'Pedir cambio a Claude' }).click();
+  // cambios frecuentes: un toque escribe la frase en la nota y otro la quita; se juntan con lo escrito a mano
+  const cambio = card.getByRole('button', { name: 'Sin emojis', exact: true });
+  await cambio.click();
+  await expect(card.locator('.pa-form__texto')).toHaveValue('Sin emojis.');
+  await expect(cambio).toHaveAttribute('aria-pressed', 'true');
+  await cambio.click();
+  await expect(card.locator('.pa-form__texto')).toHaveValue('');
   await card.locator('.pa-form__texto').fill('Que conteste también los sábados.');
+  await cambio.click();
+  await expect(card.locator('.pa-form__texto')).toHaveValue('Que conteste también los sábados. Sin emojis.');
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+  await cambio.click();
+  await expect(cambio).toHaveAttribute('aria-pressed', 'false');
+  await expect(card.locator('.pa-form__texto')).toHaveValue('Que conteste también los sábados.');
   await card.getByRole('button', { name: 'Guardar la nota' }).click();
   await expect(card.locator('.pa-nota__texto')).toHaveText('Que conteste también los sábados.');
   expect(await total(page)).toBe(antes);

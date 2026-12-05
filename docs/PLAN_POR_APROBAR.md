@@ -192,6 +192,30 @@ Probado en `test/por-aprobar.test.mjs` (qué botón lleva `batch` y cuál no) y 
 local: cinco a la vez (una propuesta y cuatro respuestas), una que cambió a media confirmación (4 de 5 y el motivo),
 celular y noche. `npm run check` sin errores; servidor 929 de 929 y navegador 127 de 127 (corridas completas).
 
+## Cambios frecuentes a un toque (5 dic 2026)
+
+Segunda de las cinco ideas, elegida por el dueño. Rama local `feat/por-aprobar-cambios`, **sin publicar**. **Sólo
+interfaz** (`public/screens/por-aprobar/`): ni servidor, ni rutas, ni esquema.
+
+Al tocar «Pedir cambio a Claude», sobre el cuadro de la nota aparecen unos botones con lo que más se pide cambiar a ese
+tipo. Tocar uno **escribe la frase en la nota**; tocarlo otra vez la quita; se pueden juntar varios y seguir escribiendo
+a mano. El botón queda marcado mientras su frase siga en el texto. No guardan nada: la nota se guarda con «Guardar la
+nota», como siempre, y sigue sin aprobar ni cambiar nada. En celular van en una fila que se desliza.
+
+Las frases (lista fija en la pantalla, `CAMBIOS`; opciones nuevas, dichas aquí):
+
+- **Conocimiento:** Hazla más corta · Más cálida y cercana · Sin emojis · Agrega el siguiente paso al final · Quita lo
+  que no esté confirmado.
+- **Plantilla de Meta:** Hazla más corta · Menos vendedora, más informativa · Sin emojis · Quita el pie · Agrega un
+  botón de respuesta.
+- **Difusión:** Hazla más corta · Menos vendedora, más informativa · Sin emojis · Acota a quién le llega.
+- **Propuesta:** Hazlo más corto · Más cálido y cercano · Sin emojis · Agrega el siguiente paso al final.
+
+Probado en `test/ui/por-aprobar.spec.mjs` (poner, quitar y juntar con lo escrito a mano; computadora y celular, con la
+auditoría de diseño) y a mano en el CRM local. `npm run check` sin errores; servidor 929 de 929 y navegador 127 de 127
+(corridas completas). Siguiente paso posible, sin construir: que la lista se arme sola con lo
+que el equipo más escribe en sus notas.
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
