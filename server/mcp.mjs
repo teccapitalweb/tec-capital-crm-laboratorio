@@ -145,14 +145,14 @@ const BASE_TOOLS = [
   {
     name: 'moderar_conocimiento',
     scope: 'knowledge_review',
-    annotations: write('Aprobar o archivar una respuesta del asistente', true),
+    annotations: write('Aprobar, descartar o archivar una respuesta del asistente', true),
     description:
-      'Tras confirmar el texto y la revisión con la persona, aprueba un borrador o archiva una respuesta aprobada. Al aprobar, reemplaza puede identificar una respuesta vigente para archivarla en la misma operación.',
+      'Sólo cuando la persona lo pidió para ESA respuesta, tras mostrarle el texto y la revisión: aprueba un borrador, descarta un borrador que no se va a usar o archiva una respuesta aprobada. Al aprobar, reemplaza puede identificar una respuesta vigente para archivarla en la misma operación. No decidas por tu cuenta qué se aprueba ni qué se descarta.',
     inputSchema: obj(
       {
         entradaId: { type: 'string' },
         revision: { type: 'integer', minimum: 1 },
-        accion: { type: 'string', enum: ['aprobar', 'archivar'] },
+        accion: { type: 'string', enum: ['aprobar', 'descartar', 'archivar'] },
         reemplaza: obj({ entradaId: { type: 'string' }, revision: { type: 'integer', minimum: 1 } }, [
           'entradaId',
           'revision',
@@ -735,7 +735,9 @@ export function createMcp({
                   ]
                 : []),
               ...(scopes.includes('catalog_write') ? ['cursos, aperturas y sesiones'] : []),
-              ...(scopes.includes('knowledge_review') ? ['aprobar o archivar respuestas del asistente'] : []),
+              ...(scopes.includes('knowledge_review')
+                ? ['aprobar, descartar o archivar respuestas del asistente']
+                : []),
               ...(scopes.includes(DRAFT_SCOPE)
                 ? [
                     'borradores de recorridos y reglas, secuencias apagadas y textos de accesos (este permiso nunca publica, activa ni envía)',
@@ -1101,12 +1103,17 @@ export function createMcp({
       const actor = actorOf(key);
       const result = replies.moderateKnowledge(actor, key.brand_id, a);
       if (a.reemplaza) audit(actor, 'mcp.knowledge.archive', a.reemplaza.entradaId);
-      audit(actor, a.accion === 'aprobar' ? 'mcp.knowledge.approve' : 'mcp.knowledge.archive', result.id);
+      audit(
+        actor,
+        { aprobar: 'mcp.knowledge.approve', descartar: 'mcp.knowledge.discard' }[a.accion] || 'mcp.knowledge.archive',
+        result.id,
+      );
       return {
         entradaId: result.id,
         estado: result.status,
         revision: result.revision,
         reemplazada: a.reemplaza?.entradaId ?? null,
+        ...(a.accion === 'descartar' ? { descartada: true } : {}),
       };
     },
     async probar_respuesta_asistente(key, a) {

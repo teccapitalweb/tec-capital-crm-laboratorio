@@ -2917,6 +2917,13 @@ export function createReplies({
     }
     return transaction(db, () => {
       const approve = accion === 'aprobar';
+      // «descartar» retira un BORRADOR que no se va a usar (lo mismo que «Descartar» en la bandeja y en Conocimiento);
+      // «archivar» sigue siendo para una respuesta vigente.
+      if (accion === 'descartar') {
+        if (reemplaza) throw fail(400, 'Sólo una aprobación puede reemplazar otra respuesta.');
+        const draft = current(entradaId, 'draft');
+        return changeEntryStatus(user, draft.id, { expectedRevision: revision }, 'archived');
+      }
       const target = current(entradaId, approve ? 'draft' : 'approved');
       if (reemplaza) {
         if (!approve) throw fail(400, 'Sólo una aprobación puede reemplazar otra respuesta.');

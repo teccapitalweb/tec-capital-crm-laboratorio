@@ -6,6 +6,8 @@ Producción en `83aebfc`, esquema `41+51.a6100ee8`. Atención → Por aprobar ju
 
 Publicado el mismo día (`b4a7227`, sin esquema nuevo): `corregir_conocimiento_borrador` corrige en su lugar una respuesta en borrador; comprobado en producción con un borrador de GlobalVet.
 
+Local, sin publicar (rama `feat/descartar-borrador`, sin esquema nuevo): `moderar_conocimiento` acepta «descartar» para retirar un borrador; publicar requiere la autorización expresa del dueño.
+
 ## GlobalVet · De la consulta al acceso · entrega autorizada el 4 de diciembre de 2026
 
 En una base temporal, `test/globalvet-sale-access.test.mjs` recorre las siete ofertas consultadas, con precios de Catálogo, fechas relativas y grupos ficticios. Repetir la inscripción conserva el pedido y su enlace. El pago de prueba habilita una inscripción y el mensaje de la edición pagada. Repetir el pago se rechaza. En `test/student-course-change.test.mjs`, tres formas de cambiar de Citología a Dermatología conservan la solicitud de descuento. Sólo se prepara el enlace de $600 con la cotización correcta y su cupón. La transferencia requiere validar el comprobante antes del acceso.

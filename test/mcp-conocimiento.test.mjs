@@ -222,6 +222,31 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   }
   const remaining = await tool(reader, 'listar_conocimiento', { estado: 'draft' });
   assert.equal(remaining.entradas.find(e => e.entradaId === scholarship.entradaId)?.revision, 1);
+  // ---- descartar un borrador que no se va a usar: sólo con el permiso de moderar, en su marca y con la revisión leída
+  const discard = { entradaId: scholarship.entradaId, accion: 'descartar', revision: 1 };
+  const live = (await tool(reader, 'listar_conocimiento', { estado: 'approved' })).entradas[0];
+  assert.match((await moderate(reader, discard)).error, /no tiene el permiso/);
+  assert.match((await moderate(foreign, discard)).error, /no disponible/);
+  assert.match((await moderate(reviewer, { ...discard, revision: 9 })).error, /cambió/);
+  assert.match(
+    (await moderate(reviewer, { ...discard, reemplaza: { entradaId: live.entradaId, revision: live.revision } })).error,
+    /Sólo una aprobación/,
+  );
+  // una respuesta vigente no se «descarta»: para eso está «archivar», que es otra decisión
+  assert.match(
+    (await moderate(reviewer, { entradaId: live.entradaId, accion: 'descartar', revision: live.revision })).error,
+    /estado cambió/,
+  );
+  assert.equal(db.prepare('SELECT status FROM knowledge_entries WHERE id=?').get(live.entradaId).status, 'approved');
+  const discarded = await moderate(reviewer, discard);
+  assert.deepEqual([discarded.estado, discarded.descartada], ['archived', true], JSON.stringify(discarded));
+  assert.equal(
+    (await tool(reader, 'listar_conocimiento', { estado: 'draft' })).entradas.some(
+      e => e.entradaId === scholarship.entradaId,
+    ),
+    false,
+  );
+  assert.match((await moderate(reviewer, discard)).error, /estado cambió|no disponible/);
   addCourses(db);
   const tables = [
     'users',

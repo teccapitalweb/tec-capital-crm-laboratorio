@@ -95,6 +95,29 @@ Código: `reviseDraft` en `server/replies.mjs` (comparte el guardado con la edic
 `npm run check` sin errores y la prueba de navegador de la bandeja en computadora y celular (el cambio no toca la
 interfaz, así que no se repitió la batería completa de navegador).
 
+## Descartar un borrador desde el conector (5 dic 2026)
+
+**Estado:** rama `feat/descartar-borrador`, **sin publicar**; sin esquema nuevo.
+
+El dueño preguntó si el asistente podía, desde el chat de Claude, aprobar la respuesta buena y descartar la que sobra.
+Aprobar ya existía (`moderar_conocimiento`, con el permiso `knowledge_review` que se elige al crear la llave), pero esa
+herramienta sólo aprobaba un borrador o archivaba una respuesta vigente: un borrador que sobraba había que descartarlo
+en la pantalla.
+
+- `moderar_conocimiento` acepta **`accion: "descartar"`**: retira un borrador que no se va a usar, con la revisión leída.
+  Es lo mismo que «Descartar» en la bandeja y en Conocimiento. No sirve para una respuesta vigente (para eso sigue
+  «archivar») ni se combina con `reemplaza`.
+- Mismas condiciones que aprobar: el permiso `knowledge_review`, la marca de la llave y que quien creó la llave sea
+  administración. Una llave sin ese permiso no puede aprobar ni descartar.
+- **Regla de uso:** el asistente aprueba o descarta sólo la respuesta que la persona le pidió en ese momento, después
+  de mostrarle el texto; nunca por decisión propia. La descripción de la herramienta lo dice.
+
+La bandeja «Por aprobar» de la pantalla sigue siendo sólo con sesión: esto no la abre al conector.
+
+Código: `moderateKnowledge` en `server/replies.mjs` y la herramienta en `server/mcp.mjs`. Pruebas en
+`test/mcp-conocimiento.test.mjs`. Batería en la rama (5 dic 2026): 929 de 929 pruebas del servidor y `npm run check`
+sin errores (el cambio no toca la interfaz).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
