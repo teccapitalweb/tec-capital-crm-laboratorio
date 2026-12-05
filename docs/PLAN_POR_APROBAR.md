@@ -194,8 +194,10 @@ celular y noche. `npm run check` sin errores; servidor 929 de 929 y navegador 12
 
 ## Cambios frecuentes a un toque (5 dic 2026)
 
-Segunda de las cinco ideas, elegida por el dueño. Rama local `feat/por-aprobar-cambios`, **sin publicar**. **Sólo
-interfaz** (`public/screens/por-aprobar/`): ni servidor, ni rutas, ni esquema.
+Segunda de las cinco ideas, elegida por el dueño. **Publicado en `main` el 5 dic 2026** (commit `aec38b0`; comprobado
+sin sesión: `/api/health` ok con el esquema `41+51.a6100ee8`, `/crm` 200, `/api/por-aprobar` 401, `/mcp` 401 y la
+pantalla servida ya trae los botones). **Sólo interfaz** (`public/screens/por-aprobar/`): ni servidor, ni rutas, ni
+esquema. Las frases las propuso el asistente y el dueño las publicó como estaban; falta que las use con su sesión.
 
 Al tocar «Pedir cambio a Claude», sobre el cuadro de la nota aparecen unos botones con lo que más se pide cambiar a ese
 tipo. Tocar uno **escribe la frase en la nota**; tocarlo otra vez la quita; se pueden juntar varios y seguir escribiendo
