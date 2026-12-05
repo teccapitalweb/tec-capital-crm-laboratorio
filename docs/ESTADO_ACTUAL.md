@@ -6,7 +6,7 @@ Producción en `83aebfc`, esquema `41+51.a6100ee8`. Atención → Por aprobar ju
 
 Publicado el mismo día (`b4a7227`, sin esquema nuevo): `corregir_conocimiento_borrador` corrige en su lugar una respuesta en borrador; comprobado en producción con un borrador de GlobalVet.
 
-Local, sin publicar (rama `feat/descartar-borrador`, sin esquema nuevo): `moderar_conocimiento` acepta «descartar» para retirar un borrador; publicar requiere la autorización expresa del dueño.
+Publicado el mismo día (`8c7ca15`, sin esquema nuevo): `moderar_conocimiento` acepta «descartar» para retirar un borrador, con el permiso de aprobar respuestas. Pendiente aparte: una prueba intermitente en `test/mcp-management.test.mjs`.
 
 ## GlobalVet · De la consulta al acceso · entrega autorizada el 4 de diciembre de 2026
 

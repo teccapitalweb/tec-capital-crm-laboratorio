@@ -97,7 +97,7 @@ interfaz, así que no se repitió la batería completa de navegador).
 
 ## Descartar un borrador desde el conector (5 dic 2026)
 
-**Estado:** rama `feat/descartar-borrador`, **sin publicar**; sin esquema nuevo.
+**Estado:** **publicado en `main` el 5 dic 2026** (commits `8c7ca15` y `4026907`; sin esquema nuevo; comprobado en producción: la herramienta ofrece «aprobar», «descartar» y «archivar», una llave sin el permiso recibe el rechazo y nada cambia, `/api/health` ok, `/crm` 200, `/api/por-aprobar` 401). Falta usarlo con una llave que tenga el permiso.
 
 El dueño preguntó si el asistente podía, desde el chat de Claude, aprobar la respuesta buena y descartar la que sobra.
 Aprobar ya existía (`moderar_conocimiento`, con el permiso `knowledge_review` que se elige al crear la llave), pero esa
