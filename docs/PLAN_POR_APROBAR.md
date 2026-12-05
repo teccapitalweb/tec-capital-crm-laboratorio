@@ -1,7 +1,8 @@
 # Por aprobar: la bandeja única
 
-**Estado:** construido en la rama `feat/por-aprobar` (5 dic 2026). **Sin publicar**: espera el «Sí, publicar» del dueño.
-Migración con nombre `por-aprobar/0001-notes` (una tabla nueva, aditiva). Maqueta aprobada por el dueño el 5 dic 2026.
+**Estado:** **publicado en `main` el 5 dic 2026** (commit `83aebfc`; esquema `41+51.a6100ee8`; comprobado sin sesión: `/api/health` con el esquema nuevo, `/crm` 200, `/api/por-aprobar` 401, `/mcp` 401, la pantalla `por-aprobar` en `/screens/index.json`). Migración con nombre
+`por-aprobar/0001-notes` (una tabla nueva, aditiva). Maqueta aprobada por el dueño el 5 dic 2026. Falta verla con
+sesión en producción y probar el enlace desde la app de Claude.
 
 ## Para qué
 
@@ -122,7 +123,7 @@ puntos, todos corregidos con su prueba donde aplica:
 
 ## Lo que falta
 
-- Publicarlo (espera el «Sí, publicar») y verlo en producción con datos reales.
+- Verlo con sesión en producción, con datos reales (publicado el 5 dic 2026; sin sesión sólo se comprobaron las rutas).
 - Probar el enlace que entrega el conector desde la app de Claude (las herramientas nuevas se ven al reconectar).
 - Siguientes bloques del rumbo «IA primero» (aprobar por lote desde la bandeja, que una tarea programada lea las
   notas): se acuerdan con el dueño.
