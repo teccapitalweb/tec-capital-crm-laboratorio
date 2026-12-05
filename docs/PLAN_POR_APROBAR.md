@@ -220,10 +220,11 @@ que el equipo más escribe en sus notas.
 
 ## «Antes / Ahora» (5 dic 2026)
 
-Tercera de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama `feat/por-aprobar-antes-ahora`):
-espera su «Sí, publicar». **Trae un cambio pequeño de esquema**: la migración con nombre
-`por-aprobar/0002-note-before` (aditiva: una columna, `approval_notes.before_preview`); en local el esquema queda
-`41+52.80d6257c`.
+Tercera de las cinco ideas, elegida por el dueño. **Publicado en `main` el 5 dic 2026** con su «Sí, publicar» (commits
+`3f78b88` y, la segunda pasada, `b458a3b`; comprobado sin sesión: `/api/health` ok con el esquema `41+52.80d6257c`,
+`/crm` 200, `/api/por-aprobar` 401, `/mcp` 401 y la pantalla servida ya trae «Ver en grande» y `diff.js`). **Trae un
+cambio pequeño de esquema**: la migración con nombre `por-aprobar/0002-note-before` (aditiva: una columna,
+`approval_notes.before_preview`). Falta que el dueño lo vea con su sesión en un caso real.
 
 Qué resuelve: la persona deja una nota («Hazla más corta»), Claude corrige el borrador y la tarjeta sólo decía «Esto
 cambió después de la nota: revísalo de nuevo». Había que acordarse de cómo estaba. Ahora, dentro de la nota, el bloque
@@ -263,10 +264,10 @@ plantilla, la nota sin copia o con copia ilegible y la migración sobre una base
 respuesta y una plantilla inventadas. `npm run check` sin errores; servidor 934 de 934 y navegador 129 de 129 (corridas
 completas).
 
-### Segunda pasada (5 dic 2026, misma rama de trabajo, sin publicar)
+### Segunda pasada (5 dic 2026, publicada junto con la primera)
 
-El dueño lo vio en local («súper bien») y pidió mejorarlo más. Cuatro cosas, **sólo interfaz** (rama
-`feat/por-aprobar-antes-ahora-2`, sobre la anterior); opciones nuevas, dichas aquí:
+El dueño lo vio en local («súper bien») y pidió mejorarlo más. Cuatro cosas, **sólo interfaz** (commit `b458a3b`);
+opciones nuevas, dichas aquí:
 
 - **«¿Hizo lo que pediste?»**: de la nota se revisa solo lo que se puede **contar**, sin IA y sin interpretar: «más
   corta» (cuánto bajó el texto), «sin emojis» (cuántos quedan), «quita el pie» (si todavía lo trae) y «agrega un botón»
