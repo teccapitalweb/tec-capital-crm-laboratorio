@@ -33,6 +33,8 @@ const NOTE_MAX = 600;
 const BEFORE_BLOCKS = 12;
 const BEFORE_MAX = 16_000;
 const NOTES_PER_MINUTE = 20;
+const TRIES_PER_MINUTE = 20;
+const TRY_MAX = 500; // la pregunta de prueba: lo que un cliente escribiría en un mensaje
 const READS_PER_MINUTE = 60;
 const COUNTS_PER_MINUTE = 120;
 const REF = /^[A-Za-z0-9._:-]{8,100}$/;
@@ -141,6 +143,7 @@ export default {
       cannotWhy: null,
       actions: [],
       noteable: NOTEABLE.includes(kind),
+      tryable: false,
       note: null,
     });
 
@@ -328,6 +331,7 @@ export default {
         },
         problems: blocked ? ['Empieza con «Por completar»: falta escribir la respuesta antes de aprobarla.'] : [],
         stamp: String(row.revision),
+        tryable: true, // «Probar antes de aprobar»: qué contestaría el asistente con esta respuesta aprobada
         screen: { view: 'courses', label: 'Catálogo → Conocimiento' },
         actions: [
           {
@@ -520,6 +524,7 @@ export default {
       for (const item of items) {
         // La nota es un encargo al asistente: sólo la deja quien puede decidir sobre esa cosa.
         item.noteable = item.noteable && item.canDecide;
+        item.tryable = item.tryable && item.canDecide;
         const n = notes.get(item.key);
         if (n) {
           const changedAfter = n.stamp !== item.stamp;
@@ -752,6 +757,61 @@ export default {
       for (const n of repo.allOpenNotes()) if (!repo.stillPending(n.kind, n.entity_id)) repo.closeNote(t, null, n.id);
     }
 
+    // ---- «Probar antes de aprobar»: qué contesta hoy el asistente a una pregunta y qué contestaría con el borrador
+    // aprobado. Sólo simula: no guarda nada, no manda nada y no consulta a la IA (no gasta).
+    const side = r => ({
+      reply: String(r.reply || ''),
+      buttons: (r.buttons || []).map(String).slice(0, 3),
+      handoff: Boolean(r.handoff),
+      ai: Boolean(r.providerSkipped),
+    });
+    const knowledgeUsed = r => (r.sources || []).filter(x => x.type === 'knowledge' && x.id);
+    async function tryKnowledge(user, id, input) {
+      host.rate('por-aprobar.try:' + user.id, TRIES_PER_MINUTE);
+      const text = cleanNote(input?.text).replace(/\s+/g, ' ');
+      if (!text) throw fail(400, 'Escribe la pregunta que haría un cliente.', { field: 'text' });
+      if (text.length > TRY_MAX)
+        throw fail(400, `La pregunta de prueba admite hasta ${TRY_MAX} caracteres.`, { field: 'text' });
+      // La misma vista de la lista: sólo administración y sólo borradores de sus marcas.
+      const row = user.role === 'admin' ? repo.knowledgeDraft(id) : null;
+      if (!row || !brandsOf(user).includes(row.brand_id))
+        throw fail(404, 'Eso ya no está pendiente.', { code: 'not_found' });
+      const replies = host.services.replies;
+      if (!replies?.test) throw fail(503, 'El simulador de respuestas no está disponible.', { code: 'unavailable' });
+      const ask = { brandId: row.brand_id, courseId: row.course_id || undefined, text };
+      const today = await replies.test(user, ask, { provider: false });
+      const after = await replies.test(user, ask, { provider: false, asApproved: row.id });
+      const used = knowledgeUsed(after);
+      const uses = used.some(x => x.id === row.id);
+      const offered = (after.context?.knowledge || []).some(k => k.id === row.id);
+      const other = used.find(x => x.id !== row.id && x.question);
+      // La respuesta aprobada con la que contesta hoy (si es una): al aprobar el borrador, ésta dejaría de salir.
+      const replaced = knowledgeUsed(today).find(x => x.id !== row.id && x.question);
+      const kind = incomplete(row.answer)
+        ? 'incomplete'
+        : uses
+          ? 'uses'
+          : after.providerSkipped
+            ? offered
+              ? 'ai_with'
+              : 'ai_without'
+            : other
+              ? 'other'
+              : 'engine';
+      return {
+        question: text,
+        course: row.course_title || null,
+        today: side(today),
+        after: side(after),
+        same: today.reply === after.reply && Boolean(today.handoff) === Boolean(after.handoff),
+        verdict: {
+          kind,
+          winner: kind === 'other' ? cut(other.question, 140) : null,
+          replaces: kind === 'uses' && replaced ? cut(replaced.question, 140) : null,
+        },
+      };
+    }
+
     async function handle(req, res, path, user, url) {
       if (!path.startsWith('/api/por-aprobar')) return false;
       // Sólo personas: una petición con llave o ficha, o una del conector en el mismo proceso, no entra.
@@ -779,9 +839,14 @@ export default {
         json(res, 200, await closeNote(user, m[1]));
         return true;
       }
+      const t = path.match(new RegExp(`^/api/por-aprobar/knowledge/${UUID}/try$`));
+      if (t && req.method === 'POST') {
+        json(res, 200, await tryKnowledge(user, t[1], await body(req)));
+        return true;
+      }
       throw fail(404, 'Ruta de «Por aprobar» no encontrada.', { code: 'not_found' });
     }
 
-    return { handle, collect, count, addNote, closeNote, forConnector, tick };
+    return { handle, collect, count, addNote, closeNote, tryKnowledge, forConnector, tick };
   },
 };

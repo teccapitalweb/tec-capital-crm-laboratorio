@@ -23,6 +23,11 @@
  * («Hazla más corta», «Sin emojis»…). Tocar uno lo añade a la nota y tocarlo otra vez lo quita; se pueden juntar varios
  * y seguir escribiendo. Sólo llenan el cuadro: la nota se guarda con el botón de siempre.
  *
+ * «Probar antes de aprobar»: en una respuesta en borrador, la persona escribe una pregunta como la haría un cliente y
+ * ve lado a lado qué contesta hoy el asistente y qué contestaría con esa respuesta aprobada, con el veredicto dicho en
+ * una frase (la usaría, gana otra, lo contesta el catálogo…). Es una simulación del servidor: no manda nada, no guarda
+ * nada y no consulta a la IA. El resultado vive en memoria y se olvida si el borrador cambia.
+ *
  * Enlace directo: /crm#por-aprobar abre la pantalla y /crm#por-aprobar/<tipo>:<id> deja elegida esa tarjeta
  * (public/kit/deep-link.js abre la vista; aquí sólo se lee qué tarjeta).
  */
@@ -47,6 +52,49 @@ const tonoDe = kind => TIPO[kind]?.tono || 'soft';
 // Las partes de un mensaje que se pintan distinto (el servidor las rotula así): el encabezado pesa, el pie se apaga.
 const PARTE = { Encabezado: 'encabezado', Pie: 'pie' };
 const NOTE_MAX = 600;
+const TRY_MAX = 500;
+// «Probar antes de aprobar»: lo que el servidor concluyó, dicho en una frase. El tono pinta la marca (sí, no, ojo).
+const VEREDICTO = {
+  uses: {
+    tono: 'si',
+    texto: v =>
+      v.replaces
+        ? `Sí la usaría: contestaría con esta respuesta en lugar de «${v.replaces}», la que usa hoy.`
+        : 'Sí la usaría: a esta pregunta el asistente contestaría con esta respuesta.',
+  },
+  // La usaría, pero el cliente leería lo mismo: ya hay otra aprobada que dice igual.
+  uses_same: {
+    tono: 'ojo',
+    texto: v =>
+      v.replaces
+        ? `Sí la usaría, pero el cliente leería lo mismo que hoy: ya contesta igual la respuesta aprobada «${v.replaces}».`
+        : 'Sí la usaría, pero el cliente leería lo mismo que hoy.',
+  },
+  other: {
+    tono: 'no',
+    texto: v => `No la usaría: para esta pregunta gana otra respuesta ya aprobada, «${v.winner}».`,
+  },
+  engine: {
+    tono: 'no',
+    texto: () =>
+      'No la usaría: esta pregunta el asistente la contesta con los datos del catálogo o con una regla suya, no con el conocimiento.',
+  },
+  ai_with: {
+    tono: 'ojo',
+    texto: () =>
+      'Aquí el asistente consultaría a la IA, y esta respuesta sí estaría entre lo que le pasa para contestar. La prueba no llama a la IA, así que no se ve el texto final.',
+  },
+  ai_without: {
+    tono: 'no',
+    texto: () =>
+      'Aquí el asistente consultaría a la IA, y esta respuesta no estaría entre lo que le pasa para contestar.',
+  },
+  incomplete: {
+    tono: 'no',
+    texto: () => 'Así no la usaría: empieza con «Por completar» y el asistente se salta las respuestas sin terminar.',
+  },
+};
+const MARCA = { si: 'check', no: 'x', ojo: 'flat' };
 // Lo que más se le pide cambiar a cada tipo: un toque lo escribe en la nota para Claude.
 const CAMBIOS = {
   knowledge: [
@@ -314,6 +362,79 @@ function queCambio(item, grande = false) {
   </div>`;
 }
 
+/**
+ * «Probar antes de aprobar»: una pregunta de cliente y, lado a lado, lo que el asistente contesta hoy y lo que
+ * contestaría con esta respuesta aprobada. `hecho` es el último resultado de esta tarjeta (o nada).
+ */
+function prueba(item, { uid, pregunta, probando, hecho }) {
+  const campo = uid('prueba');
+  const clase = hecho?.verdict?.kind === 'uses' && hecho.same ? 'uses_same' : hecho?.verdict?.kind;
+  const v = hecho ? VEREDICTO[clase] || VEREDICTO.engine : null;
+  const lado = (cual, rotulo, r) =>
+    html`<div class="pa-prueba__lado" data-lado="${cual}">
+      <p class="pa-prueba__rotulo">${rotulo}</p>
+      <div class="pa-prueba__globo">
+        <p class="pa-prueba__texto">${r.reply || 'No contesta nada.'}</p>
+        ${when(
+          r.buttons?.length,
+          () =>
+            html`<div class="pa-prueba__botones">
+              ${r.buttons.map(t => html`<span class="pa-prueba__boton">${t}</span>`)}
+            </div>`,
+        )}
+      </div>
+      ${when(r.handoff, () => html`<p class="pa-prueba__nota">Y pasa la conversación a una persona.</p>`)}
+      ${when(
+        r.ai,
+        () =>
+          html`<p class="pa-prueba__nota">
+            Aquí consultaría a la IA. La prueba no la llama: éste es el texto que queda si la IA no ayuda.
+          </p>`,
+      )}
+    </div>`;
+  return html`<section class="pa-prueba" aria-label="Probar antes de aprobar">
+    <p class="pa-rotulo">Pruébala antes de aprobar</p>
+    <form class="pa-prueba__form" data-form="prueba" novalidate>
+      <label class="k-label" for="${campo}">Escribe una pregunta como la haría un cliente</label>
+      <div class="pa-prueba__fila">
+        <input
+          class="k-input pa-prueba__campo"
+          id="${campo}"
+          name="pregunta"
+          type="text"
+          maxlength="${TRY_MAX}"
+          autocomplete="off"
+          value="${pregunta}"
+        />
+        <button type="submit" class="k-btn pa-prueba__btn" ${attrs({ disabled: probando })}>
+          ${probando ? 'Probando…' : 'Probar'}
+        </button>
+      </div>
+      <p class="k-hint">Es una simulación: no manda nada, no guarda nada y no gasta IA.</p>
+    </form>
+    <div class="pa-prueba__resultado" aria-live="polite">
+      ${when(
+        hecho,
+        () =>
+          html`<p class="pa-prueba__veredicto" data-tono="${v.tono}">
+              <span class="pa-prueba__marca" aria-hidden="true">${glyph(MARCA[v.tono])}</span>
+              <span>${v.texto(hecho.verdict)}</span>
+            </p>
+            <p class="pa-prueba__que">
+              Pregunta probada: «${hecho.question}»${hecho.course ? ` · como si preguntaran por el curso «${hecho.course}»` : ''}
+            </p>
+            <div class="pa-prueba__par" data-iguales="${hecho.same ? 'si' : 'no'}">
+              ${
+                hecho.same
+                  ? lado('despues', 'Contesta lo mismo hoy y si la apruebas', hecho.after)
+                  : html`${lado('hoy', 'Hoy contesta', hecho.today)} ${lado('despues', 'Si la apruebas', hecho.after)}`
+              }
+            </div>`,
+      )}
+    </div>
+  </section>`;
+}
+
 function notaDelEquipo(item, ocupado) {
   const n = item.note;
   if (!n) return '';
@@ -340,7 +461,7 @@ function notaDelEquipo(item, ocupado) {
   </section>`;
 }
 
-function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posicion, total }) {
+function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posicion, total, probar }) {
   const tipo = kinds.find(k => k.id === item.kind)?.label || item.kind;
   const campo = uid('nota');
   // Lo que hace el botón principal, dicho antes de tocarlo: el mismo texto de su confirmación (lo arma el servidor).
@@ -384,7 +505,11 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
       </p>
     </header>
     <div class="pa-cuerpo">
-      ${muestra(item)}
+      ${
+        item.tryable
+          ? html`<div class="pa-columna">${muestra(item)} ${prueba(item, { uid, ...probar })}</div>`
+          : muestra(item)
+      }
       <div class="pa-lado">
         ${when(cambioTrasNota, () => notaDelEquipo(item, ocupado))}
         ${when(
@@ -521,6 +646,10 @@ export default {
     let avance = '';
     let resultado = null;
     const borradores = keep.get('borradores') || keep.set('borradores', new Map()).get('borradores');
+    // «Probar antes de aprobar»: la pregunta escrita en cada tarjeta, su último resultado y cuál se está probando.
+    const preguntas = new Map();
+    const pruebas = new Map();
+    let probando = null;
     const marca = ctx.brand && ctx.brand !== 'all' ? ctx.brand : '';
 
     render(
@@ -699,6 +828,12 @@ export default {
                   uid: ctx.uid,
                   posicion,
                   total: lista.length,
+                  probar: {
+                    pregunta: preguntas.get(item.key) ?? item.title,
+                    probando: probando === item.key,
+                    // Un resultado sólo vale para el texto con el que se probó: si el borrador cambió, se olvida.
+                    hecho: pruebas.get(item.key)?.stamp === item.stamp ? pruebas.get(item.key) : null,
+                  },
                 }),
               )}
             </div>
@@ -902,6 +1037,23 @@ export default {
       }
     }
 
+    async function probar(form) {
+      const item = actual();
+      if (!item?.tryable || probando) return;
+      const texto = String(new FormData(form).get('pregunta') || '').trim();
+      if (!texto) return ctx.toast('Escribe la pregunta que haría un cliente.');
+      preguntas.set(item.key, texto);
+      probando = item.key;
+      pintar();
+      try {
+        const hecho = await api.post(`/api/por-aprobar/knowledge/${item.id}/try`, { text: texto });
+        pruebas.set(item.key, { ...hecho, stamp: item.stamp });
+      } finally {
+        probando = null;
+        if (montado && datos) pintar();
+      }
+    }
+
     async function quitarNota(id) {
       if (ocupado) return;
       ocupado = true;
@@ -1033,10 +1185,11 @@ export default {
     );
     // El formulario de la nota: se envía con su botón o con Enter desde un control; el borrador sobrevive a un repintado.
     const alEnviar = evento => {
-      const form = evento.target.closest?.('[data-form="nota"]');
+      const form = evento.target.closest?.('[data-form="nota"], [data-form="prueba"]');
       if (!form) return;
       evento.preventDefault();
-      guardarNota(form).catch(error => ctx.toast(error.message));
+      const hacer = form.dataset.form === 'prueba' ? probar : guardarNota;
+      hacer(form).catch(error => isAbort(error) || ctx.toast(error.message));
     };
     // Cada botón de cambio frecuente queda marcado mientras su frase siga en la nota.
     const marcarCambios = texto => {
@@ -1044,6 +1197,7 @@ export default {
         boton.setAttribute('aria-pressed', texto.includes(boton.dataset.id) ? 'true' : 'false');
     };
     const alEscribir = evento => {
+      if (evento.target.matches?.('.pa-prueba__campo') && elegida) preguntas.set(elegida, evento.target.value);
       if (!evento.target.matches?.('.pa-form__texto') || !elegida) return;
       borradores.set(elegida, evento.target.value);
       marcarCambios(evento.target.value);

@@ -2582,10 +2582,27 @@ export function createReplies({
     return true;
   }
 
+  // Corre algo (síncrono) viendo un borrador de la marca como aprobado y lo deshace siempre: sólo para simular.
+  function asIfApproved(brandId, entryId, run) {
+    db.exec('SAVEPOINT replies_try_draft');
+    try {
+      db.prepare(
+        "UPDATE knowledge_entries SET status='approved',updated_at=? WHERE id=? AND brand_id=? AND status='draft'",
+      ).run(now(), typeof entryId === 'string' ? entryId : '', brandId);
+      return run();
+    } finally {
+      db.exec('ROLLBACK TO replies_try_draft; RELEASE replies_try_draft');
+    }
+  }
+
   // Simulación para administración: mismo plan, sin escribir y con la llamada al proveedor incluida.
   // `options.provider: false` (sólo en el mismo proceso, nunca desde el cuerpo de una petición): no se consulta a la IA;
   // si el plan la necesitaba, la respuesta lo dice con `providerSkipped` (simulador de recorridos desde el conector).
-  async function test(user, input, { provider: useProvider = true } = {}) {
+  // `options.asApproved: <id>` (sólo en el mismo proceso): el plan se arma como si ese BORRADOR de conocimiento de la
+  // marca ya estuviera aprobado («Probar antes de aprobar»). El cambio vive dentro de un punto de guardado que siempre
+  // se deshace, así que nada queda escrito; y nunca se consulta a la IA, porque la prueba no debe costar.
+  async function test(user, input, { provider: wantsAi = true, asApproved = null } = {}) {
+    const useProvider = asApproved ? false : wantsAi;
     const brandId = input.brandId;
     if (typeof brandId !== 'string' || !db.prepare('SELECT 1 FROM brands WHERE id=?').get(brandId))
       throw fail(404, 'Marca no disponible.');
@@ -2620,7 +2637,7 @@ export function createReplies({
         assigned_to: null,
       },
       trigger = { id: 'simulacion', text: message, created_at: now() };
-    const p = plan(fake, trigger);
+    const p = asApproved ? asIfApproved(brandId, asApproved, () => plan(fake, trigger)) : plan(fake, trigger);
     let draft = null;
     const wantsProvider = Boolean(
       p.needsProvider || (input.forceProvider && p.intent === 'unknown' && p.knowledge.length),

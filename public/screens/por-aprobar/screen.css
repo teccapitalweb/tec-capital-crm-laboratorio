@@ -845,6 +845,175 @@
   text-underline-offset: 3px;
 }
 
+/* ---- «Probar antes de aprobar»: una pregunta y, lado a lado, lo de hoy y lo que pasaría al aprobar ---- */
+
+.pa-columna {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+}
+
+.pa-prueba {
+  --k-fill: var(--surface);
+
+  container: pa-prueba / inline-size;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-7);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.pa-prueba__form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pa-prueba__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pa-prueba__campo {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.pa-prueba__btn {
+  flex: none;
+}
+
+.pa-prueba__resultado {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pa-prueba__resultado:empty {
+  display: none;
+}
+
+.pa-prueba__veredicto {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-item);
+  background: var(--surface);
+  font-size: var(--font-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pa-prueba__marca {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sky);
+  color: var(--ink);
+}
+
+.pa-prueba__veredicto[data-tono='si'] .pa-prueba__marca {
+  background: var(--mint);
+}
+
+.pa-prueba__veredicto[data-tono='no'] .pa-prueba__marca {
+  background: var(--peach);
+}
+
+.pa-prueba__que,
+.pa-prueba__nota {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pa-prueba__par {
+  display: grid;
+  align-items: start;
+  gap: var(--space-5);
+}
+
+@container pa-prueba (min-width: 520px) {
+  .pa-prueba__par[data-iguales='no'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.pa-prueba__lado {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pa-prueba__rotulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+}
+
+.pa-prueba__globo {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-block) var(--radius-block) var(--radius-block) var(--radius-1);
+  background: var(--surface);
+}
+
+/* Lo de hoy, apagado; lo que pasaría al aprobar, con su contorno: se ve de un vistazo cuál es cuál. */
+.pa-prueba__lado[data-lado='hoy'] .pa-prueba__texto {
+  color: var(--text-2);
+}
+
+.pa-prueba__lado[data-lado='despues'] .pa-prueba__globo {
+  border: 1px solid var(--ink);
+}
+
+.pa-prueba__texto {
+  max-height: 280px;
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--font-md);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-prueba__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pa-prueba__boton {
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: var(--soft);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+}
+
+@media (max-width: 680px) {
+  .pa-prueba__texto {
+    max-height: none;
+  }
+}
+
 /* ---- pie: los botones, siempre a la vista ---- */
 
 .pa-pie {

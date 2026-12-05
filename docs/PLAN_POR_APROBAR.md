@@ -288,6 +288,53 @@ Probado en `test/por-aprobar-diff.test.mjs` (islas, contar emojis y la revisión
 local, también en modo noche (las marcas usan `--mint` y `--peach`, que sí cambian de noche). `npm run check` sin
 errores; servidor 937 de 937 y navegador 129 de 129 (corridas completas).
 
+## «Probar antes de aprobar» (5 dic 2026)
+
+Cuarta de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama `feat/por-aprobar-probar`); **sin
+esquema nuevo**. Falta su «Sí, publicar».
+
+Qué resuelve: al aprobar una respuesta del conocimiento se confiaba en que el asistente la usaría cuando tocara, y a
+veces no era así (otra respuesta aprobada ganaba, o la pregunta la contesta el catálogo). Ahora la tarjeta de una
+respuesta en borrador trae, bajo «El asistente contestará», el bloque **«Pruébala antes de aprobar»**:
+
+- Un cuadro con **la pregunta como la haría un cliente** (viene escrita la del borrador; se cambia por cualquier otra) y
+  el botón **«Probar»** (o Enter).
+- **El veredicto, en una frase**: «Sí la usaría» (y, si hoy contesta con otra respuesta aprobada, a cuál sustituiría);
+  «Sí la usaría, pero el cliente leería lo mismo que hoy»; «No la usaría: gana otra respuesta ya aprobada, «…»»; «No la
+  usaría: la contesta el catálogo o una regla»; «Aquí consultaría a la IA» (diciendo si esta respuesta estaría entre lo
+  que le pasa); o «Así no la usaría: empieza con «Por completar»».
+- **Lado a lado, «Hoy contesta» y «Si la apruebas»**, cada uno como globo con sus botones, y si pasa a una persona. Si
+  las dos son iguales sale un solo globo: «Contesta lo mismo hoy y si la apruebas».
+
+Es una **simulación**: no manda nada, no guarda nada y **no gasta IA** (nunca llama al proveedor; si el asistente la
+consultaría, se dice y se enseña el texto que queda si la IA no ayuda). El borrador sigue en borrador, con su misma
+revisión. Opciones nuevas, dichas aquí: el cuadro de la pregunta y el botón «Probar»; nada de lo que había se quita ni
+cambia de lugar. Sólo aparece en las respuestas del conocimiento (una plantilla ya enseña su vista previa y un recorrido
+tiene su simulador en Automatización) y sólo a quien puede aprobarlas (administración).
+
+Cómo está hecho:
+
+- `server/replies.mjs`: `test()` (el simulador de siempre) acepta, sólo desde el mismo proceso, `asApproved: <id>`: el
+  plan se arma viendo ese borrador de la marca como aprobado dentro de un punto de guardado (`SAVEPOINT`) que **siempre
+  se deshace**, y sin proveedor de IA. La ruta `POST /api/replies/test` no pasa esa opción: no se alcanza desde fuera.
+- `server/modules/por-aprobar/module.mjs`: `POST /api/por-aprobar/knowledge/:id/try` con `{ text }` (hasta 500
+  caracteres; 20 por minuto por persona). Sólo personas con sesión (una llave o el conector reciben 403, como el resto
+  de la bandeja), sólo administración y sólo borradores de sus marcas (404 en cualquier otro caso). Corre el simulador
+  dos veces (hoy y con el borrador aprobado) y devuelve `{ question, course, today, after, same, verdict }`; la tarjeta
+  lleva `tryable`.
+- `public/screens/por-aprobar/index.js` (`prueba()`), con sus estilos en `screen.css`. El resultado vive en memoria y
+  se olvida si el borrador cambia.
+
+Límites, dichos: la prueba es de **un mensaje suelto** en una conversación nueva (sin historial ni memoria del cliente);
+una respuesta de toda la marca se prueba con el primer curso activo, y una ligada a un curso, con ese curso; y cuando el
+asistente consultaría a la IA no se ve el texto final, porque la prueba no la llama.
+
+Probado en `test/por-aprobar-probar.test.mjs` (la usaría, no la usaría, a cuál sustituiría, «Por completar», que nada
+queda escrito —estado, revisión, fecha y versiones iguales—, 400, 403 con llave, 404 para una asesora, para otra marca y
+para una ya aprobada) y `test/ui/por-aprobar.spec.mjs` (computadora y celular, con la auditoría de diseño); a mano en el
+CRM local, también en celular y modo noche. `npm run check` sin errores; servidor 938 de 938 y navegador 131 de 131
+(corridas completas).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
@@ -319,7 +366,8 @@ puntos, todos corregidos con su prueba donde aplica:
 ## Dónde está
 
 - `server/modules/por-aprobar/` (`module.mjs`, `repo.mjs`): `GET /api/por-aprobar`, `GET /api/por-aprobar/count`,
-  `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`; reloj de avisos.
+  `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`,
+  `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar», en local); reloj de avisos.
 - `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
   `mcp_activity_entity_writes` sobre la actividad del conector.
 - `server/migrations/named/por-aprobar/0002-note-before.mjs`: columna `approval_notes.before_preview` («Antes /

@@ -325,3 +325,80 @@ test('por aprobar: antes y ahora de lo que cambió después de la nota', async (
   expect(fuera.ok(), await fuera.text()).toBe(true);
   watcher.done();
 });
+
+// «Probar antes de aprobar»: en una respuesta en borrador, una pregunta de cliente enseña qué contesta hoy el asistente
+// y qué contestaría con ella aprobada, con el veredicto dicho en una frase. Es una simulación: el borrador sigue igual.
+test('por aprobar: probar una respuesta antes de aprobarla', async ({ page, baseURL }, testInfo) => {
+  const watcher = watch(page);
+  const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
+  const made = await page.request.post('/api/integrations/keys', {
+    headers: { Origin: baseURL },
+    data: { brandId: 'globalvet', name: 'Claude del probar antes', scopes: ['knowledge'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const token = (await made.json()).token;
+  const r = await page.request.post('/mcp', {
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    data: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'proponer_conocimiento',
+        arguments: {
+          pregunta: `¿Hay estacionamiento para bicicletas en la sede? (${tag})`,
+          respuesta:
+            'Sí. La sede tiene un estacionamiento techado para bicicletas junto a la entrada principal; sólo trae tu candado.',
+          tema: 'general',
+        },
+      },
+    },
+  });
+  const out = (await r.json()).result;
+  expect(out.isError, out.content[0].text).toBe(false);
+  const id = (out.structuredContent ?? JSON.parse(out.content[0].text)).entradaId;
+
+  await page.goto('/crm#por-aprobar/knowledge:' + id);
+  const tarjeta = page.locator('#page .pa .pa-detalle');
+  const prueba = tarjeta.locator('.pa-prueba');
+  await expect(prueba).toContainText('Pruébala antes de aprobar');
+  await expect(prueba).toContainText('no manda nada, no guarda nada y no gasta IA');
+  const campo = prueba.getByLabel('Escribe una pregunta como la haría un cliente');
+  await expect(campo).toHaveValue(`¿Hay estacionamiento para bicicletas en la sede? (${tag})`);
+  await expect(prueba.locator('.pa-prueba__veredicto')).toHaveCount(0);
+
+  // con la pregunta que ya viene escrita: la usaría, y se ve lo de hoy junto a lo que pasaría
+  await prueba.getByRole('button', { name: 'Probar' }).click();
+  const veredicto = prueba.locator('.pa-prueba__veredicto');
+  await expect(veredicto).toHaveAttribute('data-tono', 'si');
+  await expect(veredicto).toContainText('Sí la usaría');
+  await expect(prueba.locator('[data-lado="hoy"]')).toContainText('Hoy contesta');
+  await expect(prueba.locator('[data-lado="despues"]')).toContainText('Si la apruebas');
+  await expect(prueba.locator('[data-lado="despues"] .pa-prueba__texto')).toContainText('estacionamiento techado');
+  await expect(prueba.locator('[data-lado="hoy"] .pa-prueba__texto')).not.toContainText('estacionamiento techado');
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // otra pregunta, con Enter: el precio lo contesta el catálogo, así que no cambia nada y sale un solo globo
+  await campo.fill('¿Cuánto cuesta el curso?');
+  await campo.press('Enter');
+  await expect(veredicto).toHaveAttribute('data-tono', 'no');
+  await expect(veredicto).toContainText('No la usaría');
+  await expect(prueba.locator('.pa-prueba__lado')).toHaveCount(1);
+  await expect(prueba.locator('.pa-prueba__lado')).toContainText('Contesta lo mismo hoy y si la apruebas');
+  await expect(prueba).toContainText('Pregunta probada: «¿Cuánto cuesta el curso?»');
+  await expect(campo).toHaveValue('¿Cuánto cuesta el curso?');
+
+  // fue sólo una simulación: sigue pendiente, en su misma revisión; se descarta para no dejarla a las otras pruebas
+  const item = (await (await page.request.get('/api/por-aprobar')).json()).items.find(i => i.key === 'knowledge:' + id);
+  expect(item.stamp).toBe('1');
+  expect(item.tryable).toBe(true);
+  const descartar = item.actions.find(a => a.label === 'Descartar');
+  const fuera = await page.request.fetch(descartar.call.path, {
+    method: descartar.call.method,
+    headers: { Origin: baseURL },
+    data: descartar.call.body,
+  });
+  expect(fuera.ok(), await fuera.text()).toBe(true);
+  watcher.done();
+});
