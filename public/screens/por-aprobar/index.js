@@ -12,6 +12,13 @@
  * asistente conectado lee con su herramienta; no aprueba ni cambia nada. Todo texto que venga del asistente o del
  * equipo se pinta escapado por la plantilla: es un dato, nunca una instrucción.
  *
+ * «Aprobar varias»: con ese botón cada fila que se puede aprobar junto con otras lleva una casilla; «Aprobar N» pide UNA
+ * confirmación que enseña cada una completa (su texto, lo que pasará y sus avisos) y después llama a la ruta de aprobar
+ * de cada una, EN SERIE y a nombre de quien aprueba. No hay ruta que apruebe varias a la vez: cada aprobación conserva
+ * sus garantías (la revisión que la persona vio, los avisos que leyó) y, si alguna no se pudo, se dice cuál y por qué.
+ * Qué entra en un lote lo decide el servidor (`actions[].batch`): respuestas, propuestas y nombres de constancia; una
+ * plantilla va a Meta una por una, y difusiones y comprobantes se deciden en su pantalla.
+ *
  * Enlace directo: /crm#por-aprobar abre la pantalla y /crm#por-aprobar/<tipo>:<id> deja elegida esa tarjeta
  * (public/kit/deep-link.js abre la vista; aquí sólo se lee qué tarjeta).
  */
@@ -59,6 +66,11 @@ const quien = item => (item.by?.assistant ? 'Claude' : item.by?.name || '');
 // Lista para decidir: nada lo impide y a esta persona le toca. «Le falta algo»: tiene algo en rojo.
 const estaLista = item => !item.problems.length && item.canDecide;
 const falta = item => item.problems.length > 0;
+// El botón con el que entra en «Aprobar varias» (lo marca el servidor) y si hoy se puede usar.
+const deLote = item => item.actions.find(a => a.batch && a.call && !a.disabled) || null;
+const enLote = item => Boolean(estaLista(item) && deLote(item));
+// En la confirmación de un lote, un texto largo enseña su inicio y se despliega entero: nada se aprueba sin poder leerlo.
+const CORTO = 320;
 
 // La tarjeta pedida por el enlace: «#por-aprobar/wa_template:<id>» → «wa_template:<id>».
 function pedidaPorEnlace() {
@@ -66,10 +78,25 @@ function pedidaPorEnlace() {
   return m ? m[1] : null;
 }
 
-function fila(item, { elegida, variasMarcas, kinds, ahora }) {
+function fila(item, { elegida, variasMarcas, kinds, ahora, varias, marcada, ocupado }) {
   const tipo = kinds.find(k => k.id === item.kind)?.label || item.kind;
   const icono = TIPO[item.kind]?.icono;
-  return html`<li data-key="${item.key}">
+  const cabe = enLote(item);
+  return html`<li class="pa-item" data-key="${item.key}" data-varias="${varias ? 'si' : 'no'}">
+    ${when(
+      varias && cabe,
+      () =>
+        html`<label class="k-check pa-marca">
+        <input
+          type="checkbox"
+          data-do="marcar"
+          data-id="${item.key}"
+          aria-label="Elegir: ${item.title}"
+          ${attrs({ checked: marcada, disabled: ocupado })}
+        />
+      </label>`,
+    )}
+    ${when(varias && !cabe, () => html`<span class="pa-marca pa-marca--no" aria-hidden="true"></span>`)}
     <button
       type="button"
       class="pa-fila"
@@ -339,6 +366,11 @@ export default {
       globalThis.history?.replaceState(null, '', globalThis.location.pathname + globalThis.location.search);
     let notaAbierta = false;
     let refNota = null;
+    // «Aprobar varias»: si las casillas están a la vista, lo elegido, por cuál va y lo que no se pudo del último lote.
+    let varias = false;
+    let marcadas = new Set();
+    let avance = '';
+    let resultado = null;
     const borradores = keep.get('borradores') || keep.set('borradores', new Map()).get('borradores');
     const marca = ctx.brand && ctx.brand !== 'all' ? ctx.brand : '';
 
@@ -363,6 +395,72 @@ export default {
       estado === 'ready' ? deTipo().filter(estaLista) : estado === 'blocked' ? deTipo().filter(falta) : deTipo();
     const actual = () => datos?.items.find(i => i.key === elegida) || null;
 
+    // La barra de «Aprobar varias»: cerrada es un botón; abierta dice cuántas van y lleva «Aprobar N».
+    function barraVarias(lista, posibles) {
+      if (!varias) {
+        return when(
+          posibles.length >= 2,
+          () =>
+            html`<button type="button" class="k-btn pa-varias__abrir" data-do="varias" ${attrs({ disabled: ocupado })}>
+              ${glyph('check')} Aprobar varias
+            </button>`,
+        );
+      }
+      const deTodas = posibles.filter(i => deLote(i).batch.selectAll !== false);
+      const todas = deTodas.length > 0 && deTodas.every(i => marcadas.has(i.key));
+      const n = marcadas.size;
+      const fuera = lista.length - posibles.length;
+      return html`<section class="pa-varias" aria-label="Aprobar varias">
+        <p class="pa-varias__cuenta" role="status">
+          ${avance || (n === 0 ? 'Marca las que quieres aprobar de una vez.' : n === 1 ? '1 elegida' : `${n} elegidas`)}
+        </p>
+        <div class="pa-varias__botones">
+          <button type="button" class="k-btn k-btn--primary" data-do="aprobar-varias" ${attrs({ disabled: ocupado || n === 0 })}>
+            Aprobar ${n || ''}
+          </button>
+          ${when(
+            deTodas.length,
+            () =>
+              html`<button type="button" class="k-btn" data-do="${todas ? 'ninguna' : 'todas'}" ${attrs({ disabled: ocupado })}>
+                ${todas ? 'Quitar todas' : `Elegir todas (${deTodas.length})`}
+              </button>`,
+          )}
+          <button type="button" class="k-btn k-btn--ghost" data-do="salir-varias" ${attrs({ disabled: ocupado })}>Salir</button>
+        </div>
+      </section>
+        ${when(
+          fuera > 0,
+          () =>
+            html`<p class="k-hint pa-varias__nota">
+              Las que no tienen casilla se deciden una por una, en su tarjeta.
+            </p>`,
+        )}`;
+    }
+
+    // Lo que no se pudo del último lote, hasta que la persona lo cierre.
+    function resumenLote() {
+      return when(
+        resultado,
+        () =>
+          html`<section class="pa-resultado" aria-label="Resultado de aprobar varias">
+            <p class="pa-rotulo">${resultado.bien} de ${resultado.total} aprobadas</p>
+            <p class="pa-resultado__texto">Éstas no se aprobaron. Si siguen en la lista, ábrelas para ver cómo quedaron:</p>
+            <ul class="pa-resultado__lista">
+              ${resultado.fallos.map(
+                f =>
+                  html`<li>
+                    <strong>${f.title}</strong>
+                    <span class="pa-resultado__motivo">${f.motivo}</span>
+                  </li>`,
+              )}
+            </ul>
+            <div class="k-actions">
+              <button type="button" class="k-btn" data-do="cerrar-resultado">Entendido</button>
+            </div>
+          </section>`,
+      );
+    }
+
     function pintar() {
       const { items, counts, kinds, brands } = datos;
       if (!items.length) {
@@ -385,6 +483,10 @@ export default {
       if (!conEstado || !visibles().length) estado = 'all';
       const lista = visibles();
       if (!lista.some(i => i.key === elegida)) elegida = lista[0]?.key || null;
+      // Lo elegido sólo vale mientras siga pendiente y se pueda aprobar; sin nada que juntar, las casillas se guardan.
+      marcadas = new Set(items.filter(i => enLote(i) && marcadas.has(i.key)).map(i => i.key));
+      const posibles = lista.filter(enLote);
+      if (varias && !items.some(enLote)) varias = false;
       keep.set('filtro', filtro);
       keep.set('estado', estado);
       keep.set('elegida', elegida);
@@ -422,8 +524,19 @@ export default {
                     ${porEstado('blocked', 'Les falta algo', faltan)}
                   </div>`,
               )}
+              ${barraVarias(lista, posibles)} ${resumenLote()}
               <ul class="pa-lista-filas" aria-label="Pendientes">
-                ${lista.map(i => fila(i, { elegida: i.key === elegida, variasMarcas, kinds, ahora }))}
+                ${lista.map(i =>
+                  fila(i, {
+                    elegida: i.key === elegida,
+                    variasMarcas,
+                    kinds,
+                    ahora,
+                    varias,
+                    marcada: marcadas.has(i.key),
+                    ocupado,
+                  }),
+                )}
               </ul>
             </div>
             <div class="pa-detalle">
@@ -524,6 +637,102 @@ export default {
       }
     }
 
+    // Una confirmación con cada una completa; después, la ruta de aprobar de cada una, en serie y en el orden del servidor.
+    async function aprobarVarias() {
+      if (ocupado || !datos) return;
+      const lista = datos.items
+        .filter(i => marcadas.has(i.key) && enLote(i))
+        .sort((a, b) => (deLote(a).batch.order ?? 1) - (deLote(b).batch.order ?? 1));
+      if (!lista.length) return ctx.toast('Marca primero las que quieres aprobar.');
+      const { kinds, brands } = datos;
+      const variasMarcas = !marca && brands.length > 1;
+      const conAvisos = lista.filter(i => i.warnings.length).length;
+      const texto = t =>
+        t.length <= CORTO
+          ? html`<p class="pa-lote__texto">${t}</p>`
+          : html`<p class="pa-lote__texto">${t.slice(0, CORTO).trimEnd()}…</p>
+              <details class="pa-lote__largo">
+                <summary class="pa-lote__ver">Ver completo (${t.length} caracteres)</summary>
+                <p class="pa-lote__texto">${t}</p>
+              </details>`;
+      const eleccion = await dialog({
+        title: lista.length === 1 ? 'Aprobar 1 pendiente' : `Aprobar ${lista.length} de una vez`,
+        wide: true,
+        content: html`<p>Se aprueban ahora, una por una y a tu nombre. Esto es lo que pasa con cada una:</p>
+          ${when(
+            conAvisos,
+            () =>
+              html`<p class="pa-lote__ojo">
+                ${conAvisos === 1 ? 'Una trae un aviso' : `${conAvisos} traen avisos`}: léelos antes de aprobar.
+              </p>`,
+          )}
+          <ol class="pa-lote">
+            ${lista.map(i => {
+              const tipo = kinds.find(k => k.id === i.kind)?.label || i.kind;
+              const a = deLote(i);
+              return html`<li class="pa-lote__fila" data-tono="${tonoDe(i.kind)}">
+                <p class="pa-lote__tipo">
+                  <span class="pa-punto"></span> ${variasMarcas ? `${tipo} · ${i.brandName}` : tipo}
+                </p>
+                <p class="pa-lote__titulo">${i.title}</p>
+                ${(i.preview?.blocks || []).map(
+                  b =>
+                    html`${when(b.label, () => html`<p class="pa-lote__rotulo">${b.label}</p>`)}
+                    ${texto(String(b.text ?? ''))}`,
+                )}
+                ${when(i.preview?.more, () => html`<p class="k-hint">Y ${i.preview.more} más: se ven completos en su tarjeta.</p>`)}
+                ${when(a.confirm?.text, () => html`<p class="pa-lote__efecto">${a.confirm.text}</p>`)}
+                ${when(
+                  i.warnings.length,
+                  () =>
+                    html`<ul class="pa-lista pa-confirma__avisos">
+                      ${i.warnings.map(w => html`<li>${w}</li>`)}
+                    </ul>`,
+                )}
+              </li>`;
+            })}
+          </ol>
+          <p class="k-hint">Si alguna cambió desde que la viste, no se aprueba y se te dice cuál.</p>`,
+        actions: [
+          { id: 'no', label: 'Cancelar' },
+          { id: 'si', label: lista.length === 1 ? 'Sí, aprobar' : `Sí, aprobar las ${lista.length}`, primary: true },
+        ],
+      });
+      if (eleccion !== 'si' || !montado) return;
+      ocupado = true;
+      resultado = null;
+      const fallos = [];
+      let bien = 0;
+      for (const [n, item] of lista.entries()) {
+        avance = `Aprobando ${n + 1} de ${lista.length}…`;
+        if (montado) pintar();
+        const a = deLote(item);
+        try {
+          // Con lo mismo que la tarjeta: la revisión y los avisos que la persona vio.
+          await api(a.call.path, { method: a.call.method || 'POST', body: a.call.body ?? {} });
+          bien += 1;
+        } catch (error) {
+          if (isAbort(error)) break;
+          fallos.push({ title: item.title, motivo: error?.message || 'No se pudo aprobar.' });
+        }
+      }
+      ocupado = false;
+      avance = '';
+      marcadas = new Set();
+      varias = false;
+      notaAbierta = false;
+      if (!montado) return;
+      if (fallos.length) resultado = { bien, total: lista.length, fallos };
+      ctx.toast(
+        fallos.length
+          ? `${bien} de ${lista.length} aprobadas; ${fallos.length === 1 ? 'una no se pudo' : `${fallos.length} no se pudieron`}.`
+          : bien === 1
+            ? 'Aprobada.'
+            : `Listo: ${bien} aprobadas.`,
+      );
+      await cargar();
+    }
+
     async function guardarNota(form) {
       const item = actual();
       if (!item || ocupado) return;
@@ -594,6 +803,29 @@ export default {
               mover(1);
             },
             accion: (_evento, boton) => ejecutar(boton.dataset.id),
+            varias: () => {
+              varias = true;
+              resultado = null;
+              pintar();
+            },
+            'salir-varias': () => {
+              varias = false;
+              marcadas = new Set();
+              pintar();
+            },
+            todas: () => {
+              for (const i of visibles()) if (enLote(i) && deLote(i).batch.selectAll !== false) marcadas.add(i.key);
+              pintar();
+            },
+            ninguna: () => {
+              marcadas = new Set();
+              pintar();
+            },
+            'aprobar-varias': () => aprobarVarias(),
+            'cerrar-resultado': () => {
+              resultado = null;
+              pintar();
+            },
             'abrir-nota': () => {
               notaAbierta = true;
               refNota = newClientRef();
@@ -606,6 +838,15 @@ export default {
             },
             'quitar-nota': (_evento, boton) => quitarNota(boton.dataset.id),
             ir: (_evento, boton) => ctx.go(boton.dataset.target),
+          },
+          change: {
+            marcar: (_evento, caja) => {
+              if (caja.checked) marcadas.add(caja.dataset.id);
+              else marcadas.delete(caja.dataset.id);
+              pintar();
+              // El repintado cambia la casilla por otra igual: el foco se queda en ella (teclado).
+              root.querySelector(`[data-do="marcar"][data-id="${caja.dataset.id}"]`)?.focus();
+            },
           },
         },
         { onError: error => ctx.toast(error.message) },

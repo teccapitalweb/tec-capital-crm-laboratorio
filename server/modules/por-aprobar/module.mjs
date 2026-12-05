@@ -181,6 +181,9 @@ export default {
                   path: `/api/mcp-proposals/${card.id}/approve`,
                   body: { warningsSeen: card.warnings || [] },
                 },
+                // Se puede aprobar junto con otras («Aprobar varias»): en el orden del lote de Propuestas, y un retiro
+                // (archivar un curso) no entra en «Elegir todas».
+                batch: { order: card.batchOrder ?? 1, selectAll: card.selectAll !== false },
                 confirm: {
                   title: card.title,
                   text: card.effect || 'Se hará el cambio propuesto.',
@@ -251,6 +254,7 @@ export default {
             id: 'submit',
             label: 'Aprobar y mandar a Meta',
             tone: 'primary',
+            // Sin `batch` a propósito: a Meta se manda una por una, leyendo cada plantilla.
             disabled: problems.length ? 'Primero hay que resolver lo marcado en rojo.' : null,
             call: {
               method: 'POST',
@@ -333,6 +337,7 @@ export default {
               path: `/api/replies/knowledge/${row.id}/approve`,
               body: { expectedRevision: row.revision },
             },
+            batch: { order: 1, selectAll: true },
             confirm: {
               title: 'Aprobar la respuesta',
               text: 'Desde ahora el asistente contestará esto a los clientes de la marca.',
@@ -392,6 +397,7 @@ export default {
             path: `/api/certificates/enrollments/${row.enrollment_id}/holder-name`,
             body: { name: row.requested_name, expectedRequestedName: row.requested_name },
           },
+          batch: { order: 1, selectAll: true },
           confirm: {
             title: 'Confirmar el nombre de la constancia',
             text: `La constancia saldrá a nombre de «${row.requested_name}».`,

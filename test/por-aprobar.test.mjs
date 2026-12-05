@@ -145,6 +145,9 @@ test('la bandeja junta lo pendiente, decide por la ruta de siempre, guarda notas
   assert.equal(prop.assistantNote, 'Lista.');
   assert.equal(prop.actions[0].call.path, `/api/mcp-proposals/${proposed.propuestaId}/approve`);
   assert.equal(prop.actions[1].call.path, `/api/mcp-proposals/${proposed.propuestaId}/reject`);
+  // «Aprobar varias»: el servidor dice qué botón entra en un lote; rechazar nunca entra
+  assert.deepEqual(prop.actions[0].batch, { order: 1, selectAll: true });
+  assert.equal(prop.actions[1].batch, undefined);
   assert.ok(prop.preview.blocks.some(b => b.text.includes('Atendemos de 9 a 18 h.')));
 
   const card = find('wa_template', tpl.plantillaId);
@@ -158,12 +161,15 @@ test('la bandeja junta lo pendiente, decide por la ruta de siempre, guarda notas
   assert.equal(card.actions[0].call.path, `/api/whatsapp/templates/${tpl.plantillaId}/submit`);
   assert.deepEqual(card.actions[0].call.body, { expectedRevision: tpl.revision }, 'se manda la versión que se leyó');
   assert.equal(card.actions[0].label, 'Aprobar y mandar a Meta');
+  assert.equal(card.actions[0].batch, undefined, 'una plantilla va a Meta una por una, nunca en un lote');
   assert.deepEqual(card.screen, { view: 'plantillas', label: 'Plantillas de WhatsApp' });
 
   const ok = find('knowledge', good.entradaId);
   const blocked = find('knowledge', pending.entradaId);
   assert.equal(ok.actions[0].disabled, null);
   assert.equal(ok.actions[0].call.body.expectedRevision, 1);
+  assert.deepEqual(ok.actions[0].batch, { order: 1, selectAll: true });
+  assert.equal(ok.actions[1].batch, undefined, 'descartar no entra en un lote');
   assert.ok(blocked.problems.length === 1 && blocked.actions[0].disabled, 'lo «por completar» no se aprueba');
   assert.equal(tray.counts.knowledge >= 2 && tray.counts.wa_template >= 1 && tray.counts.proposal >= 1, true);
   assert.equal(tray.brands.find(b => b.id === 'globalvet').total >= 4, true);

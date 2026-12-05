@@ -162,6 +162,34 @@ completa); servidor 928 de 929: la que falló
 (`test/metas.test.mjs`, «el pedido pagado cuenta como inscrito») no toca este cambio y pasa sola (3 de 3); queda anotada
 como intermitente.
 
+## Aprobar varias (5 dic 2026)
+
+De las cinco ideas que se le propusieron al dueño tras el rediseño, eligió la primera: aprobar varias de una vez. Rama
+local `feat/por-aprobar-varias`, **sin publicar**. Sin esquema, rutas ni permisos nuevos.
+
+- **Qué ve la persona.** Cuando en la lista hay dos o más que se pueden aprobar juntas, aparece el botón «Aprobar
+  varias». Al tocarlo, cada una de ésas lleva una casilla y arriba queda una barra (se mantiene a la vista al
+  desplazar) con «N elegidas», «Aprobar N», «Elegir todas» y «Salir». La tarjeta de la derecha sigue funcionando igual:
+  se puede leer cada una mientras se eligen.
+- **Una sola confirmación, con todo a la vista.** «Aprobar N» abre una ventana que enseña cada una completa: su tipo y
+  marca, el título, el texto que verá el cliente (uno largo enseña su inicio y se despliega entero con «Ver
+  completo»), lo que pasará al aprobarla y sus avisos. Nada se aprueba sin poder leerlo.
+- **Se aprueban una por una.** No hay ruta que apruebe varias: la pantalla llama a la ruta de siempre de cada una, en
+  serie, a nombre de quien aprueba y con lo mismo que manda la tarjeta (la revisión que la persona vio, los avisos que
+  leyó). Si alguna cambió mientras tanto o ya no se puede, **no se aprueba** y al terminar se dice cuál y por qué; las
+  demás sí quedan aprobadas.
+- **Qué entra en un lote lo decide el servidor** (`actions[].batch` en `server/modules/por-aprobar/module.mjs`):
+  respuestas del conocimiento, propuestas del asistente (en el orden del lote de Propuestas: primero las aperturas; un
+  retiro como archivar un curso no entra en «Elegir todas» y se marca a mano) y nombres de constancia. **Fuera a
+  propósito:** una plantilla va a Meta una por una (regla del dueño: con Meta, de a poco); difusiones y comprobantes
+  nunca se aprobaron desde aquí (se programan y se validan en su pantalla); rechazar y descartar tampoco van por lote.
+  Lo que tiene algo en rojo o no le toca a la persona no lleva casilla.
+
+Probado en `test/por-aprobar.test.mjs` (qué botón lleva `batch` y cuál no) y en `test/ui/por-aprobar.spec.mjs`
+(«aprobar varias con una sola confirmación», computadora y celular, con la auditoría de diseño); a mano en el CRM
+local: cinco a la vez (una propuesta y cuatro respuestas), una que cambió a media confirmación (4 de 5 y el motivo),
+celular y noche. `npm run check` sin errores; servidor 929 de 929 y navegador 127 de 127 (corridas completas).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que

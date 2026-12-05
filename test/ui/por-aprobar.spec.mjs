@@ -51,6 +51,38 @@ async function seed(request, baseURL, tag) {
 
 const total = async page => (await (await page.request.get('/api/por-aprobar/count')).json()).total;
 
+// Dos respuestas en borrador (datos inventados) para aprobarlas juntas.
+async function seedLote(request, baseURL, tag) {
+  const made = await request.post('/api/integrations/keys', {
+    headers: { Origin: baseURL },
+    data: { brandId: 'globalvet', name: 'Claude del lote de la bandeja', scopes: ['knowledge'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const token = (await made.json()).token;
+  const preguntas = [`¿Hay lista de espera? (${tag})`, `¿Puedo cambiar de grupo? (${tag})`];
+  for (const [n, pregunta] of preguntas.entries()) {
+    const r = await request.post('/mcp', {
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      data: {
+        jsonrpc: '2.0',
+        id: n + 1,
+        method: 'tools/call',
+        params: {
+          name: 'proponer_conocimiento',
+          arguments: {
+            pregunta,
+            respuesta: `Respuesta de la prueba del lote número ${n + 1}: escríbenos y lo vemos contigo.`,
+            tema: 'general',
+          },
+        },
+      },
+    });
+    const out = (await r.json()).result;
+    expect(out.isError, out.content[0].text).toBe(false);
+  }
+  return preguntas;
+}
+
 test('por aprobar: enlace directo, contador del menú, nota para Claude y aprobar desde la bandeja', async ({
   page,
   baseURL,
@@ -149,5 +181,49 @@ test('por aprobar: enlace directo, contador del menú, nota para Claude y aproba
     await expect(page.locator(`#page .pa-detalle__tarjeta[data-key="${otra.key}"]`)).toBeVisible();
     expect(new URL(page.url()).hash).toBe('');
   }
+  watcher.done();
+});
+
+// «Aprobar varias»: las casillas sólo salen al pedirlas; se eligen dos respuestas, UNA confirmación las enseña completas
+// y las dos se aprueban (una por una, con la ruta de siempre). Lo que no entra en un lote no lleva casilla.
+test('por aprobar: aprobar varias con una sola confirmación', async ({ page, baseURL }, testInfo) => {
+  const watcher = watch(page);
+  const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
+  const preguntas = await seedLote(page.request, baseURL, tag);
+  const antes = await total(page);
+
+  await page.goto('/crm#por-aprobar');
+  const root = page.locator('#page .pa');
+  await expect(root.locator('.pa-fila').first()).toBeVisible();
+  await expect(root.locator('input[type="checkbox"]')).toHaveCount(0);
+  await root.getByRole('button', { name: 'Aprobar varias' }).click();
+  const barra = root.locator('.pa-varias');
+  await expect(barra).toContainText('Marca las que quieres aprobar de una vez.');
+  await expect(barra.getByRole('button', { name: 'Aprobar', exact: true })).toBeDisabled();
+  for (const pregunta of preguntas)
+    await root.locator('.pa-item', { hasText: pregunta }).locator('input[type="checkbox"]').check();
+  await expect(barra).toContainText('2 elegidas');
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // la confirmación: cada una con su texto y lo que pasará; cancelar no aprueba nada y conserva lo elegido
+  await barra.getByRole('button', { name: 'Aprobar 2' }).click();
+  const dialog = page.locator('.k-dialog');
+  await expect(dialog.locator('.pa-lote__fila')).toHaveCount(2);
+  for (const pregunta of preguntas) await expect(dialog).toContainText(pregunta);
+  await expect(dialog).toContainText('Respuesta de la prueba del lote número 1');
+  await expect(dialog).toContainText('Desde ahora el asistente contestará esto');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(barra).toContainText('2 elegidas');
+  expect(await total(page)).toBe(antes);
+
+  await barra.getByRole('button', { name: 'Aprobar 2' }).click();
+  await dialog.getByRole('button', { name: 'Sí, aprobar las 2' }).click();
+  for (const pregunta of preguntas) await expect(root.locator('.pa-fila', { hasText: pregunta })).toHaveCount(0);
+  await expect(root.locator('.pa-varias')).toHaveCount(0);
+  await expect(root.locator('.pa-resultado')).toHaveCount(0);
+  expect(await total(page)).toBe(antes - 2);
+  const aprobadas = await (await page.request.get('/api/por-aprobar')).json();
+  expect(aprobadas.items.some(i => preguntas.includes(i.title))).toBe(false);
   watcher.done();
 });

@@ -24,27 +24,33 @@
   --pa-banda-linea: var(--line);
 }
 
-.pa [data-tono='mint'] {
+.pa [data-tono='mint'],
+.pa-lote [data-tono='mint'] {
   --pa-tono: var(--mint);
 }
 
-.pa [data-tono='lilac'] {
+.pa [data-tono='lilac'],
+.pa-lote [data-tono='lilac'] {
   --pa-tono: var(--lilac);
 }
 
-.pa [data-tono='sky'] {
+.pa [data-tono='sky'],
+.pa-lote [data-tono='sky'] {
   --pa-tono: var(--sky);
 }
 
-.pa [data-tono='peach'] {
+.pa [data-tono='peach'],
+.pa-lote [data-tono='peach'] {
   --pa-tono: var(--peach);
 }
 
-.pa [data-tono='butter'] {
+.pa [data-tono='butter'],
+.pa-lote [data-tono='butter'] {
   --pa-tono: var(--butter);
 }
 
-.pa [data-tono='rose'] {
+.pa [data-tono='rose'],
+.pa-lote [data-tono='rose'] {
   --pa-tono: var(--rose);
 }
 
@@ -123,6 +129,104 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* «Aprobar varias»: la casilla va a la izquierda de la fila, fuera del botón (un control no cabe dentro de otro). */
+.pa-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.pa-item[data-varias='si'] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pa .pa-marca {
+  justify-content: center;
+  width: var(--touch);
+  min-height: var(--touch);
+  border-radius: var(--radius-item);
+}
+
+.pa .pa-marca input {
+  width: 20px;
+  height: 20px;
+}
+
+.pa .pa-marca--no {
+  display: block;
+}
+
+.pa-varias__abrir {
+  justify-self: start;
+}
+
+.pa-varias {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--surface);
+}
+
+/* Al quedarse fija arriba, lo que se desplaza por encima de la barra se tapa con el fondo. */
+.pa-varias::before {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: 100%;
+  left: -2px;
+  height: var(--space-5);
+  background: var(--bg);
+}
+
+.pa-varias__cuenta {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--font-lg);
+  font-weight: var(--weight-black);
+}
+
+.pa-varias__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pa-varias__nota {
+  margin: 0;
+}
+
+.pa-resultado {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-block);
+  background: var(--butter);
+  color: var(--ink);
+}
+
+.pa-resultado__texto {
+  margin: 0;
+}
+
+.pa-resultado__lista {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
+
+.pa-resultado__motivo {
+  display: block;
+  font-size: var(--font-sm);
 }
 
 .pa-fila {
@@ -662,6 +766,87 @@
   color: var(--ink);
 }
 
+/* ---- la confirmación de «Aprobar varias» (vive en una ventana, fuera de .pa) ---- */
+
+.pa-lote {
+  --pa-tono: var(--soft);
+
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pa-lote__fila {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.pa-lote__tipo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-black);
+}
+
+.pa-lote__titulo {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--font-lg);
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+}
+
+.pa-lote__rotulo {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+}
+
+.pa-lote__texto {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-item);
+  background: var(--pa-tono);
+  color: var(--ink);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.pa-lote__largo[open] > .pa-lote__ver {
+  margin-bottom: var(--space-2);
+}
+
+.pa-lote__ver {
+  min-height: var(--touch);
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--touch);
+  cursor: pointer;
+}
+
+.pa-lote__efecto {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+
+.pa-lote__ojo {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
 /* En computadora la tarjeta acompaña a la lista al desplazarse: banda y pie fijos, el cuerpo se desplaza por dentro. */
 @media (min-width: 900px) {
   .pa-detalle {
@@ -691,6 +876,10 @@
 
   .pa-volver {
     display: inline-flex;
+  }
+
+  .pa-varias__botones .k-btn--primary {
+    flex: 1 1 100%;
   }
 
   .pa-banda,
