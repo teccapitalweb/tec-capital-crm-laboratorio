@@ -124,7 +124,10 @@ macro); falla igual en `main` sin este cambio (4 de 6 corridas en `c871aab`) y q
 
 El dueño vio la tarjeta de una plantilla en producción y pidió mejorarla («puede mejorar 100000 veces»); aprobó la
 maqueta y pidió hacerlo «más pro» y pensar en la usabilidad. **Sólo interfaz** (`public/screens/por-aprobar/`), más una
-frase del servidor; ninguna ruta, permiso ni acción cambia. Rama local `feat/por-aprobar-diseno`, **sin publicar**.
+frase del servidor; ninguna ruta, permiso ni acción cambia. **Publicado en `main` el 5 dic 2026** (commit `379c613`;
+comprobado sin sesión: `/api/health` ok con el esquema `41+51.a6100ee8`, `/crm` 200, `/api/por-aprobar` 401, `/mcp` 401
+y la pantalla servida ya trae la banda, el filtro por estado y el bloque «Al tocar»). Falta que el dueño la vea con su
+sesión.
 
 - **Un color y un icono por tipo**, el mismo en el punto del filtro, el sello de la fila y el bloque de la tarjeta:
   plantilla menta, conocimiento lila, difusión cielo, propuesta durazno, comprobante mantequilla, nombre de constancia
@@ -154,7 +157,8 @@ Lo nuevo, dicho antes de construirlo (regla del dueño: no se inventa ninguna op
 
 Mientras se escribe la nota para Claude, los botones de decidir se esconden para que no compitan con «Guardar la nota».
 Probado en `test/ui/por-aprobar.spec.mjs` (computadora y celular, con la auditoría de diseño) y a mano en el CRM local:
-claro, noche, celular, y los seis tipos de tarjeta. `npm run check` sin errores; servidor 928 de 929: la que falló
+claro, noche, celular, y los seis tipos de tarjeta. `npm run check` sin errores; navegador 125 de 125 (corrida
+completa); servidor 928 de 929: la que falló
 (`test/metas.test.mjs`, «el pedido pagado cuenta como inscrito») no toca este cambio y pasa sola (3 de 3); queda anotada
 como intermitente.
 
