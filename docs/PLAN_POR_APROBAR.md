@@ -115,8 +115,10 @@ en la pantalla.
 La bandeja «Por aprobar» de la pantalla sigue siendo sólo con sesión: esto no la abre al conector.
 
 Código: `moderateKnowledge` en `server/replies.mjs` y la herramienta en `server/mcp.mjs`. Pruebas en
-`test/mcp-conocimiento.test.mjs`. Batería en la rama (5 dic 2026): 929 de 929 pruebas del servidor y `npm run check`
-sin errores (el cambio no toca la interfaz).
+`test/mcp-conocimiento.test.mjs`. Batería en la rama (5 dic 2026): 927 de 929 pruebas del servidor y `npm run check`
+sin errores (el cambio no toca la interfaz). Las dos que fallan son una sola prueba intermitente y su prueba madre en
+`test/mcp-management.test.mjs` («Agenda, macros, horario, pauta…»: la cola de atención cambia mientras se simula una
+macro); falla igual en `main` sin este cambio (4 de 6 corridas en `c871aab`) y queda como pendiente aparte.
 
 ## Contador, aviso y enlace directo
 
