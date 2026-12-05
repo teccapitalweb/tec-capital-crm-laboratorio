@@ -259,7 +259,7 @@ export default {
             },
             confirm: {
               title: 'Mandar la plantilla a Meta',
-              text: 'Meta la revisa (de unos minutos a un día). Mientras la revisa no se puede editar.',
+              text: 'Se manda a revisión de Meta (de unos minutos a un día); todavía no le llega a ningún cliente. Mientras Meta la revisa no se puede editar.',
               yes: 'Sí, mandar a Meta',
             },
             done: 'Enviada a Meta para su revisión.',

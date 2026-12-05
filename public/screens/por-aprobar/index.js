@@ -15,20 +15,25 @@
  * Enlace directo: /crm#por-aprobar abre la pantalla y /crm#por-aprobar/<tipo>:<id> deja elegida esa tarjeta
  * (public/kit/deep-link.js abre la vista; aquí sólo se lee qué tarjeta).
  */
-import { attrs, html, render, when } from '../../kit/html.js';
+import { attrs, html, icon, render, when } from '../../kit/html.js';
 import { listen } from '../../kit/events.js';
 import { isAbort, newClientRef } from '../../kit/api.js';
 import { dialog } from '../../kit/components/dialog.js';
+import { glyph } from '../../kit/glyphs.js';
 import { empty, failure, loading } from '../../kit/components/feedback.js';
 
-const CHIP = {
-  receipt: 'k-chip--ok',
-  proposal: 'k-chip--lilac',
-  wa_template: 'k-chip--wa',
-  broadcast: 'k-chip--sky',
-  certificate_name: 'k-chip--warn',
-  knowledge: 'k-chip--draft',
+// Cada tipo lleva su color (el mismo en el filtro, en la fila y en la tarjeta) y su icono: se reconoce sin leer.
+const TIPO = {
+  receipt: { tono: 'butter', icono: 'receipt' },
+  proposal: { tono: 'peach', icono: 'sparkles' },
+  wa_template: { tono: 'mint', icono: 'file-text' },
+  broadcast: { tono: 'sky', icono: 'megaphone' },
+  certificate_name: { tono: 'rose', icono: 'award' },
+  knowledge: { tono: 'lilac', icono: 'book-open' },
 };
+const tonoDe = kind => TIPO[kind]?.tono || 'soft';
+// Las partes de un mensaje que se pintan distinto (el servidor las rotula así): el encabezado pesa, el pie se apaga.
+const PARTE = { Encabezado: 'encabezado', Pie: 'pie' };
 const NOTE_MAX = 600;
 const EVENTOS = new Set([
   'por_aprobar.changed',
@@ -51,6 +56,9 @@ function hace(instante, ahora) {
 }
 // En la fila basta «Claude»; el nombre de la conexión va en la tarjeta.
 const quien = item => (item.by?.assistant ? 'Claude' : item.by?.name || '');
+// Lista para decidir: nada lo impide y a esta persona le toca. «Le falta algo»: tiene algo en rojo.
+const estaLista = item => !item.problems.length && item.canDecide;
+const falta = item => item.problems.length > 0;
 
 // La tarjeta pedida por el enlace: «#por-aprobar/wa_template:<id>» → «wa_template:<id>».
 function pedidaPorEnlace() {
@@ -60,30 +68,52 @@ function pedidaPorEnlace() {
 
 function fila(item, { elegida, variasMarcas, kinds, ahora }) {
   const tipo = kinds.find(k => k.id === item.kind)?.label || item.kind;
+  const icono = TIPO[item.kind]?.icono;
   return html`<li data-key="${item.key}">
-    <button type="button" class="pa-fila" data-do="elegir" data-id="${item.key}" ${attrs({ 'aria-current': elegida ? 'true' : null })}>
-      <span class="pa-fila__fichas">
-        <span class="k-chip ${CHIP[item.kind] || ''}">${tipo}</span>
-        ${when(variasMarcas, () => html`<span class="k-chip k-chip--draft">${item.brandName}</span>`)}
-        ${when(item.problems.length, () => html`<span class="k-chip k-chip--bad">Le falta algo</span>`)}
-        ${when(item.note, () => html`<span class="k-chip k-chip--accent">Con nota</span>`)}
+    <button
+      type="button"
+      class="pa-fila"
+      data-do="elegir"
+      data-id="${item.key}"
+      data-tono="${tonoDe(item.kind)}"
+      ${attrs({ 'aria-current': elegida ? 'true' : null })}
+    >
+      <span class="pa-sello">${when(icono, () => icon(icono))}</span>
+      <span class="pa-fila__texto">
+        <span class="pa-fila__arriba">
+          <span class="pa-fila__tipo">${variasMarcas ? `${tipo} · ${item.brandName}` : tipo}</span>
+          <span class="pa-fila__hace">${hace(item.updatedAt, ahora)}</span>
+        </span>
+        <span class="pa-fila__titulo">${item.title}</span>
+        <span class="pa-fila__pie">
+          ${when(quien(item), () => html`<span class="pa-fila__quien">${quien(item)}</span>`)}
+          ${when(falta(item), () => html`<span class="k-chip k-chip--bad">Le falta algo</span>`)}
+          ${when(item.note, () => html`<span class="k-chip k-chip--accent">Con nota</span>`)}
+          ${when(item.note?.changedAfter, () => html`<span class="k-chip k-chip--ok">Ya cambió</span>`)}
+        </span>
       </span>
-      <span class="pa-fila__titulo">${item.title}</span>
-      <span class="pa-fila__pie">${[quien(item), hace(item.updatedAt, ahora)].filter(Boolean).join(' · ')}</span>
     </button>
   </li>`;
 }
 
-function vistaPrevia(item) {
+// «Así le llega»: el mensaje como lo verá la persona, sobre el color de su tipo. No imita a ningún servicio.
+function muestra(item) {
   const p = item.preview;
-  if (!p && !item.image) return '';
-  return html`<section class="pa-bloque" aria-label="${p?.title || 'Vista previa'}">
+  if (!p && !item.image) {
+    // Sin mensaje que enseñar (un comprobante, un nombre): lo que hay que decidir, en grande.
+    return html`<section class="pa-muestra pa-muestra--datos" aria-label="De qué se trata">
+      <p class="pa-rotulo">De qué se trata</p>
+      ${when(item.summary, () => html`<p class="pa-muestra__resumen">${item.summary}</p>`)}
+      ${when(item.facts.length, () => fichaDatos(item.facts, 'pa-datos pa-datos--grande'))}
+    </section>`;
+  }
+  return html`<section class="pa-muestra" aria-label="${p?.title || 'Vista previa'}">
     <p class="pa-rotulo">${p?.title || 'Vista previa'}</p>
     <div class="pa-globo">
       ${when(item.image, () => html`<img class="pa-globo__imagen" src="${item.image.url}" alt="${item.image.alt || ''}" />`)}
       ${(p?.blocks || []).map(
         b =>
-          html`<div class="pa-globo__parte">
+          html`<div class="pa-globo__parte" data-parte="${PARTE[b.label] || ''}">
             ${when(b.label, () => html`<span class="pa-globo__rotulo">${b.label}</span>`)}
             <p class="pa-globo__texto">${b.text}</p>
           </div>`,
@@ -94,39 +124,40 @@ function vistaPrevia(item) {
           html`<div class="pa-globo__botones">${p.buttons.map(t => html`<span class="pa-globo__boton">${t}</span>`)}</div>`,
       )}
     </div>
-    ${when(p?.more, () => html`<p class="k-hint">Y ${p.more} más: se ven completos en su pantalla de siempre.</p>`)}
-    ${when(p?.note, () => html`<p class="k-hint">${p.note}</p>`)}
+    ${when(p?.more, () => html`<p class="pa-muestra__pie">Y ${p.more} más: se ven completos en su pantalla de siempre.</p>`)}
+    ${when(p?.note, () => html`<p class="pa-muestra__pie">${p.note}</p>`)}
   </section>`;
 }
 
+function fichaDatos(facts, clase = 'pa-datos') {
+  return html`<dl class="${clase}">
+    ${facts.map(
+      f =>
+        html`<div class="pa-dato">
+          <dt class="pa-dato__rotulo">${f.label}</dt>
+          <dd class="pa-dato__valor">${f.value}</dd>
+        </div>`,
+    )}
+  </dl>`;
+}
+
 function avisos(item) {
-  return html`${when(
-    item.problems.length,
-    () =>
-      html`<div class="k-notice k-notice--bad pa-aviso" role="group" aria-label="Lo que impide aprobarlo">
-        <ul class="pa-lista">
-          ${item.problems.map(t => html`<li>${t}</li>`)}
-        </ul>
-      </div>`,
-  )}
-  ${when(
-    item.warnings.length,
-    () =>
-      html`<div class="k-notice k-notice--warn pa-aviso" role="group" aria-label="Avisos antes de aprobar">
-        <ul class="pa-lista">
-          ${item.warnings.map(t => html`<li>${t}</li>`)}
-        </ul>
-      </div>`,
-  )}
-  ${when(
-    item.ok.length,
-    () =>
-      html`<div class="k-notice k-notice--ok pa-aviso" role="group" aria-label="En orden">
-        <ul class="pa-lista">
-          ${item.ok.map(t => html`<li>${t}</li>`)}
-        </ul>
-      </div>`,
-  )}`;
+  if (!item.problems.length && !item.warnings.length && !item.ok.length) return '';
+  const grupo = (textos, clase, nombre) =>
+    when(
+      textos.length,
+      () =>
+        html`<div class="k-notice ${clase} pa-aviso" role="group" aria-label="${nombre}">
+          <ul class="pa-lista">
+            ${textos.map(t => html`<li>${t}</li>`)}
+          </ul>
+        </div>`,
+    );
+  return html`<section class="pa-bloque" aria-label="Antes de decidir">
+    <p class="pa-rotulo">Antes de decidir</p>
+    ${grupo(item.problems, 'k-notice--bad', 'Lo que impide aprobarlo')}
+    ${grupo(item.warnings, 'k-notice--warn', 'Avisos antes de aprobar')} ${grupo(item.ok, 'k-notice--ok', 'En orden')}
+  </section>`;
 }
 
 function notaDelEquipo(item, ocupado) {
@@ -135,7 +166,7 @@ function notaDelEquipo(item, ocupado) {
   return html`<section class="pa-nota" aria-label="Nota para Claude">
     <p class="pa-rotulo">Nota para Claude · ${n.mine ? 'tuya' : n.author}</p>
     <p class="pa-nota__texto">${n.text}</p>
-    <p class="k-hint">
+    <p class="pa-nota__estado">
       ${
         n.changedAfter
           ? 'Esto cambió después de la nota: revísalo de nuevo.'
@@ -146,7 +177,7 @@ function notaDelEquipo(item, ocupado) {
       n.canClose,
       () =>
         html`<div class="k-actions">
-          <button type="button" class="k-btn k-btn--ghost" data-do="quitar-nota" data-id="${n.id}" ${attrs({ disabled: ocupado })}>
+          <button type="button" class="k-btn" data-do="quitar-nota" data-id="${n.id}" ${attrs({ disabled: ocupado })}>
             Quitar la nota
           </button>
         </div>`,
@@ -154,94 +185,134 @@ function notaDelEquipo(item, ocupado) {
   </section>`;
 }
 
-function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid }) {
+function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posicion, total }) {
   const tipo = kinds.find(k => k.id === item.kind)?.label || item.kind;
   const campo = uid('nota');
-  return html`<article class="k-card pa-detalle__tarjeta" data-key="${item.key}">
-    <button type="button" class="k-btn k-btn--ghost pa-volver" data-do="volver">← Volver a la lista</button>
-    <header class="pa-cabeza">
-      <div class="pa-fila__fichas">
-        <span class="k-chip ${CHIP[item.kind] || ''}">${tipo}</span>
-        <span class="k-chip k-chip--draft">${item.brandName}</span>
+  // Lo que hace el botón principal, dicho antes de tocarlo: el mismo texto de su confirmación (lo arma el servidor).
+  const principal = item.actions.find(a => a.tone === 'primary' && a.call && a.confirm?.text);
+  const efecto = principal && !principal.disabled ? principal.confirm.text : '';
+  const conMuestra = Boolean(item.preview || item.image);
+  return html`<article class="pa-detalle__tarjeta" data-key="${item.key}" data-tono="${tonoDe(item.kind)}">
+    <header class="pa-banda">
+      <div class="pa-banda__fila">
+        <button type="button" class="pa-banda__btn pa-volver" data-do="volver">${glyph('chevron-left')} Lista</button>
+        <span class="k-chip k-chip--accent">${tipo}</span>
+        <span class="k-chip pa-banda__marca">${item.brandName}</span>
+        <span class="pa-paso">
+          <button
+            type="button"
+            class="pa-banda__btn pa-banda__btn--icono"
+            data-do="anterior"
+            aria-label="Anterior"
+            ${attrs({ disabled: posicion <= 1 })}
+          >
+            ${glyph('chevron-left')}
+          </button>
+          <span class="pa-paso__n" aria-live="polite">${posicion} de ${total}</span>
+          <button
+            type="button"
+            class="pa-banda__btn pa-banda__btn--icono"
+            data-do="siguiente"
+            aria-label="Siguiente"
+            ${attrs({ disabled: posicion >= total })}
+          >
+            ${glyph('chevron-right')}
+          </button>
+        </span>
       </div>
       <h2 class="pa-titulo">${item.title}</h2>
-      <p class="k-hint">
+      <p class="pa-banda__quien">
         ${item.by?.assistant ? `Lo dejó Claude (conexión «${item.by.name}»)` : item.by?.name ? `De ${item.by.name}` : ''}
         ${item.updatedAt ? ` · ${hace(item.updatedAt, ahora)}` : ''}
       </p>
     </header>
-    ${when(item.summary, () => html`<p class="pa-resumen">${item.summary}</p>`)}
-    ${when(
-      item.facts.length,
-      () =>
-        html`<dl class="pa-datos">
-          ${item.facts.map(
-            f =>
-              html`<div class="k-piece">
-                <dt class="k-piece__label">${f.label}</dt>
-                <dd class="k-piece__value pa-dato">${f.value}</dd>
-              </div>`,
-          )}
-        </dl>`,
-    )}
-    ${vistaPrevia(item)}
-    ${when(
-      item.assistantNote,
-      () =>
-        html`<section class="pa-bloque" aria-label="Nota escrita por el asistente">
-          <p class="pa-rotulo">Nota escrita por el asistente</p>
-          <p class="pa-texto">${item.assistantNote}</p>
-        </section>`,
-    )}
-    ${avisos(item)} ${notaDelEquipo(item, ocupado)}
-    ${when(!item.canDecide && item.cannotWhy, () => html`<p class="k-hint">${item.cannotWhy}</p>`)}
-    <div class="k-actions pa-acciones">
-      ${item.actions.map(
-        a =>
-          html`<button
-            type="button"
-            class="k-btn ${a.tone === 'primary' ? 'k-btn--primary' : a.tone === 'danger' ? 'k-btn--danger' : ''}"
-            data-do="accion"
-            data-id="${a.id}"
-            ${attrs({ disabled: ocupado, title: a.disabled || null })}
-          >
-            ${a.label}
-          </button>`,
-      )}
-      ${when(
-        item.noteable && !notaAbierta,
-        () =>
-          html`<button type="button" class="k-btn" data-do="abrir-nota" ${attrs({ disabled: ocupado })}>
-            ${item.note ? 'Cambiar la nota para Claude' : 'Pedir cambio a Claude'}
-          </button>`,
-      )}
+    <div class="pa-cuerpo">
+      ${muestra(item)}
+      <div class="pa-lado">
+        ${when(
+          conMuestra && item.summary && item.summary !== efecto,
+          () =>
+            html`<section class="pa-bloque" aria-label="Qué es">
+              <p class="pa-rotulo">Qué es</p>
+              <p class="pa-resumen">${item.summary}</p>
+            </section>`,
+        )}
+        ${when(conMuestra && item.facts.length, () => fichaDatos(item.facts))}
+        ${when(
+          item.assistantNote,
+          () =>
+            html`<section class="pa-bloque" aria-label="Nota escrita por el asistente">
+              <p class="pa-rotulo">Nota escrita por el asistente</p>
+              <p class="pa-texto">${item.assistantNote}</p>
+            </section>`,
+        )}
+        ${avisos(item)}
+        ${when(
+          efecto,
+          () =>
+            html`<section class="pa-efecto" aria-label="Qué pasa al tocar el botón">
+              <p class="pa-rotulo">Al tocar «${principal.label}»</p>
+              <p class="pa-efecto__texto">${efecto}</p>
+            </section>`,
+        )}
+        ${notaDelEquipo(item, ocupado)}
+        ${when(!item.canDecide && item.cannotWhy, () => html`<p class="pa-porque">${item.cannotWhy}</p>`)}
+        ${when(
+          item.screen,
+          () =>
+            html`<button type="button" class="k-link pa-enlace pa-enlace--cuerpo" data-do="ir" data-target="${item.screen.view}">
+              Abrir en su pantalla de siempre: ${item.screen.label}
+            </button>`,
+        )}
+      </div>
     </div>
-    ${when(
-      item.noteable && notaAbierta,
-      () =>
-        html`<form class="pa-form k-stack" data-form="nota" novalidate>
-          <div class="k-field">
+    <footer class="pa-pie">
+      ${when(
+        item.noteable && notaAbierta,
+        () =>
+          html`<form class="pa-form" data-form="nota" novalidate>
             <label class="k-label" for="${campo}">¿Qué quieres que Claude cambie?</label>
             <textarea class="k-input pa-form__texto" id="${campo}" name="nota" rows="3" maxlength="${NOTE_MAX}" placeholder="Por ejemplo: hazla más corta y quita el pie.">
 ${borrador}</textarea
             >
             <p class="k-hint">No aprueba ni cambia nada: Claude la lee cuando le pidas seguir con esta marca.</p>
-          </div>
-          <div class="k-actions">
-            <button type="submit" class="k-btn k-btn--primary" ${attrs({ disabled: ocupado })}>Guardar la nota</button>
-            <button type="button" class="k-btn k-btn--ghost" data-do="cerrar-nota">Cancelar</button>
-          </div>
-        </form>`,
-    )}
-    ${when(
-      item.screen,
-      () =>
-        html`<p class="pa-enlace">
-          <button type="button" class="k-link" data-do="ir" data-target="${item.screen.view}">
-            Abrir en su pantalla de siempre: ${item.screen.label}
-          </button>
-        </p>`,
-    )}
+            <div class="k-actions">
+              <button type="submit" class="k-btn k-btn--primary" ${attrs({ disabled: ocupado })}>Guardar la nota</button>
+              <button type="button" class="k-btn k-btn--ghost" data-do="cerrar-nota">Cancelar</button>
+            </div>
+          </form>`,
+      )}
+      <div class="pa-pie__fila" ${attrs({ hidden: Boolean(item.noteable && notaAbierta) })}>
+        <div class="pa-pie__botones">
+          ${item.actions.map(
+            a =>
+              html`<button
+                type="button"
+                class="k-btn ${a.tone === 'primary' ? 'k-btn--primary pa-pie__principal' : a.tone === 'danger' ? 'k-btn--danger' : ''}"
+                data-do="accion"
+                data-id="${a.id}"
+                ${attrs({ disabled: ocupado, title: a.disabled || null, 'aria-disabled': a.disabled ? 'true' : null })}
+              >
+                ${a.label}
+              </button>`,
+          )}
+          ${when(
+            item.noteable && !notaAbierta,
+            () =>
+              html`<button type="button" class="k-btn pa-pie__claude" data-do="abrir-nota" ${attrs({ disabled: ocupado })}>
+                ${item.note ? 'Cambiar la nota para Claude' : 'Pedir cambio a Claude'}
+              </button>`,
+          )}
+        </div>
+        ${when(
+          item.screen,
+          () =>
+            html`<button type="button" class="k-link pa-enlace pa-enlace--pie" data-do="ir" data-target="${item.screen.view}">
+              Abrir en su pantalla de siempre: ${item.screen.label}
+            </button>`,
+        )}
+      </div>
+    </footer>
   </article>`;
 }
 
@@ -253,9 +324,16 @@ export default {
     let datos = null;
     let ocupado = false;
     let filtro = keep.get('filtro') || 'all';
+    // Además del tipo: todas, sólo las listas para decidir o sólo las que tienen algo en rojo.
+    let estado = keep.get('estado') || 'all';
     let elegida = pedidaPorEnlace() || keep.get('elegida') || null;
     // En celular la tarjeta ocupa la pantalla: sólo se muestra cuando la persona tocó una fila (o llegó por un enlace).
     let abierta = Boolean(pedidaPorEnlace());
+    // Quien llega por un enlace a una tarjeta la ve aunque la última vez dejara un filtro puesto.
+    if (abierta) {
+      filtro = 'all';
+      estado = 'all';
+    }
     // El enlace ya se leyó: se quita de la dirección para que recargar la página no vuelva a traer aquí.
     if ((globalThis.location?.hash || '').startsWith('#por-aprobar'))
       globalThis.history?.replaceState(null, '', globalThis.location.pathname + globalThis.location.search);
@@ -280,7 +358,9 @@ export default {
     );
     const cuerpo = root.querySelector('[data-cuerpo]');
 
-    const visibles = () => (filtro === 'all' ? datos.items : datos.items.filter(i => i.kind === filtro));
+    const deTipo = () => (filtro === 'all' ? datos.items : datos.items.filter(i => i.kind === filtro));
+    const visibles = () =>
+      estado === 'ready' ? deTipo().filter(estaLista) : estado === 'blocked' ? deTipo().filter(falta) : deTipo();
     const actual = () => datos?.items.find(i => i.key === elegida) || null;
 
     function pintar() {
@@ -298,20 +378,32 @@ export default {
         return;
       }
       if (filtro !== 'all' && !counts[filtro]) filtro = 'all';
+      const listas = deTipo().filter(estaLista).length;
+      const faltan = deTipo().filter(falta).length;
+      // El filtro por estado sólo tiene sentido si separa algo; si se quedó sin nada, vuelve a «Todas».
+      const conEstado = listas > 0 && faltan > 0;
+      if (!conEstado || !visibles().length) estado = 'all';
       const lista = visibles();
       if (!lista.some(i => i.key === elegida)) elegida = lista[0]?.key || null;
       keep.set('filtro', filtro);
+      keep.set('estado', estado);
       keep.set('elegida', elegida);
       const item = actual();
       const variasMarcas = !marca && brands.length > 1;
       const ahora = datos.now || Date.now();
       const pestana = (id, label, n) =>
         html`<button type="button" class="k-tab" role="tab" data-do="filtrar" data-id="${id}" aria-selected="${filtro === id ? 'true' : 'false'}">
-          ${label} <span class="k-tab__count">${n}</span>
+          ${when(id !== 'all', () => html`<span class="pa-punto" data-tono="${tonoDe(id)}"></span>`)} ${label}
+          <span class="k-tab__count">${n}</span>
         </button>`;
+      const porEstado = (id, label, n) =>
+        html`<button type="button" class="pa-estado__btn" data-do="estado" data-id="${id}" aria-pressed="${estado === id ? 'true' : 'false'}">
+          ${label}${when(n !== null, () => html` <span class="pa-estado__n">${n}</span>`)}
+        </button>`;
+      const posicion = lista.findIndex(i => i.key === elegida) + 1;
       render(
         cuerpo,
-        html`<div class="k-stack">
+        html`<div class="k-stack pa-marco" data-abierta="${abierta && item ? 'si' : 'no'}">
           <div class="k-tabs" role="tablist" aria-label="Filtrar por tipo">
             ${pestana('all', 'Todo', counts.all)} ${kinds.filter(k => counts[k.id]).map(k => pestana(k.id, k.plural, counts[k.id]))}
           </div>
@@ -321,9 +413,19 @@ export default {
               html`<p class="k-hint">Hay más de las que caben aquí: se muestran las más recientes de cada tipo.</p>`,
           )}
           <div class="pa-cols" data-abierta="${abierta && item ? 'si' : 'no'}">
-            <ul class="pa-lista-filas" aria-label="Pendientes">
-              ${lista.map(i => fila(i, { elegida: i.key === elegida, variasMarcas, kinds, ahora }))}
-            </ul>
+            <div class="pa-izq">
+              ${when(
+                conEstado,
+                () =>
+                  html`<div class="pa-estado" role="group" aria-label="Filtrar por estado">
+                    ${porEstado('all', 'Todas', null)} ${porEstado('ready', 'Listas para decidir', listas)}
+                    ${porEstado('blocked', 'Les falta algo', faltan)}
+                  </div>`,
+              )}
+              <ul class="pa-lista-filas" aria-label="Pendientes">
+                ${lista.map(i => fila(i, { elegida: i.key === elegida, variasMarcas, kinds, ahora }))}
+              </ul>
+            </div>
             <div class="pa-detalle">
               ${when(item, () =>
                 detalle(item, {
@@ -333,6 +435,8 @@ export default {
                   notaAbierta,
                   borrador: borradores.get(item.key) || '',
                   uid: ctx.uid,
+                  posicion,
+                  total: lista.length,
                 }),
               )}
             </div>
@@ -357,6 +461,20 @@ export default {
       const lista = visibles();
       const i = lista.findIndex(x => x.key === key);
       return lista[i + 1]?.key || lista[i - 1]?.key || null;
+    }
+
+    // Pasar a la anterior o a la siguiente de la lista que se ve, sin volver a ella.
+    function mover(paso) {
+      if (!datos || ocupado) return false;
+      const lista = visibles();
+      const destino = lista[lista.findIndex(x => x.key === elegida) + paso];
+      if (!destino) return false;
+      elegida = destino.key;
+      notaAbierta = false;
+      pintar();
+      const cuerpoTarjeta = root.querySelector('.pa-cuerpo');
+      if (cuerpoTarjeta) cuerpoTarjeta.scrollTop = 0;
+      return true;
     }
 
     async function ejecutar(accionId) {
@@ -396,9 +514,10 @@ export default {
       try {
         await api(a.call.path, { method: a.call.method || 'POST', body: a.call.body ?? {} });
         ctx.toast(a.done || 'Listo.');
+        // Se queda en la tarjeta que sigue (también en celular): decidir varias seguidas no obliga a volver a la lista.
         elegida = despues;
         notaAbierta = false;
-        abierta = false;
+        if (!despues) abierta = false;
       } finally {
         ocupado = false;
         if (montado) await cargar();
@@ -462,6 +581,18 @@ export default {
               abierta = false;
               pintar();
             },
+            estado: (_evento, boton) => {
+              estado = boton.dataset.id;
+              notaAbierta = false;
+              abierta = false;
+              pintar();
+            },
+            anterior: () => {
+              mover(-1);
+            },
+            siguiente: () => {
+              mover(1);
+            },
             accion: (_evento, boton) => ejecutar(boton.dataset.id),
             'abrir-nota': () => {
               notaAbierta = true;
@@ -490,11 +621,20 @@ export default {
     const alEscribir = evento => {
       if (evento.target.matches?.('.pa-form__texto') && elegida) borradores.set(elegida, evento.target.value);
     };
+    // Con el foco dentro de la bandeja (no al escribir), ← y → pasan a la anterior y a la siguiente.
+    const alTeclear = evento => {
+      if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+      if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') return;
+      if (evento.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (mover(evento.key === 'ArrowRight' ? 1 : -1)) evento.preventDefault();
+    };
     root.addEventListener('submit', alEnviar);
     root.addEventListener('input', alEscribir);
+    root.addEventListener('keydown', alTeclear);
     ctx.onUnmount(() => {
       root.removeEventListener('submit', alEnviar);
       root.removeEventListener('input', alEscribir);
+      root.removeEventListener('keydown', alTeclear);
     });
 
     // Otro enlace directo con la pantalla ya abierta (la persona tocó un segundo enlace de Claude): se elige esa tarjeta.
@@ -507,6 +647,7 @@ export default {
       limpiarEnlace();
       if (!pedida || !datos) return;
       filtro = 'all';
+      estado = 'all';
       elegida = pedida;
       abierta = true;
       notaAbierta = false;

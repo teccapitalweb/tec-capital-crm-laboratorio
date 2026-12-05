@@ -1,11 +1,108 @@
 /*
  * Pantalla «Por aprobar»: sólo lo que el kit no trae, con el prefijo pa- y variables de public/tokens.css.
+ *
  * Dos columnas en computadora (lista y tarjeta); en celular, primero la lista y la tarjeta al tocar una fila.
+ * Cada tipo lleva su color (--pa-tono): el punto del filtro, el sello de la fila y el bloque de «Así le llega».
+ * La tarjeta tiene tres partes: la banda de arriba (qué es, de quién, «N de M» y pasar a la siguiente), el cuerpo
+ * (a la izquierda cómo le llega a la persona; a la derecha lo que hay que saber antes de decidir) y el pie, siempre
+ * a la vista, con los botones.
  */
+
+.pa {
+  --pa-banda-bg: var(--ink);
+  --pa-banda-fg: var(--on-ink);
+  --pa-banda-apoyo: var(--on-ink-soft);
+  --pa-banda-linea: var(--ink-3);
+  --pa-tono: var(--soft);
+}
+
+/* En noche la tinta del tema es marfil: una banda así de grande deslumbra. Carbón un paso más claro, texto marfil. */
+.workspace[data-theme='dark'] .pa {
+  --pa-banda-bg: var(--ink-2);
+  --pa-banda-fg: var(--ink);
+  --pa-banda-apoyo: var(--text-2);
+  --pa-banda-linea: var(--line);
+}
+
+.pa [data-tono='mint'] {
+  --pa-tono: var(--mint);
+}
+
+.pa [data-tono='lilac'] {
+  --pa-tono: var(--lilac);
+}
+
+.pa [data-tono='sky'] {
+  --pa-tono: var(--sky);
+}
+
+.pa [data-tono='peach'] {
+  --pa-tono: var(--peach);
+}
+
+.pa [data-tono='butter'] {
+  --pa-tono: var(--butter);
+}
+
+.pa [data-tono='rose'] {
+  --pa-tono: var(--rose);
+}
+
+/* ---- filtros ---- */
+
+.pa-punto {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 50%;
+  background: var(--pa-tono);
+}
+
+.pa-estado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pa-estado__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  margin: 0;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pa-estado__btn:hover {
+  border-color: var(--accent-line);
+  color: var(--ink);
+}
+
+.pa-estado__btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pa-estado__n {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- lista ---- */
 
 .pa-cols {
   display: grid;
-  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-8);
   min-width: 0;
@@ -13,6 +110,11 @@
 
 .pa-cols > * {
   min-width: 0;
+}
+
+.pa-izq {
+  display: grid;
+  gap: var(--space-5);
 }
 
 .pa-lista-filas {
@@ -25,11 +127,13 @@
 
 .pa-fila {
   display: grid;
-  gap: var(--space-2);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
   width: 100%;
   min-height: 64px;
   margin: 0;
-  padding: var(--space-6) var(--space-7);
+  padding: var(--space-5) var(--space-6);
   border: 2px solid transparent;
   border-radius: var(--radius-block);
   background: var(--surface);
@@ -37,6 +141,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease);
 }
 
 .pa-fila:hover {
@@ -45,43 +152,174 @@
 
 .pa-fila[aria-current='true'] {
   border-color: var(--ink);
+  background: var(--pa-tono);
 }
 
-.pa-fila__fichas {
+.pa-sello {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-4);
+  background: var(--pa-tono);
+  color: var(--ink);
+}
+
+.pa-fila[aria-current='true'] .pa-sello {
+  background: var(--surface);
+}
+
+.pa-sello svg {
+  width: 20px;
+  height: 20px;
+}
+
+.pa-fila__texto {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pa-fila__arriba {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+
+.pa-fila__tipo {
+  overflow: hidden;
+  font-weight: var(--weight-black);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-fila__hace {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .pa-fila__titulo {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: var(--font-lg);
   font-weight: var(--weight-bold);
   line-height: 1.35;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .pa-fila__pie {
-  color: var(--text-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
   font-size: var(--font-sm);
 }
 
+.pa-fila__pie .k-chip {
+  border-color: var(--accent-line);
+}
+
+/* ---- tarjeta ---- */
+
+.pa-detalle {
+  container: pa-tarjeta / inline-size;
+}
+
 .pa-detalle__tarjeta {
+  --k-fill: var(--soft);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.pa-banda {
   display: grid;
-  gap: var(--space-7);
+  flex: none;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-8);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--pa-banda-bg);
+  color: var(--pa-banda-fg);
+}
+
+.pa-banda__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pa-banda .pa-banda__marca {
+  background: var(--pa-banda-linea);
+  color: var(--pa-banda-fg);
+}
+
+.pa-paso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.pa-paso__n {
+  min-width: 6ch;
+  color: var(--pa-banda-apoyo);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pa-banda__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--touch);
+  margin: 0;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--pa-banda-linea);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--pa-banda-fg);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.pa-banda__btn--icono {
+  width: var(--touch);
+  padding: 0;
+}
+
+.pa-banda__btn:hover:not(:disabled) {
+  background: var(--pa-banda-linea);
+}
+
+.pa-banda__btn:disabled {
+  color: var(--pa-banda-linea);
+  cursor: not-allowed;
 }
 
 .pa-volver {
   display: none;
-  justify-self: start;
 }
 
-.pa-cabeza {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.pa-titulo {
+.pa .pa-banda .pa-titulo {
   margin: 0;
+  color: var(--pa-banda-fg);
   font-size: var(--font-2xl);
   font-weight: var(--weight-black);
   letter-spacing: -0.02em;
@@ -89,30 +327,29 @@
   overflow-wrap: anywhere;
 }
 
-.pa-resumen,
-.pa-texto {
+.pa-banda__quien {
   margin: 0;
-  color: var(--text-2);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.pa-datos {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.pa-dato {
-  margin: 0;
+  color: var(--pa-banda-apoyo);
+  font-size: var(--font-md);
   overflow-wrap: anywhere;
 }
 
-.pa-bloque {
+.pa-cuerpo {
   display: grid;
-  gap: var(--space-3);
+  align-items: start;
+  gap: var(--space-7);
+  min-height: 0;
+  padding: var(--space-8);
+}
+
+.pa-cuerpo > * {
+  min-width: 0;
+}
+
+@container pa-tarjeta (min-width: 660px) {
+  .pa-cuerpo {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
 }
 
 .pa-rotulo {
@@ -124,14 +361,36 @@
   text-transform: uppercase;
 }
 
-/* «Así le llega»: un globo, como lo verá la persona. No imita a ningún servicio. */
+/* «Así le llega»: un globo blanco sobre el color del tipo, como lo verá la persona. No imita a ningún servicio. */
+.pa-muestra {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-7);
+  border-radius: var(--radius-block-lg);
+  background: var(--pa-tono);
+  color: var(--ink);
+}
+
+.pa-muestra__pie {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.pa-muestra__resumen {
+  margin: 0;
+  font-size: var(--font-lg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .pa-globo {
   display: grid;
   gap: var(--space-4);
-  max-width: 520px;
-  padding: var(--space-7);
+  padding: var(--space-6) var(--space-7);
   border-radius: var(--radius-block) var(--radius-block) var(--radius-block) var(--radius-1);
-  background: var(--soft);
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -162,19 +421,106 @@
   white-space: pre-wrap;
 }
 
+.pa-globo__parte[data-parte='encabezado'] .pa-globo__texto {
+  font-weight: var(--weight-bold);
+}
+
+.pa-globo__parte[data-parte='pie'] .pa-globo__texto {
+  color: var(--text-2);
+  font-size: var(--font-md);
+}
+
 .pa-globo__botones {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-2);
 }
 
 .pa-globo__boton {
-  padding: var(--space-2) var(--space-6);
-  border: 2px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: var(--soft);
   font-size: var(--font-md);
   font-weight: var(--weight-bold);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pa-lado {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+}
+
+.pa-bloque {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-resumen,
+.pa-texto {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pa-porque {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-md);
+  line-height: 1.5;
+}
+
+.pa-datos {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+}
+
+.pa-dato {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-6);
+}
+
+.pa-dato + .pa-dato {
+  border-top: 1px solid var(--line);
+}
+
+.pa-dato__rotulo {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--font-md);
+}
+
+.pa-dato__valor {
+  margin: 0;
+  font-size: var(--font-md);
+  font-weight: var(--weight-bold);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Sin mensaje que enseñar, los datos son lo que se decide: van en grande dentro del bloque de color. */
+.pa-datos--grande {
+  border-color: var(--accent-line);
+  background: var(--surface);
+}
+
+.pa-datos--grande .pa-dato {
+  display: grid;
+  justify-content: start;
+  gap: var(--space-1);
+}
+
+.pa-datos--grande .pa-dato__valor {
+  font-size: var(--font-xl);
+  text-align: left;
 }
 
 .pa-aviso {
@@ -188,33 +534,119 @@
   padding-left: 1.1em;
 }
 
+/* Lo que hace el botón principal, dicho antes de tocarlo. */
+.pa-efecto {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-7);
+  border-radius: var(--radius-block);
+  background: var(--sky);
+  color: var(--ink);
+}
+
+.pa-efecto__texto {
+  margin: 0;
+  font-size: var(--font-lg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .pa-nota {
+  --k-fill: var(--surface);
+
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-7);
+  padding: var(--space-6) var(--space-7);
   border-radius: var(--radius-block);
   background: var(--lilac);
   color: var(--ink);
 }
 
-.pa-nota .pa-rotulo,
-.pa-nota .k-hint {
-  color: var(--text-2);
-}
-
 .pa-nota__texto {
   margin: 0;
+  font-size: var(--font-lg);
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
-.pa-form__texto {
-  min-height: 96px;
-  resize: vertical;
+.pa-nota__estado {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
 }
 
+/* ---- pie: los botones, siempre a la vista ---- */
+
+.pa-pie {
+  display: grid;
+  flex: none;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-8);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--surface);
+}
+
+.pa-pie__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+}
+
+.pa-pie__fila[hidden] {
+  display: none;
+}
+
+.pa-pie__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pa .pa-pie .pa-pie__principal {
+  min-width: 132px;
+}
+
+.pa .pa-pie .pa-pie__claude:not(:disabled) {
+  border-color: var(--lilac);
+  background: var(--lilac);
+  color: var(--ink);
+}
+
+.pa .pa-pie .pa-pie__claude:not(:disabled):hover {
+  border-color: var(--ink);
+}
+
+/* El enlace a su pantalla de siempre: en computadora va en el pie; en celular, al final del cuerpo (el pie es fijo). */
 .pa-enlace {
+  min-height: var(--touch);
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pa-enlace--cuerpo {
+  display: none;
+  justify-self: start;
+}
+
+.pa-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-form__texto {
+  min-height: 84px;
+  resize: vertical;
 }
 
 .pa-confirma__que {
@@ -230,14 +662,19 @@
   color: var(--ink);
 }
 
-/* En computadora la tarjeta acompaña a la lista al desplazarse. */
+/* En computadora la tarjeta acompaña a la lista al desplazarse: banda y pie fijos, el cuerpo se desplaza por dentro. */
 @media (min-width: 900px) {
   .pa-detalle {
     position: sticky;
     top: var(--space-5);
+  }
+
+  .pa-detalle__tarjeta {
     max-height: calc(100vh - 96px);
+  }
+
+  .pa-cuerpo {
     overflow-y: auto;
-    border-radius: var(--radius-card);
   }
 }
 
@@ -246,12 +683,56 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pa-cols[data-abierta='si'] .pa-lista-filas,
-  .pa-cols[data-abierta='no'] .pa-detalle {
+  .pa-cols[data-abierta='si'] .pa-izq,
+  .pa-cols[data-abierta='no'] .pa-detalle,
+  .pa-marco[data-abierta='si'] > .k-tabs {
     display: none;
   }
 
   .pa-volver {
     display: inline-flex;
+  }
+
+  .pa-banda,
+  .pa-cuerpo,
+  .pa-pie {
+    padding-right: var(--space-7);
+    padding-left: var(--space-7);
+  }
+
+  .pa .pa-banda .pa-titulo {
+    font-size: var(--font-section);
+  }
+
+  .pa-enlace--pie {
+    display: none;
+  }
+
+  .pa-enlace--cuerpo {
+    display: inline-flex;
+  }
+
+  /* El pie se queda a la vista al desplazar; lo de debajo (el margen de la página) se tapa con el fondo. */
+  .pa-pie {
+    position: sticky;
+    bottom: 0;
+  }
+
+  .pa-pie::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 40px;
+    background: var(--bg);
+  }
+
+  .pa-pie__botones {
+    width: 100%;
+  }
+
+  .pa-pie__botones .k-btn {
+    flex: 1 1 auto;
   }
 }

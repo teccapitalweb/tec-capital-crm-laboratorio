@@ -120,6 +120,44 @@ sin errores (el cambio no toca la interfaz). Las dos que fallan son una sola pru
 `test/mcp-management.test.mjs` («Agenda, macros, horario, pauta…»: la cola de atención cambia mientras se simula una
 macro); falla igual en `main` sin este cambio (4 de 6 corridas en `c871aab`) y queda como pendiente aparte.
 
+## Rediseño de la tarjeta y la lista (5 dic 2026)
+
+El dueño vio la tarjeta de una plantilla en producción y pidió mejorarla («puede mejorar 100000 veces»); aprobó la
+maqueta y pidió hacerlo «más pro» y pensar en la usabilidad. **Sólo interfaz** (`public/screens/por-aprobar/`), más una
+frase del servidor; ninguna ruta, permiso ni acción cambia. Rama local `feat/por-aprobar-diseno`, **sin publicar**.
+
+- **Un color y un icono por tipo**, el mismo en el punto del filtro, el sello de la fila y el bloque de la tarjeta:
+  plantilla menta, conocimiento lila, difusión cielo, propuesta durazno, comprobante mantequilla, nombre de constancia
+  rosa. La fila elegida se pinta con el color de su tipo.
+- **La tarjeta en tres partes.** Banda de tinta arriba (tipo, marca, título, quién la dejó, «N de M» y las flechas);
+  cuerpo en dos columnas cuando la tarjeta mide 660 px o más (a la izquierda «Así le llega» como un globo blanco sobre
+  el color del tipo; a la derecha «Qué es», los datos, «Antes de decidir» con sus avisos y la nota para Claude); y un
+  pie con los botones que siempre queda a la vista (en computadora el cuerpo se desplaza por dentro; en celular el pie
+  se queda fijo abajo). Un comprobante o un nombre de constancia, que no tienen mensaje que enseñar, muestran sus datos
+  en grande en el bloque de color.
+- **En noche** la banda es carbón un paso más claro con texto marfil (una banda marfil de ese tamaño deslumbra); todo
+  sale de los tokens, sin colores a mano.
+
+Lo nuevo, dicho antes de construirlo (regla del dueño: no se inventa ninguna opción sin avisar):
+
+1. **Pasar a la anterior o la siguiente** sin volver a la lista: las flechas de la banda y, con el foco dentro de la
+   bandeja, las teclas ← y →.
+2. **Al decidir, queda abierta la que sigue** (también en celular): aprobar varias seguidas ya no obliga a volver a la
+   lista.
+3. **«Al tocar «Aprobar»»**: un bloque que dice lo que hará el botón principal antes de tocarlo. Es el mismo texto de su
+   confirmación (lo arma el servidor); para la plantilla ahora dice que se manda a revisión de Meta y que todavía no le
+   llega a ningún cliente.
+4. **Filtro por estado**, además del de tipo: «Todas», «Listas para decidir» y «Les falta algo» (sólo aparece cuando
+   separa algo).
+5. Un botón que no se puede usar todavía («Aprobar» de una respuesta «Por completar») **se ve apagado**; al tocarlo
+   sigue diciendo por qué. Y la fila marca «Ya cambió» cuando Claude corrigió algo después de la nota.
+
+Mientras se escribe la nota para Claude, los botones de decidir se esconden para que no compitan con «Guardar la nota».
+Probado en `test/ui/por-aprobar.spec.mjs` (computadora y celular, con la auditoría de diseño) y a mano en el CRM local:
+claro, noche, celular, y los seis tipos de tarjeta. `npm run check` sin errores; servidor 928 de 929: la que falló
+(`test/metas.test.mjs`, «el pedido pagado cuenta como inscrito») no toca este cambio y pasa sola (3 de 3); queda anotada
+como intermitente.
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
