@@ -337,6 +337,74 @@ para una ya aprobada) y `test/ui/por-aprobar.spec.mjs` (computadora y celular, c
 CRM local, también en celular y modo noche. `npm run check` sin errores; servidor 938 de 938 y navegador 131 de 131
 (corridas completas).
 
+## «Corregir ahora con IA» (5 dic 2026)
+
+Quinta y última de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama
+`feat/por-aprobar-ia-corrige`; **sin esquema nuevo**). Falta su «Sí, publicar».
+
+Qué resuelve: hasta hoy, pedir un cambio era dejar una nota y esperar a que Claude conectado la leyera. Ahora, al
+escribir la nota de una **respuesta del conocimiento en borrador**, hay dos caminos:
+
+- **«Guardar la nota»** (lo de siempre): queda para Claude conectado.
+- **«Corregir ahora con IA»** (nuevo): la IA del propio CRM (la misma de «Siguiente paso») redacta en ese momento la
+  nueva versión siguiendo lo que la persona pidió y la tarjeta la enseña como **«Propuesta de la IA · todavía sin
+  guardar»**: el texto nuevo, lo que se pidió, tres botones y debajo «Qué cambiaría» (la misma comparación de «Antes /
+  Ahora», con «¿Hizo lo que pediste?»).
+
+Los tres botones de la propuesta:
+
+- **«Usar esta versión»**: el **mismo borrador** se corrige en su lugar (con las reglas de siempre del conocimiento:
+  sin precios, con la revisión que la persona vio) y **sigue en borrador esperando su aprobación**. Queda además la nota
+  con lo que se pidió y cómo se veía antes, así la tarjeta muestra «Ya cambió» con su «Antes / Ahora», igual que cuando
+  corrige Claude conectado (y Claude conectado ve `ya_cambio_despues`, para no corregir dos veces).
+- **«Otra versión»**: pide una distinta; la IA recibe la que ya propuso para no repetirla. La anterior deja de valer.
+- **«Descartar»**: la quita sin tocar nada.
+
+Lo que NO hace, a propósito:
+
+- **Nunca aprueba ni manda nada a los clientes.** La IA propone; la persona decide dos veces (usar la versión, y
+  después aprobar la respuesta).
+- **Proponer no guarda nada**: la propuesta vive en la memoria del servidor, a nombre de quien la pidió, media hora
+  como mucho, y se usa una sola vez. Si el borrador cambió mientras tanto, ya no vale (409).
+- **No inventa**: a la IA se le dice que cambie sólo lo pedido y que no agregue fechas, descuentos, formas de pago,
+  enlaces ni promesas, y que conserve la primera línea «Por completar…» si el pedido no trae el dato. Lo que devuelve
+  se revisa antes de enseñarlo: si trae un **precio**, viene vacío, es un JSON, quedó igual, demasiado corto o demasiado
+  largo, **no se muestra** y se dice por qué.
+- **No gasta sin que lo pidan**: sólo llama a la IA cuando la persona toca «Corregir ahora con IA» u «Otra versión».
+  Cada propuesta es **una llamada** (hasta 700 tokens de salida, tipo `por-aprobar-fix`) que **cuenta contra el tope
+  mensual**; al llegar al tope lo dice y no llama. Tope propio: 10 propuestas por minuto por persona. Una propuesta que
+  se rechaza por las reglas de arriba también contó como llamada.
+- **Sólo aparece si la IA del CRM está activa** (Claude con su clave). Con el motor simulado el botón no existe y la
+  nota es la de siempre.
+- **Sólo respuestas del conocimiento.** Plantillas de WhatsApp, difusiones y propuestas siguen con la nota para Claude
+  conectado.
+
+Opciones nuevas (dichas antes de construir): el botón «Corregir ahora con IA» en el formulario de la nota y el panel de
+la propuesta con sus tres botones. No se quita ninguna: «Guardar la nota» sigue ahí.
+
+Qué recibe la IA: el nombre de la marca, la pregunta, la respuesta en borrador y lo que la persona escribió. No recibe
+conversaciones, contactos ni datos de clientes.
+
+Cómo está hecho:
+
+- `server/modules/por-aprobar/ai-fix.mjs`: las piezas puras (`buildSystem`, `buildUser`, `cleanAnswer`, `problemOf`).
+- `server/modules/por-aprobar/module.mjs`: `POST /api/por-aprobar/knowledge/:id/fix` con
+  `{ note, expectedRevision, again? }` devuelve `{ suggestion: { token, answer, note, revision } }` o
+  `{ suggestion: null, detail }`; `POST …/fix/apply` con `{ token }` corrige con `replies.reviseDraft` (lo mismo que usa
+  el conector) y deja la nota. La llamada a la IA (`aiProvider.act`) va fuera de cualquier transacción. Sólo personas
+  con sesión (una llave o el conector reciben 403), sólo administración y sólo borradores de sus marcas (404). La
+  tarjeta lleva `fixable`.
+- `public/screens/por-aprobar/index.js` (`propuestaIA`, `corregirConIA`, `usarPropuesta`) y `screen.css`
+  (`.pa-propuesta`).
+
+Probado en `test/por-aprobar-ia.test.mjs` (con un Anthropic de mentira: propone sin guardar, lo mal devuelto no se
+enseña, «Otra versión», la propuesta es de quien la pidió y de un solo uso, al usarla el borrador pasa a la revisión 2
+y sigue en borrador con su nota y su «antes», revisión vieja 409, sin IA no existe, tope mensual) y en
+`test/ui/por-aprobar.spec.mjs` (computadora y celular, con la IA simulada en el navegador y auditoría de diseño).
+Comprobado a mano en un servidor local con una IA de mentira (computadora, celular y modo noche). 942/942 pruebas del
+servidor, 133/133 de navegador y `npm run check` sin errores. **Falta verlo con la
+IA real** (en producción responde Claude; el texto real puede tardar unos segundos).
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que
@@ -369,7 +437,9 @@ puntos, todos corregidos con su prueba donde aplica:
 
 - `server/modules/por-aprobar/` (`module.mjs`, `repo.mjs`): `GET /api/por-aprobar`, `GET /api/por-aprobar/count`,
   `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`,
-  `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar»); reloj de avisos.
+  `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar»),
+  `POST /api/por-aprobar/knowledge/:id/fix` y `…/fix/apply` («Corregir ahora con IA», en local; piezas puras en
+  `ai-fix.mjs`); reloj de avisos.
 - `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
   `mcp_activity_entity_writes` sobre la actividad del conector.
 - `server/migrations/named/por-aprobar/0002-note-before.mjs`: columna `approval_notes.before_preview` («Antes /

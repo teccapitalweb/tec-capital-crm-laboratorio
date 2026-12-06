@@ -1014,6 +1014,43 @@
   }
 }
 
+/* ---- «Corregir ahora con IA»: la propuesta sin guardar, con lo que cambiaría y sus tres botones ---- */
+
+.pa-propuesta {
+  --k-fill: var(--surface);
+
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-7);
+  border: 1px dashed var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--sky);
+  color: var(--ink);
+}
+
+.pa-propuesta__pedido,
+.pa-propuesta__nota {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pa-propuesta__globo {
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-block) var(--radius-block) var(--radius-block) var(--radius-1);
+  background: var(--surface);
+}
+
+.pa-propuesta__texto {
+  margin: 0;
+  font-size: var(--font-lg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /* ---- pie: los botones, siempre a la vista ---- */
 
 .pa-pie {

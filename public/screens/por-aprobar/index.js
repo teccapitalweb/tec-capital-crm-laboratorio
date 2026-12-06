@@ -28,6 +28,11 @@
  * una frase (la usaría, gana otra, lo contesta el catálogo…). Es una simulación del servidor: no manda nada, no guarda
  * nada y no consulta a la IA. El resultado vive en memoria y se olvida si el borrador cambia.
  *
+ * «Corregir ahora con IA»: al pedir un cambio, además de guardar la nota para Claude conectado, la IA del CRM puede
+ * proponer la nueva versión de una respuesta en ese momento. La propuesta NO se guarda sola: se enseña con su «Antes /
+ * Ahora» y la persona elige «Usar esta versión» (el borrador se corrige y sigue esperando su aprobación), «Otra versión»
+ * o «Descartar». Cada propuesta es una llamada a la IA y cuenta contra su tope mensual. Sólo aparece si la IA está activa.
+ *
  * Enlace directo: /crm#por-aprobar abre la pantalla y /crm#por-aprobar/<tipo>:<id> deja elegida esa tarjeta
  * (public/kit/deep-link.js abre la vista; aquí sólo se lee qué tarjeta).
  */
@@ -265,7 +270,7 @@ function avisos(item) {
  *
  * `grande` es la misma comparación en una ventana ancha: antes y ahora lado a lado, sin el botón de abrirla.
  */
-function queCambio(item, grande = false) {
+function queCambio(item, grande = false, propuesta = false) {
   const n = item.note;
   if (!n?.changedAfter || !n.before) return '';
   const ahora = { blocks: item.preview?.blocks || [], buttons: (item.preview?.buttons || []).map(String) };
@@ -274,7 +279,9 @@ function queCambio(item, grande = false) {
   const distintos = pares.filter(p => p.before !== p.after);
   const cambiaronBotones = antes.buttons.join('\n') !== ahora.buttons.join('\n');
   if (!distintos.length && !cambiaronBotones)
-    return html`<p class="pa-nota__estado">El mensaje quedó igual que cuando se escribió la nota: lo que cambió no se ve aquí.</p>`;
+    return propuesta
+      ? ''
+      : html`<p class="pa-nota__estado">El mensaje quedó igual que cuando se escribió la nota: lo que cambió no se ve aquí.</p>`;
 
   const largo = lado => pares.reduce((suma, p) => suma + (p[lado] || '').length, 0);
   const emojis = lado =>
@@ -316,8 +323,11 @@ function queCambio(item, grande = false) {
       !grande,
       () =>
         html`<div class="pa-diff__cabeza">
-          <p class="pa-rotulo">Qué cambió</p>
-          <button type="button" class="k-link pa-diff__abrir" data-do="ver-cambio">Ver en grande</button>
+          <p class="pa-rotulo">${propuesta ? 'Qué cambiaría' : 'Qué cambió'}</p>
+          ${when(
+            !propuesta,
+            () => html`<button type="button" class="k-link pa-diff__abrir" data-do="ver-cambio">Ver en grande</button>`,
+          )}
         </div>`,
     )}
     ${when(distintos.length, () => html`<p class="pa-diff__resumen">${lengthChange(largo('before'), largo('after'))}</p>`)}
@@ -435,6 +445,40 @@ function prueba(item, { uid, pregunta, probando, hecho }) {
   </section>`;
 }
 
+/**
+ * «Corregir ahora con IA»: la versión que propone la IA del CRM para una respuesta, con lo que cambiaría. Todavía no
+ * se guardó nada: la persona la usa, pide otra o la descarta. `p` es {token, answer, note}.
+ */
+function propuestaIA(item, p, { ocupado, corrigiendo }) {
+  // La misma comparación de «Antes / Ahora»: el antes es el borrador de hoy y el ahora, la propuesta.
+  const comparada = {
+    preview: { blocks: [{ label: '', text: p.answer }], buttons: [] },
+    note: { text: p.note, changedAfter: true, before: { blocks: item.preview?.blocks || [], buttons: [] } },
+  };
+  return html`<section class="pa-propuesta" aria-label="Propuesta de la IA">
+    <p class="pa-rotulo">Propuesta de la IA · todavía sin guardar</p>
+    <p class="pa-propuesta__pedido">Pediste: «${p.note}»</p>
+    <div class="pa-propuesta__globo">
+      <p class="pa-propuesta__texto">${p.answer}</p>
+    </div>
+    <p class="pa-propuesta__nota">
+      Si la usas, el borrador cambia a esta versión y sigue esperando tu aprobación. Nada se manda a los clientes.
+    </p>
+    <div class="k-actions">
+      <button type="button" class="k-btn k-btn--primary" data-do="usar-propuesta" ${attrs({ disabled: ocupado || corrigiendo })}>
+        Usar esta versión
+      </button>
+      <button type="button" class="k-btn" data-do="otra-propuesta" ${attrs({ disabled: ocupado || corrigiendo })}>
+        ${corrigiendo ? 'Corrigiendo…' : 'Otra versión'}
+      </button>
+      <button type="button" class="k-btn k-btn--ghost" data-do="descartar-propuesta" ${attrs({ disabled: ocupado || corrigiendo })}>
+        Descartar
+      </button>
+    </div>
+    ${queCambio(comparada, false, true)}
+  </section>`;
+}
+
 function notaDelEquipo(item, ocupado) {
   const n = item.note;
   if (!n) return '';
@@ -461,7 +505,7 @@ function notaDelEquipo(item, ocupado) {
   </section>`;
 }
 
-function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posicion, total, probar }) {
+function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posicion, total, probar, ia }) {
   const tipo = kinds.find(k => k.id === item.kind)?.label || item.kind;
   const campo = uid('nota');
   // Lo que hace el botón principal, dicho antes de tocarlo: el mismo texto de su confirmación (lo arma el servidor).
@@ -511,6 +555,7 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
           : muestra(item)
       }
       <div class="pa-lado">
+        ${when(ia.propuesta, () => propuestaIA(item, ia.propuesta, { ocupado, corrigiendo: ia.corrigiendo }))}
         ${when(cambioTrasNota, () => notaDelEquipo(item, ocupado))}
         ${when(
           conMuestra && item.summary && item.summary !== efecto,
@@ -576,9 +621,22 @@ function detalle(item, { kinds, ahora, ocupado, notaAbierta, borrador, uid, posi
             <textarea class="k-input pa-form__texto" id="${campo}" name="nota" rows="3" maxlength="${NOTE_MAX}" placeholder="Toca un cambio frecuente o escríbelo con tus palabras.">
 ${borrador}</textarea
             >
-            <p class="k-hint">No aprueba ni cambia nada: Claude la lee cuando le pidas seguir con esta marca.</p>
+            <p class="k-hint">
+              ${
+                item.fixable
+                  ? '«Guardar la nota» la deja para Claude conectado. «Corregir ahora con IA» te enseña la nueva versión aquí mismo y tú decides si se queda (usa la IA del CRM y cuenta en su tope mensual).'
+                  : 'No aprueba ni cambia nada: Claude la lee cuando le pidas seguir con esta marca.'
+              }
+            </p>
             <div class="k-actions">
-              <button type="submit" class="k-btn k-btn--primary" ${attrs({ disabled: ocupado })}>Guardar la nota</button>
+              ${when(
+                item.fixable,
+                () =>
+                  html`<button type="button" class="k-btn k-btn--primary pa-form__ia" data-do="corregir-ia" ${attrs({ disabled: ocupado || ia.corrigiendo })}>
+                    ${ia.corrigiendo ? 'Corrigiendo…' : 'Corregir ahora con IA'}
+                  </button>`,
+              )}
+              <button type="submit" class="k-btn ${item.fixable ? '' : 'k-btn--primary'}" ${attrs({ disabled: ocupado || ia.corrigiendo })}>Guardar la nota</button>
               <button type="button" class="k-btn k-btn--ghost" data-do="cerrar-nota">Cancelar</button>
             </div>
           </form>`,
@@ -650,6 +708,9 @@ export default {
     const preguntas = new Map();
     const pruebas = new Map();
     let probando = null;
+    // «Corregir ahora con IA»: la propuesta sin guardar de cada tarjeta y cuál se está pidiendo.
+    const propuestas = new Map();
+    let corrigiendo = null;
     const marca = ctx.brand && ctx.brand !== 'all' ? ctx.brand : '';
 
     render(
@@ -828,6 +889,11 @@ export default {
                   uid: ctx.uid,
                   posicion,
                   total: lista.length,
+                  ia: {
+                    corrigiendo: corrigiendo === item.key,
+                    // Una propuesta sólo vale para el texto que se le dio a la IA: si el borrador cambió, se olvida.
+                    propuesta: propuestas.get(item.key)?.stamp === item.stamp ? propuestas.get(item.key) : null,
+                  },
                   probar: {
                     pregunta: preguntas.get(item.key) ?? item.title,
                     probando: probando === item.key,
@@ -1054,6 +1120,53 @@ export default {
       }
     }
 
+    // Pide a la IA del CRM una versión nueva con lo que la persona escribió (o con el pedido de la propuesta que ya
+    // hay, para «Otra versión»). No guarda nada: la propuesta se enseña y la persona decide.
+    async function corregirConIA(pedido, otraDe = null) {
+      const item = actual();
+      if (!item?.fixable || corrigiendo || ocupado) return;
+      const texto = String(pedido || '').trim();
+      if (!texto) return ctx.toast('Escribe primero qué quieres cambiar.');
+      borradores.set(item.key, texto);
+      corrigiendo = item.key;
+      pintar();
+      try {
+        const r = await api.post(`/api/por-aprobar/knowledge/${item.id}/fix`, {
+          note: texto,
+          expectedRevision: Number(item.stamp),
+          again: otraDe,
+        });
+        if (!r.suggestion) return ctx.toast(r.detail || 'La IA no dejó una propuesta.');
+        propuestas.set(item.key, { ...r.suggestion, stamp: item.stamp });
+        if (elegida === item.key) notaAbierta = false;
+      } finally {
+        corrigiendo = null;
+        if (montado && datos) {
+          pintar();
+          root.querySelector('.pa-propuesta')?.scrollIntoView({ block: 'nearest' });
+          root.querySelector('[data-do="usar-propuesta"]')?.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    async function usarPropuesta() {
+      const item = actual();
+      const p = item && propuestas.get(item.key);
+      if (!p || ocupado) return;
+      ocupado = true;
+      pintar();
+      try {
+        await api.post(`/api/por-aprobar/knowledge/${item.id}/fix/apply`, { token: p.token });
+        borradores.delete(item.key);
+        ctx.toast('Listo: el borrador quedó con la versión nueva. Léelo y aprueba si te gusta.');
+      } finally {
+        // Se usó o ya no vale (cambió, caducó): en los dos casos la propuesta se quita.
+        propuestas.delete(item.key);
+        ocupado = false;
+        if (montado) await cargar();
+      }
+    }
+
     async function quitarNota(id) {
       if (ocupado) return;
       ocupado = true;
@@ -1156,6 +1269,16 @@ export default {
               pintar();
             },
             'quitar-nota': (_evento, boton) => quitarNota(boton.dataset.id),
+            'corregir-ia': () => corregirConIA(root.querySelector('.pa-form__texto')?.value),
+            'otra-propuesta': () => {
+              const p = propuestas.get(elegida);
+              return p ? corregirConIA(p.note, p.token) : null;
+            },
+            'usar-propuesta': () => usarPropuesta(),
+            'descartar-propuesta': () => {
+              propuestas.delete(elegida);
+              pintar();
+            },
             // «Antes / Ahora» en una ventana ancha, lado a lado. Sólo enseña: su único botón cierra.
             'ver-cambio': () => {
               const item = actual();

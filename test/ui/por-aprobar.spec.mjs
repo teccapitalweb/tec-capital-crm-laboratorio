@@ -402,3 +402,140 @@ test('por aprobar: probar una respuesta antes de aprobarla', async ({ page, base
   expect(fuera.ok(), await fuera.text()).toBe(true);
   watcher.done();
 });
+
+// «Corregir ahora con IA»: el servidor de estas pruebas no tiene IA (motor simulado), así que primero se comprueba
+// que la opción NO aparece; después se simula una IA activa interceptando las rutas en el navegador (la bandeja con
+// `fixable`, la propuesta y el uso), para ver la pantalla: la propuesta sin guardar con lo que cambiaría, «Otra
+// versión», «Descartar» y «Usar esta versión». Lo que hace el servidor de verdad se prueba en test/por-aprobar-ia.test.mjs.
+test('por aprobar: corregir ahora con IA enseña la propuesta y la persona decide', async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  const watcher = watch(page);
+  const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
+  const made = await page.request.post('/api/integrations/keys', {
+    headers: { Origin: baseURL },
+    data: { brandId: 'globalvet', name: 'Claude del corregir con IA', scopes: ['knowledge'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const creada = await made.json();
+  const token = creada.token;
+  const LARGA =
+    'Sí 🙌 La sede tiene un estacionamiento techado para bicicletas junto a la entrada principal. Sólo trae tu candado y avisa en recepción al llegar.';
+  const CORTA = 'Sí, hay estacionamiento techado para bicicletas junto a la entrada. Sólo trae tu candado.';
+  const OTRA = 'Claro: junto a la entrada hay un estacionamiento techado para bicicletas. Trae tu candado.';
+  const r = await page.request.post('/mcp', {
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    data: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'proponer_conocimiento',
+        arguments: { pregunta: `¿Dónde dejo mi bicicleta en la sede? (${tag})`, respuesta: LARGA, tema: 'general' },
+      },
+    },
+  });
+  const out = (await r.json()).result;
+  expect(out.isError, out.content[0].text).toBe(false);
+  const id = (out.structuredContent ?? JSON.parse(out.content[0].text)).entradaId;
+
+  // ---- sin IA: la nota es la de siempre y el botón no existe
+  await page.goto('/crm#por-aprobar/knowledge:' + id);
+  const tarjeta = page.locator('#page .pa .pa-detalle');
+  await tarjeta.getByRole('button', { name: 'Pedir cambio a Claude' }).click();
+  await expect(tarjeta.locator('[data-form="nota"]')).toContainText('No aprueba ni cambia nada');
+  await expect(tarjeta.locator('[data-do="corregir-ia"]')).toHaveCount(0);
+  await expect(tarjeta.getByRole('button', { name: 'Guardar la nota' })).toBeVisible();
+
+  // ---- con IA (simulada en el navegador)
+  const pedidos = [];
+  const usados = [];
+  await page.route(/\/api\/por-aprobar(\?.*)?$/, async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const item of data.items || []) if (item.kind === 'knowledge' && item.id === id) item.fixable = true;
+    await route.fulfill({ response, json: data });
+  });
+  await page.route(/\/api\/por-aprobar\/knowledge\/[^/]+\/fix$/, async route => {
+    const body = route.request().postDataJSON();
+    pedidos.push(body);
+    await route.fulfill({
+      json: {
+        suggestion: {
+          token: 'propuesta-' + pedidos.length,
+          answer: body.again ? OTRA : CORTA,
+          note: body.note,
+          revision: 1,
+          model: 'ia-de-la-prueba',
+        },
+      },
+    });
+  });
+  await page.route(/\/api\/por-aprobar\/knowledge\/[^/]+\/fix\/apply$/, async route => {
+    usados.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true, revision: 2 } });
+  });
+  // (la app quita el enlace directo de la dirección al abrir la tarjeta: se vuelve a entrar por él)
+  await page.goto('about:blank');
+  await page.goto('/crm#por-aprobar/knowledge:' + id);
+  await tarjeta.getByRole('button', { name: 'Pedir cambio a Claude' }).click();
+  await expect(tarjeta.locator('[data-form="nota"]')).toContainText(
+    '«Corregir ahora con IA» te enseña la nueva versión',
+  );
+  await tarjeta.getByRole('button', { name: 'Hazla más corta', exact: true }).click();
+  await expect(tarjeta.getByRole('button', { name: 'Guardar la nota' })).toBeVisible();
+  await tarjeta.getByRole('button', { name: 'Corregir ahora con IA' }).click();
+
+  // la propuesta: sin guardar, con lo que se pidió, el texto nuevo y lo que cambiaría
+  const propuesta = tarjeta.locator('.pa-propuesta');
+  await expect(propuesta).toContainText('Propuesta de la IA · todavía sin guardar');
+  await expect(propuesta).toContainText('Pediste: «Hazla más corta.»');
+  await expect(propuesta.locator('.pa-propuesta__texto')).toHaveText(CORTA);
+  await expect(propuesta).toContainText('Qué cambiaría');
+  await expect(propuesta).toContainText('sigue esperando tu aprobación');
+  await expect(tarjeta.locator('[data-form="nota"]')).toHaveCount(0);
+  await expect(propuesta.getByRole('button', { name: 'Usar esta versión' })).toBeFocused();
+  expect(pedidos[0]).toEqual({ note: 'Hazla más corta.', expectedRevision: 1, again: null });
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // «Otra versión» pide una distinta diciendo cuál ya se propuso
+  await propuesta.getByRole('button', { name: 'Otra versión' }).click();
+  await expect(propuesta.locator('.pa-propuesta__texto')).toHaveText(OTRA);
+  expect(pedidos[1]).toEqual({ note: 'Hazla más corta.', expectedRevision: 1, again: 'propuesta-1' });
+
+  // «Descartar» la quita sin tocar nada
+  await propuesta.getByRole('button', { name: 'Descartar' }).click();
+  await expect(propuesta).toHaveCount(0);
+  expect(usados).toEqual([]);
+
+  // y «Usar esta versión» manda sólo la propuesta elegida
+  await tarjeta.getByRole('button', { name: 'Pedir cambio a Claude' }).click();
+  await expect(tarjeta.locator('.pa-form__texto')).toHaveValue('Hazla más corta.');
+  await tarjeta.getByRole('button', { name: 'Corregir ahora con IA' }).click();
+  await propuesta.getByRole('button', { name: 'Usar esta versión' }).click();
+  await expect(page.getByText('Listo: el borrador quedó con la versión nueva')).toBeVisible();
+  await expect(propuesta).toHaveCount(0);
+  expect(usados).toEqual([{ token: 'propuesta-3' }]);
+
+  // se descarta para no dejarla a las otras pruebas (el servidor real no cambió: las rutas iban simuladas)
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const item = (await (await page.request.get('/api/por-aprobar')).json()).items.find(i => i.key === 'knowledge:' + id);
+  expect(item.stamp).toBe('1');
+  expect(item.fixable).toBe(false);
+  const descartar = item.actions.find(a => a.label === 'Descartar');
+  const fuera = await page.request.fetch(descartar.call.path, {
+    method: descartar.call.method,
+    headers: { Origin: baseURL },
+    data: descartar.call.body,
+  });
+  expect(fuera.ok(), await fuera.text()).toBe(true);
+  // y su llave se revoca: la marca admite 20 activas y las demás pruebas también crean las suyas
+  const revocada = await page.request.post(`/api/integrations/keys/${creada.key.id}/revoke`, {
+    headers: { Origin: baseURL },
+  });
+  expect(revocada.ok(), await revocada.text()).toBe(true);
+  watcher.done();
+});

@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { fromConnector } from '../../lib/connector-call.mjs';
 import { cleanName } from '../mcp-proposals/module.mjs';
 import { createRepo } from './repo.mjs';
+import { FIX_MAX_TOKENS, buildSystem, buildUser, cleanAnswer, problemOf } from './ai-fix.mjs';
 
 const DAY = 24 * 3600_000;
 const LIMIT = 100; // tarjetas por tipo: la pantalla es para decidir, no un archivo
@@ -34,6 +35,9 @@ const BEFORE_BLOCKS = 12;
 const BEFORE_MAX = 16_000;
 const NOTES_PER_MINUTE = 20;
 const TRIES_PER_MINUTE = 20;
+const FIXES_PER_MINUTE = 10; // cada una es una llamada a la IA
+const FIX_TTL = 30 * 60_000; // una propuesta sin usar se olvida a la media hora
+const FIX_KEEP = 200;
 const TRY_MAX = 500; // la pregunta de prueba: lo que un cliente escribiría en un mensaje
 const READS_PER_MINUTE = 60;
 const COUNTS_PER_MINUTE = 120;
@@ -102,6 +106,9 @@ export default {
     const now = () => Date.now();
     const can = (user, permission, brandId) => access.can(user, permission, brandId);
     const brandsOf = user => access.brandIds(user, 'inbox.view').filter(id => can(user, 'inbox.view', id));
+    // La IA del CRM (la misma de «Siguiente paso»): sólo cuenta si es Claude de verdad y tiene su clave.
+    const ai = () => host.services.aiProvider;
+    const aiReady = () => Boolean(ai()?.name === 'claude' && ai()?.configured);
     const emit = brandId => {
       try {
         host.realtime?.emit('por_aprobar.changed', { brandId, data: { brandId } });
@@ -144,6 +151,7 @@ export default {
       actions: [],
       noteable: NOTEABLE.includes(kind),
       tryable: false,
+      fixable: false,
       note: null,
     });
 
@@ -332,6 +340,7 @@ export default {
         problems: blocked ? ['Empieza con «Por completar»: falta escribir la respuesta antes de aprobarla.'] : [],
         stamp: String(row.revision),
         tryable: true, // «Probar antes de aprobar»: qué contestaría el asistente con esta respuesta aprobada
+        fixable: aiReady(), // «Corregir ahora con IA»: sólo si la IA del CRM está activa
         screen: { view: 'courses', label: 'Catálogo → Conocimiento' },
         actions: [
           {
@@ -525,6 +534,7 @@ export default {
         // La nota es un encargo al asistente: sólo la deja quien puede decidir sobre esa cosa.
         item.noteable = item.noteable && item.canDecide;
         item.tryable = item.tryable && item.canDecide;
+        item.fixable = item.fixable && item.canDecide;
         const n = notes.get(item.key);
         if (n) {
           const changedAfter = n.stamp !== item.stamp;
@@ -812,6 +822,114 @@ export default {
       };
     }
 
+    // ---- «Corregir ahora con IA»: la IA del CRM propone otra versión de una respuesta en borrador siguiendo lo que
+    // pide la persona. Proponer NO guarda nada (la propuesta vive en memoria, a nombre de quien la pidió); la persona la
+    // ve con su «Antes / Ahora» y, si la usa, el borrador se corrige en su lugar y sigue esperando su aprobación.
+    const fixes = new Map(); // token → { userId, id, brandId, revision, note, answer, model, at }
+    const forget = () => {
+      const limit = now() - FIX_TTL;
+      for (const [token, f] of fixes) if (f.at < limit) fixes.delete(token);
+      while (fixes.size > FIX_KEEP) fixes.delete(fixes.keys().next().value);
+    };
+    // El borrador, sólo para quien lo ve en su bandeja y lo puede aprobar; y en la revisión que la persona leyó.
+    const draftFor = (user, id, expectedRevision) => {
+      const row = user.role === 'admin' ? repo.knowledgeDraft(id) : null;
+      if (!row || !brandsOf(user).includes(row.brand_id))
+        throw fail(404, 'Eso ya no está pendiente.', { code: 'not_found' });
+      if (Number(expectedRevision) !== row.revision)
+        throw fail(409, 'Esta respuesta cambió mientras la veías: vuelve a abrirla.', { code: 'stale' });
+      return row;
+    };
+    async function suggestFix(user, id, input) {
+      host.rate('por-aprobar.fix:' + user.id, FIXES_PER_MINUTE);
+      const note = cleanNote(input?.note);
+      if (!note) throw fail(400, 'Escribe primero qué quieres cambiar.', { field: 'note' });
+      if (note.length > NOTE_MAX) throw fail(400, `La nota admite hasta ${NOTE_MAX} caracteres.`, { field: 'note' });
+      const row = draftFor(user, id, input?.expectedRevision);
+      if (!aiReady()) return { suggestion: null, detail: 'La IA del CRM no está activa aquí.' };
+      forget();
+      // «Otra versión»: la propuesta anterior de esta misma persona y respuesta, para pedir una distinta.
+      const again = typeof input?.again === 'string' ? fixes.get(input.again) : null;
+      const previous = again && again.userId === user.id && again.id === id ? again.answer : '';
+      // Llamada de red FUERA de cualquier transacción (regla del proyecto). act() respeta el tope mensual y lo registra.
+      let r;
+      try {
+        r = await ai().act({
+          system: buildSystem({ brandName: repo.brandName(row.brand_id) }),
+          messages: [
+            { role: 'user', content: buildUser({ question: row.question, answer: row.answer, note, previous }) },
+          ],
+          maxTokens: FIX_MAX_TOKENS,
+          kind: 'por-aprobar-fix',
+        });
+      } catch (e) {
+        console.error('por-aprobar: la IA no pudo corregir', e?.name || 'Error');
+        return { suggestion: null, detail: 'La IA no respondió. Inténtalo otra vez en un momento.' };
+      }
+      if (!r?.text)
+        return { suggestion: null, detail: r?.reason || 'La IA no dejó una respuesta.', budget: Boolean(r?.budget) };
+      const answer = cleanAnswer(r.text);
+      const problem = problemOf(answer, row.answer);
+      if (problem) return { suggestion: null, detail: problem + ' Inténtalo otra vez o cambia el pedido.' };
+      if (previous && input.again) fixes.delete(input.again);
+      const token = randomUUID();
+      fixes.set(token, {
+        userId: user.id,
+        id,
+        brandId: row.brand_id,
+        revision: row.revision,
+        note,
+        answer,
+        model: r.model,
+        at: now(),
+      });
+      audit(user, 'por_aprobar.ai_fix', id);
+      return { suggestion: { token, answer, note, revision: row.revision, model: r.model || null } };
+    }
+    async function applyFix(user, id, input) {
+      host.rate('por-aprobar.fix-apply:' + user.id, NOTES_PER_MINUTE);
+      forget();
+      const fix = typeof input?.token === 'string' ? fixes.get(input.token) : null;
+      if (!fix || fix.userId !== user.id || fix.id !== id)
+        throw fail(404, 'Esa propuesta ya no está: pídela otra vez.', { code: 'not_found' });
+      const row = draftFor(user, id, fix.revision);
+      // Cómo se ve hoy, para el «Antes / Ahora» de la nota (la misma vista de la bandeja).
+      const item = (await collect(user)).items.find(i => i.kind === 'knowledge' && i.id === id);
+      if (!item?.canDecide) throw fail(404, 'Eso ya no está pendiente.', { code: 'not_found' });
+      fixes.delete(input.token); // una propuesta se usa una sola vez
+      // Primero la corrección (con las reglas de siempre del conocimiento y la revisión que la persona vio)…
+      const saved = host.services.replies.reviseDraft(user, row.brand_id, {
+        entradaId: id,
+        revision: fix.revision,
+        answer: fix.answer,
+      });
+      // …y después la nota con lo que se pidió, sellada con la revisión anterior: así la tarjeta enseña qué cambió.
+      const t = now();
+      try {
+        host.transaction(db, () => {
+          repo.closeOpenNotesOf(t, user.id, row.brand_id, 'knowledge', id);
+          repo.insertNote(
+            randomUUID(),
+            row.brand_id,
+            'knowledge',
+            id,
+            cut(item.title, 200),
+            fix.note,
+            String(fix.revision),
+            user.id,
+            t,
+            null,
+            beforeOf(item),
+          );
+        });
+      } catch (e) {
+        console.error('por-aprobar: la corrección quedó, pero no su nota', e?.message);
+      }
+      audit(user, 'por_aprobar.ai_fix_apply', id);
+      emit(row.brand_id);
+      return { ok: true, revision: saved.revision };
+    }
+
     async function handle(req, res, path, user, url) {
       if (!path.startsWith('/api/por-aprobar')) return false;
       // Sólo personas: una petición con llave o ficha, o una del conector en el mismo proceso, no entra.
@@ -844,9 +962,15 @@ export default {
         json(res, 200, await tryKnowledge(user, t[1], await body(req)));
         return true;
       }
+      const f = path.match(new RegExp(`^/api/por-aprobar/knowledge/${UUID}/fix(/apply)?$`));
+      if (f && req.method === 'POST') {
+        const input = await body(req);
+        json(res, 200, f[2] ? await applyFix(user, f[1], input) : await suggestFix(user, f[1], input));
+        return true;
+      }
       throw fail(404, 'Ruta de «Por aprobar» no encontrada.', { code: 'not_found' });
     }
 
-    return { handle, collect, count, addNote, closeNote, tryKnowledge, forConnector, tick };
+    return { handle, collect, count, addNote, closeNote, tryKnowledge, suggestFix, applyFix, forConnector, tick };
   },
 };
