@@ -290,8 +290,10 @@ errores; servidor 937 de 937 y navegador 129 de 129 (corridas completas).
 
 ## «Probar antes de aprobar» (5 dic 2026)
 
-Cuarta de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama `feat/por-aprobar-probar`); **sin
-esquema nuevo**. Falta su «Sí, publicar».
+Cuarta de las cinco ideas, elegida por el dueño. **Publicado en `main` el 5 dic 2026** con su «Sí, publicar» (commit
+`2191906`; **sin esquema nuevo**; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/api/por-aprobar` 401, la ruta
+nueva de probar 401, `/mcp` 401 y la pantalla servida ya trae «Pruébala antes de aprobar»). Falta que el dueño lo pruebe
+con su sesión en una respuesta real.
 
 Qué resuelve: al aprobar una respuesta del conocimiento se confiaba en que el asistente la usaría cuando tocara, y a
 veces no era así (otra respuesta aprobada ganaba, o la pregunta la contesta el catálogo). Ahora la tarjeta de una
@@ -367,7 +369,7 @@ puntos, todos corregidos con su prueba donde aplica:
 
 - `server/modules/por-aprobar/` (`module.mjs`, `repo.mjs`): `GET /api/por-aprobar`, `GET /api/por-aprobar/count`,
   `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`,
-  `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar», en local); reloj de avisos.
+  `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar»); reloj de avisos.
 - `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
   `mcp_activity_entity_writes` sobre la actividad del conector.
 - `server/migrations/named/por-aprobar/0002-note-before.mjs`: columna `approval_notes.before_preview` («Antes /
