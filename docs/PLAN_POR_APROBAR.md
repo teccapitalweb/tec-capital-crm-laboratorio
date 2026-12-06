@@ -339,8 +339,9 @@ CRM local, también en celular y modo noche. `npm run check` sin errores; servid
 
 ## «Corregir ahora con IA» (5 dic 2026)
 
-Quinta y última de las cinco ideas, elegida por el dueño. **En local, sin publicar** (rama
-`feat/por-aprobar-ia-corrige`; **sin esquema nuevo**). Falta su «Sí, publicar».
+Quinta y última de las cinco ideas, elegida por el dueño. **Publicado en `main` el 5 dic 2026** con su «Sí, publicar»
+(commit `fd4fa14`; **sin esquema nuevo**; comprobado sin sesión: `/api/health` ok, `/crm` 200, `/api/por-aprobar` 401, las dos rutas nuevas 401, `/mcp` 401 y la pantalla servida ya trae «Corregir ahora con IA»).
+Falta verlo con la IA real: que el dueño lo pruebe con su sesión en una respuesta de verdad.
 
 Qué resuelve: hasta hoy, pedir un cambio era dejar una nota y esperar a que Claude conectado la leyera. Ahora, al
 escribir la nota de una **respuesta del conocimiento en borrador**, hay dos caminos:
@@ -438,7 +439,7 @@ puntos, todos corregidos con su prueba donde aplica:
 - `server/modules/por-aprobar/` (`module.mjs`, `repo.mjs`): `GET /api/por-aprobar`, `GET /api/por-aprobar/count`,
   `POST /api/por-aprobar/notes`, `POST /api/por-aprobar/notes/:id/close`,
   `POST /api/por-aprobar/knowledge/:id/try` («Probar antes de aprobar»),
-  `POST /api/por-aprobar/knowledge/:id/fix` y `…/fix/apply` («Corregir ahora con IA», en local; piezas puras en
+  `POST /api/por-aprobar/knowledge/:id/fix` y `…/fix/apply` («Corregir ahora con IA»; piezas puras en
   `ai-fix.mjs`); reloj de avisos.
 - `server/migrations/named/por-aprobar/0001-notes.mjs`: tabla `approval_notes` y el índice
   `mcp_activity_entity_writes` sobre la actividad del conector.
