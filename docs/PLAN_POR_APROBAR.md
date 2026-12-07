@@ -406,6 +406,38 @@ Comprobado a mano en un servidor local con una IA de mentira (computadora, celul
 servidor, 133/133 de navegador y `npm run check` sin errores. **Falta verlo con la
 IA real** (en producción responde Claude; el texto real puede tardar unos segundos).
 
+## La bandeja se pone al día sola (7 dic 2026)
+
+Rama local `fix/por-aprobar-en-vivo`. **Sin publicar**: espera el «Sí, publicar» del dueño. Sin esquema, rutas ni
+permisos nuevos.
+
+**El hueco.** Con la bandeja abierta, lo que el asistente dejaba o corregía por el conector no aparecía hasta recargar
+la página, y el contador del menú tampoco se movía. Las propuestas, las plantillas, las difusiones y los accesos sí
+avisaban en vivo; las **respuestas del conocimiento** (lo más frecuente: 12 de 13 pendientes el día que se midió) y los
+**nombres para la constancia** no, porque nacen y cambian en otros módulos que no anuncian nada.
+
+**Cómo se arregló.** Un segundo reloj del módulo, el **vigía** (`watch`, cada 3 s; 300 ms en pruebas), compara una
+firma barata por marca: cuántas respuestas en borrador hay, su último cambio y la suma de sus revisiones, y cuántos
+nombres de constancia pendientes hay con su último cambio (dos consultas con `GROUP BY`, sin armar tarjetas). Si la
+firma de una marca cambió, emite el aviso de siempre `por_aprobar.changed` con sólo el id de la marca, que llega
+únicamente a quien puede ver esa marca. La primera pasada tras arrancar sólo toma nota. Así se cubren todas las
+puertas de una vez (el conector, Catálogo → Conocimiento, el chat, otra pestaña) sin tocar el motor de respuestas.
+
+**En la pantalla.** Una recarga pedida por un aviso en vivo ya **no repinta si la lista llegó igual**: se compara lo
+recibido con lo que se ve (sin la hora del servidor). Eso evita el repintado de más cuando el aviso lo provocó la
+propia persona al decidir, y que un aviso sin cambios le mueva el lugar. Si esa recarga falla por la red, la pantalla
+se queda como estaba en vez de mostrar el error. El contador del menú se refresca con cualquier aviso, como antes.
+
+**Límites.** Tarda hasta 3 s (no es instantáneo). El aviso no dice qué cambió: la pantalla vuelve a pedir la lista. Los
+comprobantes siguen sin entrar en la bandeja, así que el vigía no los mira. Con una nota abierta o una decisión en
+curso la pantalla no recarga (regla anterior): lo nuevo aparece con el siguiente aviso o al cerrar la nota y volver.
+
+**Probado.** `test/por-aprobar-en-vivo.test.mjs` (servidor real y dos WebSocket: avisa al proponer, al corregir y al
+aprobar; calla si nada cambió; a quien no ve la marca no le llega) y `test/ui/por-aprobar.spec.mjs` («lo que deja el
+asistente aparece solo, sin recargar»: la fila nueva aparece, el contador sube, la tarjeta abierta sigue abierta y la
+página no se recargó; computadora y celular). Batería completa en la rama (7 dic 2026): 943 de 943 del servidor, 135
+de 135 de navegador y `npm run check` sin errores. No se probó a mano con sesión ni en producción.
+
 ## Contador, aviso y enlace directo
 
 - **Contador en el menú.** Una pantalla puede declarar `nav.badge` en su `screen.json` (una ruta GET propia que

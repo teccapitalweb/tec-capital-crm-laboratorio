@@ -242,6 +242,78 @@ test('por aprobar: aprobar varias con una sola confirmación', async ({ page, ba
   watcher.done();
 });
 
+// En vivo: con la bandeja abierta, el asistente deja otra respuesta por el conector. La fila nueva aparece sola (sin
+// recargar la página), el contador del menú sube y lo que la persona tenía abierto sigue ahí.
+test('por aprobar: lo que deja el asistente aparece solo, sin recargar', async ({ page, baseURL }, testInfo) => {
+  const watcher = watch(page);
+  const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
+  const made = await page.request.post('/api/integrations/keys', {
+    headers: { Origin: baseURL },
+    data: { brandId: 'globalvet', name: 'Claude en vivo de la bandeja', scopes: ['knowledge'] },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const creada = await made.json();
+  let n = 0;
+  const proponer = async (pregunta, respuesta) => {
+    const r = await page.request.post('/mcp', {
+      headers: { Authorization: 'Bearer ' + creada.token, 'Content-Type': 'application/json' },
+      data: {
+        jsonrpc: '2.0',
+        id: ++n,
+        method: 'tools/call',
+        params: { name: 'proponer_conocimiento', arguments: { pregunta, respuesta, tema: 'general' } },
+      },
+    });
+    const out = (await r.json()).result;
+    expect(out.isError, out.content[0].text).toBe(false);
+  };
+  const primera = `¿Hay lista de espera para el grupo? (${tag})`;
+  const nueva = `¿Entregan material de apoyo? (${tag})`;
+  await proponer(primera, 'Sí: escríbenos y te avisamos en cuanto se abra un lugar.');
+
+  await page.goto('/crm#por-aprobar');
+  const root = page.locator('#page .pa');
+  await root.locator('.pa-fila', { hasText: primera }).click();
+  const card = root.locator('.pa-detalle__tarjeta');
+  await expect(card.locator('.pa-titulo')).toContainText(primera);
+  await settled(page);
+  const antes = await total(page);
+  const entry = page.locator('.nav [data-view="por-aprobar"]');
+  await expect(entry.locator('[data-k-badge]')).toHaveText(antes > 99 ? '99+' : String(antes));
+  // una marca en la página: si se recargara entera, se perdería
+  await page.evaluate(() => (globalThis.__sinRecargar = true));
+
+  await proponer(nueva, 'Sí: cada sesión trae su material para descargar.');
+  // (en celular la tarjeta abierta tapa la lista: la fila está, aunque no se vea)
+  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(1, { timeout: 15_000 });
+  await expect(entry.locator('[data-k-badge]')).toHaveText(antes + 1 > 99 ? '99+' : String(antes + 1), {
+    timeout: 15_000,
+  });
+  // la tarjeta que estaba abierta sigue abierta y la página no se recargó
+  await expect(card.locator('.pa-titulo')).toContainText(primera);
+  expect(await page.evaluate(() => globalThis.__sinRecargar)).toBe(true);
+  await settled(page);
+  await expectNiebla(page, 'por-aprobar', testInfo);
+
+  // las dos se descartan y la llave se revoca, para no dejarlas a las otras pruebas; la bandeja abierta también se entera
+  const items = (await (await page.request.get('/api/por-aprobar')).json()).items;
+  for (const pregunta of [primera, nueva]) {
+    const descartar = items.find(i => i.title === pregunta).actions.find(a => a.label === 'Descartar');
+    const fuera = await page.request.fetch(descartar.call.path, {
+      method: descartar.call.method,
+      headers: { Origin: baseURL },
+      data: descartar.call.body,
+    });
+    expect(fuera.ok(), await fuera.text()).toBe(true);
+  }
+  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(0, { timeout: 15_000 });
+  const revocada = await page.request.post(`/api/integrations/keys/${creada.key.id}/revoke`, {
+    headers: { Origin: baseURL },
+  });
+  expect(revocada.ok(), await revocada.text()).toBe(true);
+  watcher.done();
+});
+
 // «Antes / Ahora»: una persona deja una nota en una respuesta, el asistente la corrige por el conector y la tarjeta
 // enseña cómo estaba y cómo quedó, con lo quitado tachado y lo nuevo subrayado.
 test('por aprobar: antes y ahora de lo que cambió después de la nota', async ({ page, baseURL }, testInfo) => {

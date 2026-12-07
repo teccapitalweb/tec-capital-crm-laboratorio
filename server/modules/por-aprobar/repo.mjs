@@ -157,5 +157,19 @@ export function createRepo(db) {
         .all(type, since),
     campaign: one("SELECT * FROM campaigns WHERE id=? AND kind='template'"),
     knowledgeDraftCount: one("SELECT count(*) n FROM knowledge_entries WHERE brand_id=? AND status='draft'"),
+
+    // ---- vigía: una firma barata, por marca, de lo pendiente que cambia en otros módulos sin avisar en vivo
+    knowledgeSignature: () =>
+      db
+        .prepare(
+          "SELECT brand_id,count(*) n,max(updated_at) m,sum(revision) r FROM knowledge_entries WHERE status='draft' GROUP BY brand_id",
+        )
+        .all(),
+    certNameSignature: () =>
+      db
+        .prepare(
+          "SELECT brand_id,count(*) n,max(updated_at) m FROM certificate_name_requests WHERE status='pending' AND requested_name!='' GROUP BY brand_id",
+        )
+        .all(),
   };
 }

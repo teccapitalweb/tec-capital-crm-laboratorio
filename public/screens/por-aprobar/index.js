@@ -908,14 +908,23 @@ export default {
       );
     }
 
-    async function cargar() {
+    // Lo mismo que ya se ve, sin contar la hora del servidor: para no repintar por un aviso que no cambió nada.
+    const firma = d => JSON.stringify({ ...d, now: 0 });
+
+    // `soloSiCambio`: la recarga la pidió un aviso en vivo; si la lista llegó igual, la pantalla no se toca (ni el
+    // lugar, ni lo que la persona está escribiendo).
+    async function cargar({ soloSiCambio = false } = {}) {
+      let nuevos;
       try {
-        datos = await api.get('/api/por-aprobar', marca ? { brand: marca } : undefined);
+        nuevos = await api.get('/api/por-aprobar', marca ? { brand: marca } : undefined);
       } catch (error) {
-        if (montado && !isAbort(error))
+        // Un aviso en vivo que no pudo traer la lista deja la pantalla como estaba.
+        if (montado && !isAbort(error) && !(soloSiCambio && datos))
           render(cuerpo, failure({ title: 'No se pudo cargar lo pendiente', error, retry: 'reintentar' }));
         return;
       }
+      if (soloSiCambio && datos && firma(nuevos) === firma(datos)) return;
+      datos = nuevos;
       if (montado) pintar();
     }
 
@@ -1365,7 +1374,7 @@ export default {
         // Varios avisos seguidos (un lote de Claude) piden la lista una sola vez; y nunca mientras se decide algo.
         clearTimeout(espera);
         espera = setTimeout(() => {
-          if (montado && !ocupado && !notaAbierta) cargar();
+          if (montado && !ocupado && !notaAbierta) cargar({ soloSiCambio: true });
         }, 400);
       },
     };

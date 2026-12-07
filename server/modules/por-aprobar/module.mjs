@@ -99,7 +99,11 @@ const cut = (text, max) => {
 export default {
   name: 'por-aprobar',
   // Avisar de lo nuevo que dejó el asistente y cerrar las notas de lo que ya se decidió.
-  timers: [{ name: 'avisos', everyMs: 60_000, testEveryMs: 1500, run: api => api.tick() }],
+  // El vigía avisa a la bandeja abierta y al contador cuando cambia lo que otros módulos no anuncian en vivo.
+  timers: [
+    { name: 'avisos', everyMs: 60_000, testEveryMs: 1500, run: api => api.tick() },
+    { name: 'vigia', everyMs: 3000, testEveryMs: 300, run: api => api.watch() },
+  ],
   create(host) {
     const { db, fail, json, body, access, audit } = host;
     const repo = createRepo(db);
@@ -767,6 +771,25 @@ export default {
       for (const n of repo.allOpenNotes()) if (!repo.stillPending(n.kind, n.entity_id)) repo.closeNote(t, null, n.id);
     }
 
+    // ---- vigía: las respuestas del conocimiento y los nombres para la constancia nacen y cambian en otros módulos
+    // (el asistente conectado, Catálogo → Conocimiento, el chat), que no avisan en vivo. Cada pocos segundos se compara
+    // una firma barata por marca (cuántos hay, el último cambio y la suma de revisiones); si cambió, se avisa a quien
+    // tiene la bandeja abierta y al contador del menú. La primera pasada sólo toma nota: no hay con qué comparar.
+    let seen = null;
+    function watch() {
+      const next = new Map();
+      for (const r of repo.knowledgeSignature()) next.set(r.brand_id, `k${r.n}:${r.m}:${r.r}`);
+      for (const r of repo.certNameSignature()) next.set(r.brand_id, `${next.get(r.brand_id) || ''}|c${r.n}:${r.m}`);
+      const changed = [];
+      if (seen) {
+        for (const [brandId, signature] of next) if (seen.get(brandId) !== signature) changed.push(brandId);
+        for (const brandId of seen.keys()) if (!next.has(brandId)) changed.push(brandId);
+      }
+      seen = next;
+      for (const brandId of changed) emit(brandId);
+      return changed;
+    }
+
     // ---- «Probar antes de aprobar»: qué contesta hoy el asistente a una pregunta y qué contestaría con el borrador
     // aprobado. Sólo simula: no guarda nada, no manda nada y no consulta a la IA (no gasta).
     const side = r => ({
@@ -971,6 +994,18 @@ export default {
       throw fail(404, 'Ruta de «Por aprobar» no encontrada.', { code: 'not_found' });
     }
 
-    return { handle, collect, count, addNote, closeNote, tryKnowledge, suggestFix, applyFix, forConnector, tick };
+    return {
+      handle,
+      collect,
+      count,
+      addNote,
+      closeNote,
+      tryKnowledge,
+      suggestFix,
+      applyFix,
+      forConnector,
+      tick,
+      watch,
+    };
   },
 };
