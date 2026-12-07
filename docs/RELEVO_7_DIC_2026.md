@@ -10,6 +10,31 @@ Producción está sana y al día en `main`, **incluido el bloque 3** (la conexi�
 mandó publicar el 7 dic 2026. No queda nada construido sin publicar; lo único pendiente del bloque es **usarlo** con una
 llave nueva.
 
+## Primero: recuérdale esto al dueño
+
+El dueño pidió expresamente (7 dic 2026) que quien retome **se lo recuerde**. En tu **primera respuesta** dile, corto
+y claro, lo que tiene pendiente, y vuelve a recordárselo al cerrar cada tarea mientras siga sin hacerse. Cuando lo
+haga, márcalo aquí como hecho (con la fecha) y sube el cambio.
+
+1. **Crear la llave de la conexión de empresa** (sin esto el bloque 3 no se puede usar; las llaves que ya tiene no
+   traen el permiso):
+   1. Entrar al CRM con su cuenta de administración → **Operación → Sistema → API** → crear una llave nueva.
+   2. Marcar **«EMPRESA: leer TODAS mis marcas»** y, junto con ella, los permisos de consulta que quiera usar
+      (aperturas, cifras, conversaciones, conocimiento…). Sin los de consulta, la llave ve las marcas pero no sus datos.
+   3. Darla de alta en Claude **él mismo**, en su terminal (la llave nunca se pega en el chat ni se guarda en un
+      repositorio). El comando está en [PLAN_MCP_CLAUDE.md](PLAN_MCP_CLAUDE.md) (`claude mcp add --transport http …`
+      con la cabecera `Authorization`); el nombre sugerido para la conexión es `crm-empresa`.
+   4. Avisarte. Entonces haces la **primera prueba real**: `marcas_de_la_empresa`, `que_cambio_hoy` y
+      `lanzamientos_de_la_semana`, le cuentas qué salió y lo anotas como verificado en
+      [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md) y [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md).
+   5. La llave **caduca a los 180 días**: anota la fecha en que se creó para recordarle renovarla.
+2. **Sus otros pendientes**, que también hay que recordarle (lista completa al final, en «Lo que sigue»): ver «Por
+   aprobar» actualizarse sola con su sesión en producción, probar «Corregir ahora con IA», decidir si GlobalVet acepta
+   pago directo con tarjeta, y la puerta de envíos, que sigue sin probarse contra Meta de verdad.
+3. **Preguntarle con qué seguimos.** Lo que toca es el bloque 4 («Neuronas»); no se empieza sin que él lo diga.
+
+Estado de estos recordatorios: **1, pendiente** (al 7 dic 2026 la llave no se ha creado) · **2, pendientes**.
+
 ## Qué hay en producción
 
 - Rama `main`, commit del código `5507213` (después sólo hay cambios de documentos), esquema `41+53.b41c6bbd`. Railway
