@@ -86,7 +86,10 @@ test('cifras: permiso propio, sólo lecturas y regla «menos de 3»', () => {
   const sales = INSIGHT_TOOLS.find(t => t.name === 'cifras_ventas').inputSchema;
   assert.equal(invalid(sales, { desde: '2026-01-01', hasta: '2026-01-31', agrupar: 'mes' }), null);
   assert.match(invalid(sales, { agrupar: 'hora' }), /sólo admite/);
-  assert.match(invalid(sales, { marca: 'odonteck' }), /Dato no reconocido: marca/);
+  // «marca» lo admite el esquema (conexión de empresa); que la llave pueda usarlo se decide al llamar
+  assert.equal(invalid(sales, { marca: 'odonteck' }), null);
+  assert.match(invalid(sales, { marca: 7 }), /marca/);
+  assert.match(invalid(sales, { empresa: 'odonteck' }), /Dato no reconocido: empresa/);
 });
 
 test('cifras de la marca de punta a punta: ventas, atención, recorridos, secuencias, difusiones, WhatsApp y preparar marca', async t => {

@@ -45,7 +45,7 @@ const ADMIN_PERMISSION = 'developer.keys.manage';
 // rato: la perdedora recibe invalid_grant sin revocar nada. Fuera de él, o con una ficha más vieja, se revoca todo.
 const REFRESH_GRACE_MS = 10_000;
 // Permisos que dejan ver datos personales: nunca vienen marcados.
-const PERSONAL = new Set(['contacts', 'conversations', 'orders']);
+const PERSONAL = new Set(['contacts', 'conversations', 'orders', 'company_read']);
 const PRECHECKED = ['editions'];
 
 const sha = v => createHash('sha256').update(String(v)).digest('hex');
@@ -124,10 +124,13 @@ export default {
       access.can(user, ADMIN_PERMISSION, brandId)
         ? MCP_SCOPES.filter(
             s =>
-              s !== 'consultora_drafts' ||
-              (user.role === 'admin' &&
-                access.can(user, 'automation.manage', { company: true }) &&
-                access.can(user, 'developer.keys.manage', { company: true })),
+              // leer todas las marcas: sólo quien administra la empresa
+              (s !== 'company_read' ||
+                (user.role === 'admin' && access.can(user, 'developer.keys.manage', { company: true }))) &&
+              (s !== 'consultora_drafts' ||
+                (user.role === 'admin' &&
+                  access.can(user, 'automation.manage', { company: true }) &&
+                  access.can(user, 'developer.keys.manage', { company: true }))),
           )
         : [];
     // Los permisos que siguen valiendo HOY de un permiso concedido: [] si la persona ya no puede nada en esa marca.

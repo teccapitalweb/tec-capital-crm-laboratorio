@@ -38,6 +38,8 @@ export const SCOPES = {
     'Ejecutar propuestas propias por MCP: publicar, aprobar o activar contenido y automatizaciones, sólo con confirmación explícita del cambio',
   consultora_drafts:
     'ADMINISTRACIÓN DE EMPRESA: crear consultoras, cargar, revisar, simular y corregir recorridos en BORRADOR entre marcas (excluye GlobalVet; no activa, asigna números, envía ni cobra)',
+  company_read:
+    'EMPRESA: leer TODAS mis marcas con esta conexión (qué cambió hoy, lanzamientos de la semana y las consultas con «marca»). No amplía lo que puede modificar; cada consulta sigue pidiendo su permiso',
   events: 'Eventos del negocio',
   orders: 'Pedidos (importes y estados)',
   contacts: 'Contactos (con teléfono y correo)',
@@ -83,6 +85,7 @@ export const SCOPE_KINDS = Object.freeze({
   catalog_write: 'write',
   automation_drafts: 'write',
   insights: 'read',
+  company_read: 'read',
   config_drafts: 'write',
   proposals: 'write',
   templates: 'read',
@@ -93,6 +96,9 @@ export const SCOPE_KINDS = Object.freeze({
 });
 // Permisos de escritura de la API v1: la llave que tenga alguno caduca siempre (180 días por omisión, 365 como máximo).
 export const API_WRITE_SCOPES = Object.freeze(['contacts_write', 'consent_write', 'messages_send_template']);
+// Permisos con los que una llave SIEMPRE caduca (180 días si no se dice): los que escriben por la API y el de empresa,
+// que alcanza todas las marcas de quien la creó.
+const mustExpire = scopes => scopes.some(s => API_WRITE_SCOPES.includes(s) || s === 'company_read');
 // Declarados y todavía sin ruta: no se pueden dar a una llave hasta que exista su ruta. Hoy ninguno.
 export const PLANNED_SCOPES = Object.freeze({});
 // Qué permiso (además de `events`) hace falta para ver el CONTENIDO de cada tipo de evento por la API de lectura. Sin él se entrega el sobre (tipo, marca, entidad,
@@ -388,8 +394,7 @@ export function createIntegrations({
       throw fail(409, 'Esta marca ya tiene ' + LIMITS.maxKeys + ' llaves activas. Revoca alguna.');
     // Caducidad: obligatoria si la llave escribe por la API (180 días si no se dice), opcional si sólo lee.
     let days = input.expiresInDays;
-    if (days === undefined || days === null || days === '')
-      days = scopes.some(s => API_WRITE_SCOPES.includes(s)) ? LIMITS.writeKeyDays : null;
+    if (days === undefined || days === null || days === '') days = mustExpire(scopes) ? LIMITS.writeKeyDays : null;
     else {
       days = Number(days);
       if (!Number.isInteger(days) || days < 1 || days > LIMITS.maxKeyDays)
@@ -502,7 +507,7 @@ export function createIntegrations({
     if (db.prepare('SELECT 1 FROM api_keys WHERE rotated_from=?').get(k.id))
       throw fail(409, 'Esta llave ya se rotó: usa la nueva.', { code: 'already_rotated' });
     const scopes = parse(k.scopes, []).filter(s => Object.hasOwn(SCOPES, s));
-    const life = scopes.some(s => API_WRITE_SCOPES.includes(s))
+    const life = mustExpire(scopes)
       ? LIMITS.writeKeyDays * DAY
       : k.expires_at !== null
         ? Math.max(DAY, k.expires_at - k.created_at)

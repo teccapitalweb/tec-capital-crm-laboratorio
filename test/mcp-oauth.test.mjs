@@ -920,7 +920,18 @@ test('conectar un asistente con un clic: descubrimiento, permiso, fichas, renova
   db.prepare("UPDATE users SET role='agent' WHERE id=?").run(agentId);
   assert.equal((await mcp(tb.access_token, 'ping')).status, 401, 'una asesora no puede tener asistentes conectados');
 
-  // ---- 12) «Asistentes conectados»: administración ve todo lo de sus marcas; los demás, lo suyo
+  // el permiso de empresa (docs/PLAN_CONEXION_EMPRESA.md) también se concede con un clic: sólo administración conecta,
+  // así que sólo ella lo puede dar; la conexión sigue siendo de una marca y además consulta las otras
+  const ge = await grant({ client: client.client_id, redirect: loop, scopes: ['editions', 'company_read'] });
+  const te = (await exchange(ge)).body;
+  assert.deepEqual((await tool(te.access_token, 'resumen')).permisos, ['company_read', 'editions']);
+  assert.ok((await tool(te.access_token, 'marcas_de_la_empresa')).marcas.some(b => b.id === 'odonteck'));
+  assert.equal((await tool(te.access_token, 'listar_cursos', { marca: 'OdonTeck' })).marcaConsultada.id, 'odonteck');
+  // quien conectó sin marcarlo no lo tiene
+  const plain = (await exchange(await grant({ client: client.client_id, redirect: loop, scopes: ['editions'] }))).body;
+  assert.match((await tool(plain.access_token, 'marcas_de_la_empresa')).error, /no tiene el permiso/);
+  assert.match((await tool(plain.access_token, 'listar_cursos', { marca: 'OdonTeck' })).error, /sólo ve su marca/);
+
   const adminList = await call(origin, '/api/mcp-oauth/connections', { cookie: admin });
   assert.equal(adminList.mcpUrl, RESOURCE);
   assert.equal(adminList.canSeeAll, true);

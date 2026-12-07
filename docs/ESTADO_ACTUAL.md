@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Conexión de empresa y «qué cambió hoy» · local, sin publicar (7 de diciembre de 2026)
+
+Rama `feat/conexion-empresa`; sin esquema nuevo ni pantalla; **no está en producción** hasta el «Sí, publicar» del dueño. Con el permiso «EMPRESA: leer TODAS mis marcas» (`company_read`) una conexión del conector consulta las otras marcas de quien la creó: `marca` en 31 herramientas de consulta, `marcas_de_la_empresa`, `que_cambio_hoy`, `lanzamientos_de_la_semana` y conversaciones por fecha. Nada que modifique cruza marcas. Detalle y garantías: [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md).
+
 ## Puerta única de envíos · publicada el 7 de diciembre de 2026
 
 Publicada en `d8a920d`; producción está en el esquema `41+53.b41c6bbd` (migración aditiva `send-gate/0001-gate`). Toda plantilla que sale por Meta —difusiones, secuencias, reactivación, avisos, «Enviar plantilla» y el resumen diario— cumple las mismas reglas en el punto único de salida: baja (también la que la persona fija en su propio WhatsApp), salud del número y de la cuenta, y tope por persona sumando todas las vías y marcas (2 promociones en 24 h, 6 en 7 días, 8 plantillas en 24 h; ajustables con `SEND_GATE_*`, `SEND_GATE=0` la apaga). Lo que se contesta dentro de las 24 horas no se frena. Sin pantalla nueva: se consulta por el conector (`salud_whatsapp`) y por `GET /api/send-gate`. Sin probar contra Meta de verdad. Detalle y límites: [PLAN_PUERTA_DE_ENVIOS.md](PLAN_PUERTA_DE_ENVIOS.md).
