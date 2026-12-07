@@ -531,8 +531,14 @@ test('catálogo por el conector: subir imágenes, proponer, aprobar en orden de 
       expectedRevision: f4.revision,
     },
   });
+  // Según quién llega primero, el reloj de mantenimiento ya la marcó («already_decided» con estado «stale») o la
+  // aprobación lo descubre («stale_proposal»). Las dos son correctas: no se ejecuta nada y queda obsoleta.
   const stale = await decide(approver, prop4.propuestaId, 'approve', 409);
-  assert.equal(stale.code, 'stale_proposal');
+  assert.ok(
+    stale.code === 'stale_proposal' || (stale.code === 'already_decided' && stale.details?.status === 'stale'),
+    JSON.stringify(stale),
+  );
+  assert.equal(db.prepare('SELECT status FROM mcp_proposals WHERE id=?').get(prop4.propuestaId).status, 'stale');
   assert.equal(flyerOf(f4.id).status, 'draft');
 
   // ================= archivar un curso: avisos con datos de la base, bloqueo por número de WhatsApp y permisos

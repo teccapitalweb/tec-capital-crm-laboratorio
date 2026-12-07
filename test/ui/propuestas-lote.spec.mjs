@@ -136,26 +136,34 @@ test('propuestas: aprobar por lote, con la imagen del curso y una que queda obso
   const before = (await tool('listar_reglas', {})).reglas.find(r => r.reglaId === rules[1].reglaId);
   await tool('actualizar_regla', { reglaId: rules[1].reglaId, revision: before.revision, titulo: rules[1].titulo });
 
+  // Según quién llega primero, el reloj de mantenimiento ya marcó obsoleta la de la regla 2 (la pantalla la saca de la
+  // selección y quedan cuatro) o lo descubre la aprobación (van las cinco y una vuelve como obsoleta). Las dos son
+  // correctas: la regla 2 no se enciende y su propuesta queda obsoleta.
   await go.click();
   const dialog = page.locator('.k-dialog');
-  await expect(dialog).toContainText('Aprobar 5 propuestas');
+  await expect(dialog).toContainText(/Aprobar [45] propuestas/);
   const rows = dialog.locator('.pp-confirma-lote__fila');
-  await expect(rows).toHaveCount(5);
+  const n = await rows.count();
+  expect([4, 5]).toContain(n);
+  const aTiempo = n === 5; // el mantenimiento no se adelantó
+  await expect(dialog).toContainText(`Aprobar ${n} propuestas`);
   // primero se publica la apertura; la imagen va después
   await expect(rows.first()).toContainText('Publicar la apertura');
   const order = await rows.locator('.pp-confirma__accion').allTextContents();
   expect(order.indexOf('Publicar la apertura')).toBeLessThan(order.indexOf('Aprobar la imagen del curso'));
-  for (const r of rules) await expect(dialog).toContainText(r.titulo);
-  await dialog.getByRole('button', { name: 'Aprobar 5' }).click();
+  for (const r of aTiempo ? rules : [rules[0], rules[2]]) await expect(dialog).toContainText(r.titulo);
+  await dialog.getByRole('button', { name: `Aprobar ${n}` }).click();
 
   const result = page.locator('#page .pp-resultado');
   await expect(result).toBeVisible();
-  await expect(result.locator('.pp-resultado__fila')).toHaveCount(5);
+  await expect(result.locator('.pp-resultado__fila')).toHaveCount(n);
   await expect(result.locator('.pp-resultado__fila[data-estado="aprobada"]')).toHaveCount(4);
-  const stale = result.locator('.pp-resultado__fila[data-estado="obsoleta"]');
-  await expect(stale).toHaveCount(1);
-  await expect(stale).toContainText(rules[1].titulo);
-  await expect(stale).toContainText('Cambió desde que se propuso');
+  if (aTiempo) {
+    const stale = result.locator('.pp-resultado__fila[data-estado="obsoleta"]');
+    await expect(stale).toHaveCount(1);
+    await expect(stale).toContainText(rules[1].titulo);
+    await expect(stale).toContainText('Cambió desde que se propuso');
+  }
   // las aprobadas pasan al historial
   for (const r of [rules[0], rules[2]])
     await expect(page.locator('#page .pp-historia', { hasText: r.titulo })).toContainText('Aprobada');

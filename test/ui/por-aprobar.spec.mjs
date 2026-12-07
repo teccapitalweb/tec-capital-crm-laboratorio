@@ -4,6 +4,14 @@ import { AUTH, expectNiebla, settled, watch } from './helpers.mjs';
 
 test.use({ storageState: AUTH.admin });
 
+// Las llaves que una prueba promete revocar se revocan aunque falle a medias: la marca admite 20 activas y una que se
+// queda viva tumba a las pruebas que siguen. Revocar dos veces no hace daño (la prueba que termina bien ya lo hizo).
+const porRevocar = [];
+test.afterEach(async ({ page, baseURL }) => {
+  for (const id of porRevocar.splice(0))
+    await page.request.post(`/api/integrations/keys/${id}/revoke`, { headers: { Origin: baseURL } }).catch(() => {});
+});
+
 // «Por aprobar» (docs/PLAN_POR_APROBAR.md): la bandeja única de lo que espera un visto bueno. Un asistente de mentira
 // (una llave de la API) deja una propuesta de encender una regla, con una nota que trae HTML, y una respuesta de
 // conocimiento en borrador. La prueba entra por el enlace directo /crm#por-aprobar, ve el contador del menú, abre la
@@ -242,9 +250,16 @@ test('por aprobar: aprobar varias con una sola confirmación', async ({ page, ba
   watcher.done();
 });
 
+// Cuánto se espera a que la bandeja se entere sola. Lo normal es menos de un segundo, pero la lista se pide cuando los
+// avisos en vivo callan 400 ms, y durante el minuto que sigue a un ensayo de difusión (lo deja otra prueba de esta misma
+// corrida) el servidor de pruebas avisa «broadcasts.changed» cada 100 ms: hasta que ese minuto pasa, la lista no se
+// pide. En producción ese reloj va cada segundo y no alcanza a retrasarla.
+const EN_VIVO = 75_000;
+
 // En vivo: con la bandeja abierta, el asistente deja otra respuesta por el conector. La fila nueva aparece sola (sin
 // recargar la página), el contador del menú sube y lo que la persona tenía abierto sigue ahí.
 test('por aprobar: lo que deja el asistente aparece solo, sin recargar', async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(2 * EN_VIVO + 30_000);
   const watcher = watch(page);
   const tag = `${testInfo.project.name}-${randomUUID().slice(0, 6)}`;
   const made = await page.request.post('/api/integrations/keys', {
@@ -253,6 +268,7 @@ test('por aprobar: lo que deja el asistente aparece solo, sin recargar', async (
   });
   expect(made.status(), await made.text()).toBe(201);
   const creada = await made.json();
+  porRevocar.push(creada.key.id);
   let n = 0;
   const proponer = async (pregunta, respuesta) => {
     const r = await page.request.post('/mcp', {
@@ -285,7 +301,7 @@ test('por aprobar: lo que deja el asistente aparece solo, sin recargar', async (
 
   await proponer(nueva, 'Sí: cada sesión trae su material para descargar.');
   // (en celular la tarjeta abierta tapa la lista: la fila está, aunque no se vea)
-  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(1, { timeout: 15_000 });
+  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(1, { timeout: EN_VIVO });
   await expect(entry.locator('[data-k-badge]')).toHaveText(antes + 1 > 99 ? '99+' : String(antes + 1), {
     timeout: 15_000,
   });
@@ -306,7 +322,7 @@ test('por aprobar: lo que deja el asistente aparece solo, sin recargar', async (
     });
     expect(fuera.ok(), await fuera.text()).toBe(true);
   }
-  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(0, { timeout: 15_000 });
+  await expect(root.locator('.pa-fila', { hasText: nueva })).toHaveCount(0, { timeout: EN_VIVO });
   const revocada = await page.request.post(`/api/integrations/keys/${creada.key.id}/revoke`, {
     headers: { Origin: baseURL },
   });
@@ -491,6 +507,7 @@ test('por aprobar: corregir ahora con IA enseña la propuesta y la persona decid
   });
   expect(made.status(), await made.text()).toBe(201);
   const creada = await made.json();
+  porRevocar.push(creada.key.id);
   const token = creada.token;
   const LARGA =
     'Sí 🙌 La sede tiene un estacionamiento techado para bicicletas junto a la entrada principal. Sólo trae tu candado y avisa en recepción al llegar.';
