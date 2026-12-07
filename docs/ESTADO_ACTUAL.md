@@ -1,5 +1,11 @@
 # Estado actual del CRM
 
+## Pruebas intermitentes corregidas · 7 de diciembre de 2026
+
+En `main` (commit `56d5e43`); **sólo pruebas, el producto no cambia** (sin esquema, rutas ni pantallas). Tras reinstalar el equipo de trabajo, tres corridas seguidas dejaron fallos que cambiaban de lugar; eran cuatro pruebas frágiles: `test/mcp-catalogo.test.mjs` y `test/ui/propuestas-lote.spec.mjs` (el reloj de mantenimiento de las propuestas puede marcar la obsoleta antes de que la persona apruebe: las dos órdenes son correctas), y `test/ui/por-aprobar.spec.mjs` (una llave que quedaba viva al fallar a medias llenaba el tope de 20 de la marca, y la espera de «aparece sola» era corta). Referencia al día: **servidor 949 de 949 y navegador 135 de 135**, con `npm run check` sin errores.
+
+**Pendiente pequeño que salió al diagnosticar (producto, sin tocar):** durante el minuto que sigue a un ensayo de difusión, `rehearse()` en `server/modules/broadcasts/module.mjs` avisa `broadcasts.changed` en cada pasada del emisor aunque nada haya cambiado (una vez por segundo en producción, cada 100 ms en pruebas). En pruebas eso deja sin pedir la lista de «Por aprobar» durante ese minuto, porque la pantalla espera 400 ms de silencio (`recargar()` en `public/screens/por-aprobar/index.js`); en producción no alcanza a retrasarla, pero las pantallas abiertas vuelven a pedir sus listas cada segundo. Arreglo propuesto: avisar sólo cuando algo cambió y que la bandeja no reinicie una espera ya en curso. Necesita el visto bueno del dueño por ser código del producto.
+
 ## Conexión de empresa y «qué cambió hoy» · publicada el 7 de diciembre de 2026
 
 En `main` (commit `5507213`); sin esquema nuevo ni pantalla; comprobado sin sesión (`/api/health` ok, `/crm` 200, `/mcp` 401, el permiso anunciado). **Falta usarlo con una conexión real:** las que existen no tienen el permiso; hay que crear una llave nueva. Con el permiso «EMPRESA: leer TODAS mis marcas» (`company_read`) una conexión del conector consulta las otras marcas de quien la creó: `marca` en 31 herramientas de consulta, `marcas_de_la_empresa`, `que_cambio_hoy`, `lanzamientos_de_la_semana` y conversaciones por fecha. Nada que modifique cruza marcas. Detalle y garantías: [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md).
