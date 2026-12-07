@@ -105,5 +105,12 @@ Las conexiones que ya existen no cambian: no tienen el permiso hasta que se cree
 - **Publicación (7 dic 2026):** comprobado sin sesión que `/api/health` sigue en el esquema `41+53.b41c6bbd`, `/crm`
   responde 200, `POST /mcp` sin llave responde 401 y el permiso `company_read` ya se anuncia en
   `/.well-known/oauth-protected-resource`.
-- **Falta:** usarlo con una conexión real en producción (crear una conexión con el permiso; las que existen no lo
-  tienen).
+- **Usado con una conexión real en producción (7 dic 2026):** el dueño creó la llave «CLAUDE EMPRESA» (marca de la
+  conexión: GlobalVet; caduca hacia el 5 jun 2027) y quedó dada de alta en Claude Code como `crm-empresa`. Primera
+  prueba, las tres con respuesta correcta: `marcas_de_la_empresa` listó las 13 marcas de quien la creó;
+  `que_cambio_hoy` recorrió todas (ese día sólo GlobalVet tuvo movimiento: 3 borradores nuevos de conocimiento; las
+  otras 12, sin cambios); y `lanzamientos_de_la_semana` devolvió 7 grupos de una marca, los 7 con pendientes (horario,
+  enlace del grupo y entrega de accesos). Sólo cifras y nombres de cursos, como dice el contrato. **Ojo:** la llave se
+  creó con todos los permisos, no sólo los de consulta; lo que modifica sigue sin cruzar marcas, pero conviene una de
+  sólo lectura (decisión del dueño).
+- **Falta:** usarla con `marca` en una consulta de otra consultora que ya tenga datos (hoy casi todas están vacías).

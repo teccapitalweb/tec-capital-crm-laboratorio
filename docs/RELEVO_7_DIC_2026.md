@@ -33,7 +33,9 @@ haga, márcalo aquí como hecho (con la fecha) y sube el cambio.
    pago directo con tarjeta, y la puerta de envíos, que sigue sin probarse contra Meta de verdad.
 3. **Preguntarle con qué seguimos.** Lo que toca es el bloque 4 («Neuronas»); no se empieza sin que él lo diga.
 
-Estado de estos recordatorios: **1, pendiente** (al 7 dic 2026 la llave no se ha creado) · **2, pendientes**.
+Estado de estos recordatorios: **1, hecho el 7 dic 2026** (llave «CLAUDE EMPRESA», conexión `crm-empresa` en Claude
+Code, primera prueba real correcta; caduca hacia el **5 jun 2027**: recordarle renovarla en mayo; se creó con todos los
+permisos y conviene cambiarla por una de sólo lectura) · **2, pendientes**.
 
 ## Qué hay en producción
 
@@ -65,7 +67,8 @@ Estado de estos recordatorios: **1, pendiente** (al 7 dic 2026 la llave no se ha
 - **Verificado el 7 dic 2026 antes de publicar:** `npm run check` sin errores, 949 de 949 pruebas del servidor y 135 de
   135 de navegador (`npm run test:ui`). Una revisión de seguridad independiente dejó ocho puntos, todos corregidos con su
   prueba (lista en el plan).
-- **No verificado:** el uso con una conexión real en producción (falta la llave nueva; ver «Para usarlo»).
+- **Verificado el 7 dic 2026 con una conexión real en producción** (`crm-empresa`): 13 marcas listadas, «qué cambió
+  hoy» y los lanzamientos de la semana con respuesta correcta; detalle en el plan.
 
 ### Para montar el proyecto en la instalación nueva
 
@@ -81,9 +84,9 @@ npm run test:ui
 
 Con Node.js 24. Las pruebas no necesitan `.env` ni llaves.
 
-### Para usarlo (pendiente del dueño)
+### Para usarlo (hecho el 7 dic 2026; así se repite al renovar la llave)
 
-Las conexiones que existen no tienen el permiso. El dueño crea una llave nueva en Operación → Sistema → API marcando
+Las conexiones anteriores no tienen el permiso. El dueño crea una llave nueva en Operación → Sistema → API marcando
 «EMPRESA: leer TODAS mis marcas» junto con los permisos de consulta (aperturas, cifras, conversaciones…) y la da de
 alta en Claude. Primera prueba: `marcas_de_la_empresa`, `que_cambio_hoy` y `lanzamientos_de_la_semana`. La llave caduca
 a los 180 días.
