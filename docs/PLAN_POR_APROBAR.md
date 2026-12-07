@@ -408,8 +408,9 @@ IA real** (en producción responde Claude; el texto real puede tardar unos segun
 
 ## La bandeja se pone al día sola (7 dic 2026)
 
-Rama local `fix/por-aprobar-en-vivo`. **Sin publicar**: espera el «Sí, publicar» del dueño. Sin esquema, rutas ni
-permisos nuevos.
+**Publicado en `main` el 7 dic 2026** con el «Sí, publicar» del dueño (commit `efc39c6`). Sin esquema, rutas ni
+permisos nuevos. Comprobado sin sesión tras el despliegue: `/api/health` ok (esquema `41+52.80d6257c`, el de siempre),
+`/crm` 200, `/api/por-aprobar` 401, `POST /mcp` 401 y la pantalla servida es idéntica byte a byte a la del commit.
 
 **El hueco.** Con la bandeja abierta, lo que el asistente dejaba o corregía por el conector no aparecía hasta recargar
 la página, y el contador del menú tampoco se movía. Las propuestas, las plantillas, las difusiones y los accesos sí
@@ -436,7 +437,8 @@ curso la pantalla no recarga (regla anterior): lo nuevo aparece con el siguiente
 aprobar; calla si nada cambió; a quien no ve la marca no le llega) y `test/ui/por-aprobar.spec.mjs` («lo que deja el
 asistente aparece solo, sin recargar»: la fila nueva aparece, el contador sube, la tarjeta abierta sigue abierta y la
 página no se recargó; computadora y celular). Batería completa en la rama (7 dic 2026): 943 de 943 del servidor, 135
-de 135 de navegador y `npm run check` sin errores. No se probó a mano con sesión ni en producción.
+de 135 de navegador y `npm run check` sin errores. Antes de publicar se repitieron las 943 del servidor y la revisión
+sobre el mismo commit. **Falta verlo con sesión en producción.**
 
 ## Contador, aviso y enlace directo
 
