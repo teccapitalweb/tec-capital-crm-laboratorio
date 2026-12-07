@@ -467,6 +467,6 @@ Una herramienta nueva de sólo lectura, `pendientes_de_visto_bueno` (permiso `pr
 
 **Descartar un borrador (publicado en `main` el 5 dic 2026, `8c7ca15`).** `moderar_conocimiento` (permiso `knowledge_review`) acepta `accion: "descartar"` para retirar un borrador que no se va a usar, con la revisión leída; antes sólo aprobaba un borrador o archivaba una respuesta vigente. El asistente aprueba o descarta sólo lo que la persona le pidió para esa respuesta. Pruebas en `test/mcp-conocimiento.test.mjs`.
 
-## Conexión de empresa · 7 dic 2026 (local, sin publicar)
+## Conexión de empresa · publicada en `main` el 7 dic 2026 (`5507213`)
 
 Permiso nuevo «EMPRESA: leer TODAS mis marcas» (`company_read`, lectura): la conexión sigue siendo de una marca y además consulta las otras de quien la creó, mientras esa persona administre la empresa. 31 herramientas de consulta aceptan `marca`; tres nuevas (`marcas_de_la_empresa`, `que_cambio_hoy`, `lanzamientos_de_la_semana`) y `listar_conversaciones` con `desde`, `hasta` y `pagina`. El conector anuncia 102 herramientas. Reglas, límites y verificación en [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md).

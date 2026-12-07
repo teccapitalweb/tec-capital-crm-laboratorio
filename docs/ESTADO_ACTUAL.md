@@ -1,8 +1,8 @@
 # Estado actual del CRM
 
-## Conexión de empresa y «qué cambió hoy» · local, sin publicar (7 de diciembre de 2026)
+## Conexión de empresa y «qué cambió hoy» · publicada el 7 de diciembre de 2026
 
-Rama `feat/conexion-empresa`; sin esquema nuevo ni pantalla; **no está en producción** hasta el «Sí, publicar» del dueño. Con el permiso «EMPRESA: leer TODAS mis marcas» (`company_read`) una conexión del conector consulta las otras marcas de quien la creó: `marca` en 31 herramientas de consulta, `marcas_de_la_empresa`, `que_cambio_hoy`, `lanzamientos_de_la_semana` y conversaciones por fecha. Nada que modifique cruza marcas. Detalle y garantías: [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md).
+En `main` (commit `5507213`); sin esquema nuevo ni pantalla; comprobado sin sesión (`/api/health` ok, `/crm` 200, `/mcp` 401, el permiso anunciado). **Falta usarlo con una conexión real:** las que existen no tienen el permiso; hay que crear una llave nueva. Con el permiso «EMPRESA: leer TODAS mis marcas» (`company_read`) una conexión del conector consulta las otras marcas de quien la creó: `marca` en 31 herramientas de consulta, `marcas_de_la_empresa`, `que_cambio_hoy`, `lanzamientos_de_la_semana` y conversaciones por fecha. Nada que modifique cruza marcas. Detalle y garantías: [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md).
 
 ## Puerta única de envíos · publicada el 7 de diciembre de 2026
 

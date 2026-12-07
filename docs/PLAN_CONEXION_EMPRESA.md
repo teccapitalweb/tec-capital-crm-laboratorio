@@ -1,6 +1,6 @@
 # Conexión de empresa y «qué cambió hoy»
 
-**Estado:** construido en la rama `feat/conexion-empresa`, **sin publicar** (falta el «Sí, publicar» del dueño). Sin
+**Estado:** **publicado en `main` el 7 dic 2026** (commit `5507213`, con el «Sí, publicar» del dueño). Sin
 esquema nuevo y sin pantalla nueva: sólo el conector de Claude. Bloque 3 del rumbo «IA y conector primero» (el 1 fue
 la bandeja «Por aprobar», el 2 la puerta única de envíos). El dueño lo pidió el 7 dic 2026 («Sí, bloque 3»).
 
@@ -102,4 +102,8 @@ Las conexiones que ya existen no cambian: no tienen el permiso hasta que se cree
   inscritos exactos, la caducidad y el resumen de otra marca que anunciaba cambios.
 - El conector anuncia 102 herramientas (`test/mcp.test.mjs`, `test/mcp-management.test.mjs`).
 - El 7 dic 2026, en la rama: `npm run check` sin errores, 949 de 949 pruebas del servidor y 135 de 135 de navegador.
-- **Falta:** usarlo con una conexión real en producción (tras publicar, crear una conexión con el permiso).
+- **Publicación (7 dic 2026):** comprobado sin sesión que `/api/health` sigue en el esquema `41+53.b41c6bbd`, `/crm`
+  responde 200, `POST /mcp` sin llave responde 401 y el permiso `company_read` ya se anuncia en
+  `/.well-known/oauth-protected-resource`.
+- **Falta:** usarlo con una conexión real en producción (crear una conexión con el permiso; las que existen no lo
+  tienen).

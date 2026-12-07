@@ -6,24 +6,30 @@ personas, y no deben añadirse.
 
 ## En una línea
 
-Producción está sana y al día en `main`. Hay **un bloque terminado y sin publicar** en la rama
-`feat/conexion-empresa` (la conexión de empresa del conector). Lo único que le falta es el **«Sí, publicar»** del dueño.
+Producción está sana y al día en `main`, **incluido el bloque 3** (la conexión de empresa del conector), que el dueño
+mandó publicar el 7 dic 2026. No queda nada construido sin publicar; lo único pendiente del bloque es **usarlo** con una
+llave nueva.
 
 ## Qué hay en producción
 
-- Rama `main`, commit `55b9bc2`, esquema `41+53.b41c6bbd`. Railway despliega `main` solo.
+- Rama `main`, commit del código `5507213` (después sólo hay cambios de documentos), esquema `41+53.b41c6bbd`. Railway
+  despliega `main` solo.
 - Publicado el 7 dic 2026:
   - «Por aprobar» se pone al día sola (`efc39c6`; [PLAN_POR_APROBAR.md](PLAN_POR_APROBAR.md)).
   - Puerta única de envíos (`d8a920d`, migración `send-gate/0001-gate`;
     [PLAN_PUERTA_DE_ENVIOS.md](PLAN_PUERTA_DE_ENVIOS.md)).
+  - Conexión de empresa y «qué cambió hoy» (`5507213`, sin esquema nuevo;
+    [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md)).
 - Comprobar sin sesión, antes y después de cualquier publicación:
   `https://crm-laboratorio-production.up.railway.app/api/health` (dice el esquema), `/crm` responde 200, y
   `POST /mcp` sin llave responde 401.
 
-## Lo que está a medias: bloque 3, «Conexión de empresa y qué cambió hoy»
+## Lo último publicado: bloque 3, «Conexión de empresa y qué cambió hoy»
 
-- **Rama:** `feat/conexion-empresa`, subida a GitHub. Sale de `main` (`55b9bc2`), así que publicarla es un avance
-  directo, sin mezclar nada.
+- **Publicado en `main` el 7 dic 2026** (commit `5507213`) con el «Sí, publicar» del dueño. La rama
+  `feat/conexion-empresa` quedó igual que `main`; el trabajo nuevo sale de `main`.
+- **Comprobado sin sesión tras publicar:** `/api/health` ok con el mismo esquema, `/crm` 200, `POST /mcp` 401 y el
+  permiso `company_read` anunciado en `/.well-known/oauth-protected-resource`.
 - **Qué hace y qué garantiza:** [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md). En corto: un permiso nuevo
   (`company_read`, «EMPRESA: leer TODAS mis marcas») con el que una conexión del conector, que sigue siendo de una
   marca, además **consulta** las otras marcas de quien la creó: `marca` en 31 herramientas de consulta,
@@ -31,17 +37,16 @@ Producción está sana y al día en `main`. Hay **un bloque terminado y sin publ
   modifique cruza marcas.
 - **Sin esquema nuevo y sin pantalla nueva.** Lo único visible es una casilla más de permiso al crear una llave
   (Operación → Sistema → API) y en la página de permiso de la conexión con un clic.
-- **Verificado el 7 dic 2026 en la rama:** `npm run check` sin errores, 949 de 949 pruebas del servidor y 135 de
+- **Verificado el 7 dic 2026 antes de publicar:** `npm run check` sin errores, 949 de 949 pruebas del servidor y 135 de
   135 de navegador (`npm run test:ui`). Una revisión de seguridad independiente dejó ocho puntos, todos corregidos con su
   prueba (lista en el plan).
-- **No verificado:** el uso con una conexión real en producción (no se puede hasta publicar).
+- **No verificado:** el uso con una conexión real en producción (falta la llave nueva; ver «Para usarlo»).
 
-### Para retomarlo
+### Para montar el proyecto en la instalación nueva
 
 ```sh
 git clone https://github.com/teccapitalweb/tec-capital-crm-laboratorio.git
 cd tec-capital-crm-laboratorio
-git switch feat/conexion-empresa
 npm ci --ignore-scripts
 npm run check
 npm test
@@ -51,20 +56,21 @@ npm run test:ui
 
 Con Node.js 24. Las pruebas no necesitan `.env` ni llaves.
 
-### Para publicarlo (sólo cuando el dueño escriba «Sí, publicar»)
+### Para usarlo (pendiente del dueño)
+
+Las conexiones que existen no tienen el permiso. El dueño crea una llave nueva en Operación → Sistema → API marcando
+«EMPRESA: leer TODAS mis marcas» junto con los permisos de consulta (aperturas, cifras, conversaciones…) y la da de
+alta en Claude. Primera prueba: `marcas_de_la_empresa`, `que_cambio_hoy` y `lanzamientos_de_la_semana`. La llave caduca
+a los 180 días.
+
+### Cómo se publica un bloque (para los que siguen; sólo cuando el dueño escriba «Sí, publicar»)
 
 1. `git fetch origin` y comprobar que `main` no se movió: `git merge-base --is-ancestor origin/main HEAD` debe
    terminar sin error. Si se movió, trae `main` a la rama, vuelve a correr todo y pregunta antes de seguir.
-2. `git push origin feat/conexion-empresa:main` (avance directo; nunca con `--force`).
-3. Esperar el despliegue y comprobar sin sesión: `/api/health` sigue en el esquema `41+53.b41c6bbd` (este bloque no lo
-   cambia), `/crm` 200, `POST /mcp` 401.
-4. Marcar el bloque como publicado, con el commit, en [PLAN_CONEXION_EMPRESA.md](PLAN_CONEXION_EMPRESA.md),
-   [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md), [PLAN_MCP_CLAUDE.md](PLAN_MCP_CLAUDE.md) y `CLAUDE.md` (índice 4I y la nota de
-   «Lo siguiente»), y subir ese cambio de documentos.
-5. Para **usarlo**: las conexiones que existen no tienen el permiso. El dueño crea una llave nueva en Operación →
-   Sistema → API marcando «EMPRESA: leer TODAS mis marcas» junto con los permisos de consulta (aperturas, cifras,
-   conversaciones…) y la da de alta en Claude. Primera prueba: `marcas_de_la_empresa`, `que_cambio_hoy` y
-   `lanzamientos_de_la_semana`. La llave caduca a los 180 días.
+2. `git push origin <rama>:main` (avance directo; nunca con `--force`).
+3. Esperar el despliegue y comprobar sin sesión: `/api/health` (dice el esquema), `/crm` 200, `POST /mcp` 401.
+4. Marcar el bloque como publicado, con el commit, en su plan, [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md) y `CLAUDE.md`
+   (índice y la nota de «Lo siguiente»), y subir ese cambio de documentos.
 
 ## Trabajo de otras sesiones que NO está en ninguna rama
 
@@ -109,8 +115,8 @@ Están completas en `CLAUDE.md`; las que más importan al retomar:
 
 ## Lo que sigue
 
-Rumbo «IA y conector primero» (el dueño pide las cosas a Claude y sólo aprueba en un lugar). Bloques 1 y 2 publicados,
-3 construido. Siguen, en este orden salvo que el dueño diga otra cosa:
+Rumbo «IA y conector primero» (el dueño pide las cosas a Claude y sólo aprueba en un lugar). Bloques 1, 2 y 3
+publicados. Siguen, en este orden salvo que el dueño diga otra cosa:
 
 4. **Neuronas:** la ficha completa del curso para la IA (docente, sesiones dadas y pendientes, modalidad, temario,
    cupo, promoción, tono), respuestas de la IA con botones y flyer, y el método de ventas del equipo como habilidades.
