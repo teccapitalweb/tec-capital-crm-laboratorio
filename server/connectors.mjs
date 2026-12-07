@@ -1580,16 +1580,61 @@ export function createConnectors({
   const useSendGate = fn => {
     sendGate = typeof fn === 'function' ? fn : null;
   };
+  // Reglas de envío (docs/PLAN_PUERTA_DE_ENVIOS.md): además del modo escucha, otros módulos añaden aquí lo que debe
+  // cumplir CUALQUIER envío a Meta, venga de donde venga (hoy, server/modules/send-gate: baja, salud del número y tope
+  // por persona de los mensajes que inicia el negocio). Cada regla es síncrona y sin red; lanza para que el envío no
+  // ocurra y puede devolver una función que se llama con el resultado ({ok, result} o {ok:false, error}). No se
+  // consultan al avisar «escribiendo».
+  const sendRules = [];
+  const addSendGate = fn => {
+    if (typeof fn !== 'function') throw new TypeError('La regla de envío debe ser una función.');
+    sendRules.push(fn);
+    return () => {
+      const i = sendRules.indexOf(fn);
+      if (i >= 0) sendRules.splice(i, 1);
+    };
+  };
   // Con varias cuentas la puerta va en el adaptador de CADA una (el que reparte llama a ese), así ningún camino la salta.
   for (const { adapter: meta, defaultNumber } of adapters.channel.meta.each()) {
     const send = meta.send;
     meta.send = async m => {
-      sendGate?.({
+      const facts = {
         from: String(m?.from || defaultNumber || '').trim(),
         to: m?.to ?? null,
         recipient: m?.recipient ?? null,
-      });
-      return send.call(meta, m);
+      };
+      sendGate?.(facts);
+      const after = [];
+      for (const rule of sendRules) {
+        const done = rule({
+          ...facts,
+          template: m?.template ? { name: m.template.name, language: m.template.language } : null,
+          messageId: m?.id ?? null,
+          // el mismo envío reintentado lleva la misma llave: una regla no lo cuenta dos veces
+          sendKey: m?.gateKey ? String(m.gateKey) : m?.id ? 'm:' + m.id : null,
+          conversationId: m?.conversationId ?? null,
+          brandId: m?.brandId ?? null,
+        });
+        if (typeof done === 'function') after.push(done);
+      }
+      const settle = outcome => {
+        for (const done of after) {
+          try {
+            done(outcome);
+          } catch (e) {
+            log.error('Send rule outcome failed:', e?.message);
+          }
+        }
+      };
+      let result;
+      try {
+        result = await send.call(meta, m);
+      } catch (error) {
+        settle({ ok: false, error });
+        throw error;
+      }
+      settle({ ok: true, result });
+      return result;
     };
     const typing = meta.typing;
     meta.typing = async m => {
@@ -2081,6 +2126,8 @@ export function createConnectors({
     adapters,
     useInbound,
     useSendGate,
+    addSendGate,
+    peerHash,
     metaLive,
     inbox,
     on,

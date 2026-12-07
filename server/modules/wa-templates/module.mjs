@@ -924,6 +924,27 @@ export default {
         };
       return null;
     }
+    // La puerta única de envíos (server/modules/send-gate): el mismo veredicto que se aplicará al salir, para avisar
+    // ANTES de guardar un mensaje que no va a salir (salud del número, tope por persona, baja desde WhatsApp).
+    function gateBlock(c, t) {
+      let gate = null;
+      try {
+        gate = host.module('send-gate');
+      } catch {
+        return null; // sin la puerta, como siempre
+      }
+      if (typeof gate?.check !== 'function') return null;
+      const verdict = gate.check({
+        from: c.wa_number,
+        to: c.wa_peer || null,
+        template: { name: t.name, language: t.language },
+        conversationId: c.id,
+        brandId: c.brand_id,
+      });
+      return verdict.ok
+        ? null
+        : { code: 'send_gate_' + verdict.code, reason: verdict.message.replace(/^No salió: /, 'No se puede enviar: ') };
+    }
     function chatTemplates(c, user) {
       crm.requireBrand(user, c.brand_id);
       if (!c.wa_number) return { templates: [] };
@@ -944,7 +965,7 @@ export default {
               header: def.header.type === 'none' ? null : def.header.type,
               buttons: def.buttons.map(b => b.text || 'Copiar código'),
               flagged: t.status === 'flagged',
-              blocked: consentBlock(c, t)?.reason || null,
+              blocked: (consentBlock(c, t) || gateBlock(c, t))?.reason || null,
             };
           }),
       };
@@ -999,7 +1020,7 @@ export default {
       if (!REF.test(clientRef)) throw fail(400, 'Referencia no válida.');
       const t = usableFor(c, input.templateId);
       if (!t) throw fail(404, 'Esa plantilla no está aprobada para esta marca.');
-      const block = consentBlock(c, t);
+      const block = consentBlock(c, t) || gateBlock(c, t);
       if (block) throw fail(409, block.reason, { code: block.code });
       const ref = user.id + ':' + clientRef;
       const existing = repo.messageByRef(ref);

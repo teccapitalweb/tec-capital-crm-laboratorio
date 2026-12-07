@@ -243,6 +243,15 @@ export function createContacts({
     persons
       ? persons.setConsentForContact(c, status, source, note, actor)
       : localConsent(c, status, source, note, actor);
+  // ¿La baja vigente de este contacto sólo consta porque la persona la fijó en su WhatsApp? (en su ficha, o
+  // proyectada desde la ficha de la misma persona en otra marca)
+  const WA_PREFERENCE = 'whatsapp_preference';
+  const fromWhatsApp = (c, current) =>
+    current.status === 'opted_out' &&
+    (current.source === WA_PREFERENCE ||
+      (current.source === 'person' &&
+        Boolean(c.persona_id) &&
+        db.prepare('SELECT consent_source s FROM persons WHERE id=?').get(c.persona_id)?.s === WA_PREFERENCE));
   function setConsent(user, contactId, input) {
     requireStaff(user);
     const c = contactOf(contactId, user),
@@ -251,8 +260,10 @@ export function createContacts({
     if (!STATUS.includes(status)) throw fail(400, 'Estado de consentimiento no válido.');
     return transaction(db, () => {
       const current = consentOf(c.id);
-      if (current.status === status) return { ...current, unchanged: true };
-      if (current.status === 'opted_out') {
+      // Una baja que sólo consta por WhatsApp se puede dejar asentada por el equipo: así «reanudar» ya no la levanta.
+      const reaffirm = status === 'opted_out' && fromWhatsApp(c, current);
+      if (current.status === status && !reaffirm) return { ...current, unchanged: true };
+      if (current.status === 'opted_out' && !reaffirm) {
         requireAdmin(user);
         if (note.length < 5)
           throw fail(
@@ -288,10 +299,50 @@ export function createContacts({
       .get(conversation.id);
     if (!link) return false;
     const c = db.prepare('SELECT * FROM contacts WHERE id=?').get(link.contact_id);
-    if (!c || consentOf(c.id).status === 'opted_out') return false;
+    if (!c) return false;
+    // Ya estaba de baja: nada que hacer, salvo que esa baja sólo conste por WhatsApp; entonces este pedido expreso la
+    // deja asentada como del cliente y «reanudar» en WhatsApp ya no la levanta.
+    const current = consentOf(c.id);
+    if (current.status === 'opted_out' && !fromWhatsApp(c, current)) return false;
     writeConsent(c, 'opted_out', 'customer_message', 'Mensaje del cliente: «' + text(messageText, 60) + '»', null);
     changed(c.brand_id);
     return true;
+  }
+  // Lo que la persona fijó en su propio WhatsApp («detener promociones» / «reanudar»; docs/PLAN_PUERTA_DE_ENVIOS.md).
+  // Componible: sin permisos ni transacción propia (la abre quien llama). `value`: 'stop' registra la baja como
+  // cualquier otra (cancela pasos pendientes y se proyecta a la persona); 'resume' sólo deshace una baja que vino de
+  // WhatsApp y deja a la persona como estaba antes de ella: nunca levanta una baja pedida por otra vía.
+  // Devuelve cuántos contactos cambiaron.
+  function recordPreference(contactIds, value) {
+    let count = 0;
+    const brands = new Set();
+    for (const id of new Set(contactIds)) {
+      const c = db.prepare('SELECT * FROM contacts WHERE id=?').get(id);
+      if (!c) continue;
+      const current = consentOf(c.id);
+      if (value === 'stop') {
+        if (current.status === 'opted_out') continue;
+        writeConsent(c, 'opted_out', WA_PREFERENCE, 'La persona detuvo las promociones desde su WhatsApp.', null);
+      } else if (value === 'resume') {
+        if (current.status !== 'opted_out' || current.source !== WA_PREFERENCE) continue;
+        const before = db
+          .prepare(
+            "SELECT status FROM contact_consent_events WHERE contact_id=? AND seq<(SELECT max(seq) FROM contact_consent_events WHERE contact_id=? AND source=? AND status='opted_out') ORDER BY seq DESC LIMIT 1",
+          )
+          .get(c.id, c.id, WA_PREFERENCE)?.status;
+        writeConsent(
+          c,
+          before === 'opted_in' ? 'opted_in' : 'unknown',
+          WA_PREFERENCE,
+          'La persona volvió a permitir las promociones desde su WhatsApp.',
+          null,
+        );
+      } else continue;
+      count++;
+      brands.add(c.brand_id);
+    }
+    for (const b of brands) changed(b);
+    return count;
   }
   const consentLabel = { unknown: 'sin_registro', opted_in: 'acepta', opted_out: 'no_desea' };
 
@@ -697,6 +748,7 @@ export function createContacts({
     handle,
     isOptOutText,
     recordInbound,
+    recordPreference,
     consentOf,
     setConsent,
     // Componibles (sin transacción ni permisos): importación de contactos y, después, la API de escritura.

@@ -142,7 +142,7 @@ export const INSIGHT_TOOLS = [
     scope: INSIGHTS_SCOPE,
     annotations: read('Salud de WhatsApp'),
     description:
-      'WhatsApp de la marca: estado y calidad de cada número, su límite de mensajes, plantillas por estado (y cuáles están rechazadas o en pausa), y el medidor de costos del mes: mensajes entregados por categoría y costo estimado. Sólo cifras.',
+      'WhatsApp de la marca: estado y calidad de cada número, su límite de mensajes, la puerta de envíos (reglas vigentes y cuántas plantillas frenó y por qué), plantillas por estado (y cuáles están rechazadas o en pausa), y el medidor de costos del mes: mensajes entregados por categoría y costo estimado. Sólo cifras.',
     inputSchema: obj({
       mes: { type: 'string', description: 'Mes del medidor de costos, AAAA-MM (por omisión, el actual).' },
     }),
@@ -784,6 +784,13 @@ export function createInsightTools({ db, module, actorOf }) {
         templates.push(...(page.templates || []));
         next = page.next;
       }
+      // La puerta única de envíos (docs/PLAN_PUERTA_DE_ENVIOS.md): reglas vigentes y qué frenó. Sólo cifras.
+      let gate = null;
+      try {
+        gate = routes.api('send-gate').summary?.(b) ?? null;
+      } catch {
+        gate = null; // sin el módulo, la salud se informa como siempre
+      }
       const mine = templates.filter(t => t.brandId === b);
       const byStatus = {};
       for (const t of mine) byStatus[t.status] = (byStatus[t.status] || 0) + 1;
@@ -807,8 +814,27 @@ export function createInsightTools({ db, module, actorOf }) {
           limite: 'Cuántas personas distintas puede iniciar el número en 24 horas, según Meta.',
           entregados: 'Mensajes entregados en el mes por categoría (marketing, utilidad, autenticación, servicio).',
           costo: 'Costo estimado con las tarifas registradas en el CRM; Meta factura aparte.',
+          puertaDeEnvios:
+            'Lo que debe cumplir toda plantilla antes de salir, venga de donde venga: baja, salud del número y tope por persona. «Frenadas» son las que no salieron por esas reglas.',
         },
         whatsappReal: Boolean(tpl.live),
+        puertaDeEnvios: gate
+          ? {
+              activa: gate.enabled,
+              reglas: gate.rules,
+              ultimas24h: {
+                plantillasQueSalieron: gate.day.passed,
+                frenadas: gate.day.blockedTotal,
+                porMotivo: gate.day.blocked.map(x => ({ motivo: x.label, categoria: x.category, veces: x.count })),
+              },
+              ultimos7dias: {
+                plantillasQueSalieron: gate.week.passed,
+                frenadas: gate.week.blockedTotal,
+                porMotivo: gate.week.blocked.map(x => ({ motivo: x.label, categoria: x.category, veces: x.count })),
+              },
+              personasQueDetuvieronPromocionesEnWhatsApp: gate.stoppedInWhatsApp,
+            }
+          : null,
         numeros: numbers.map(n => ({
           etiqueta: n.label,
           numeroVisible: n.displayPhone,

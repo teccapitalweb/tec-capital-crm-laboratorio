@@ -38,11 +38,15 @@ import * as copy from '../../reply-copy.mjs';
 import { transaction } from '../../database.mjs';
 import { safeError, withTimeout } from '../../app/leases.mjs';
 import { canonicalPhone } from '../../lib/identity-keys.mjs';
+import { isHealthStop } from '../../lib/send-policy.mjs';
 import { hasWrittenAmount } from '../../lib/variables.mjs';
 import { marketOf } from '../wa-costs/model.mjs';
 import { definitionOf } from '../wa-templates/definition.mjs';
 import { createSendGate } from './gate.mjs';
 import { createRepo } from './repo.mjs';
+
+// Con qué motivo se detiene una campaña cuando la puerta única de envíos frena por la salud (lo demás: número restringido).
+const GATE_STOPS = Object.freeze({ quality_low: 'quality_low', payment_missing: 'payment_problem' });
 import {
   AUDIENCE_REASON,
   BACKOFF_MS,
@@ -931,6 +935,7 @@ export default {
             from: job.campaign.wa_number,
             template,
             callback: callbackOf(job.id, job.attempt),
+            gateKey: 'bc:' + job.id, // un reintento del mismo destinatario no cuenta dos veces para el tope por persona
           }),
           SEND_TIMEOUT_MS,
         );
@@ -966,6 +971,16 @@ export default {
           return repo.failed(t, null, 'network', FAIL_KINDS.network, t, job.id);
         }
         if (e?.timeout || e?.transient || e?.network) return; // en duda: se queda «sending»; nunca se reenvía a ciegas
+        // La puerta única de envíos lo frenó (docs/PLAN_PUERTA_DE_ENVIOS.md). Por la salud del número o de la cuenta
+        // no es culpa de la persona: vuelve a la cola y la campaña se detiene con su motivo, como ante el mismo aviso
+        // de Meta. Por la baja o el tope por persona queda fallido con su motivo y no cuenta para la tasa de fallos.
+        if (e?.sendGate) {
+          if (isHealthStop(e.sendGate)) {
+            repo.requeue(1, t, null, null, t, job.id);
+            return stop(c, GATE_STOPS[e.sendGate] ?? 'number_restricted');
+          }
+          return repo.failed(t, null, 'gate', String(e.message || FAIL_KINDS.gate).slice(0, 200), t, job.id);
+        }
         if (e?.status === 503) {
           repo.requeue(1, t, null, null, t, job.id);
           return stop(c, 'whatsapp_off');

@@ -144,7 +144,7 @@ export function createRepo(db) {
     maxBatch: one('SELECT COALESCE(MAX(batch_no),0) n FROM campaign_recipients WHERE campaign_id=? AND enrolled=1'),
     // últimos resultados de la campaña para la tasa de fallos (sin los fallos que son de la persona)
     outcomes: all(
-      "SELECT state='failed' AND COALESCE(fail_code,0) NOT IN (131049,131026) bad FROM campaign_recipients WHERE campaign_id=? AND updated_at>=? AND state IN ('sent','delivered','read','failed') AND COALESCE(fail_kind,'')!='unconfirmed' ORDER BY updated_at DESC LIMIT 50",
+      "SELECT state='failed' AND COALESCE(fail_code,0) NOT IN (131049,131026) bad FROM campaign_recipients WHERE campaign_id=? AND updated_at>=? AND state IN ('sent','delivered','read','failed') AND COALESCE(fail_kind,'') NOT IN ('unconfirmed','gate') ORDER BY updated_at DESC LIMIT 50",
     ),
     since: one("SELECT max(created_at) at FROM campaign_events WHERE campaign_id=? AND kind IN ('launched','resumed')"),
     streak: all(

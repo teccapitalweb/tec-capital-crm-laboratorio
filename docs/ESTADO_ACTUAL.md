@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Puerta única de envíos · local, sin publicar (7 de diciembre de 2026)
+
+Rama `feat/puerta-envios`; esquema local `41+53.b41c6bbd` (migración aditiva `send-gate/0001-gate`). Toda plantilla que sale por Meta —difusiones, secuencias, reactivación, avisos, «Enviar plantilla» y el resumen diario— cumple las mismas reglas en el punto único de salida: baja (también la que la persona fija en su propio WhatsApp), salud del número y de la cuenta, y tope por persona sumando todas las vías y marcas (2 promociones en 24 h, 6 en 7 días, 8 plantillas en 24 h; ajustables con `SEND_GATE_*`, `SEND_GATE=0` la apaga). Lo que se contesta dentro de las 24 horas no se frena. Sin pantalla nueva: se consulta por el conector (`salud_whatsapp`) y por `GET /api/send-gate`. Sin probar contra Meta de verdad. Detalle y límites: [PLAN_PUERTA_DE_ENVIOS.md](PLAN_PUERTA_DE_ENVIOS.md). Producción sigue en `41+52.80d6257c`.
+
 ## Bandeja «Por aprobar» · publicada el 5 de diciembre de 2026
 
 Publicada en `83aebfc` (esquema `41+51.a6100ee8`); desde el 5 dic 2026, con «Antes / Ahora» (`b458a3b`), producción está en el esquema `41+52.80d6257c` (migración aditiva `por-aprobar/0002-note-before`). Atención → Por aprobar junta lo que espera un visto bueno en las marcas de la persona: comprobantes, propuestas del asistente, plantillas de WhatsApp, difusiones, nombres para la constancia y respuestas en borrador. Aprobar usa la ruta del módulo dueño, con su confirmación; las pantallas de siempre no cambian. Añade el contador del menú, «Pedir cambio a Claude», el enlace directo `/crm#por-aprobar` y la herramienta `pendientes_de_visto_bueno` del conector. Migración aditiva `por-aprobar/0001-notes`. Una difusión sólo se revisa aquí y se programa en Difusiones. Detalle y verificación en [PLAN_POR_APROBAR.md](PLAN_POR_APROBAR.md). El dueño la vio con sesión el 5 dic y su nota llegó al asistente por el conector. Falta probar el enlace desde la app de Claude normal.

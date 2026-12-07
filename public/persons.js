@@ -28,6 +28,7 @@ window.createPersonsUI = function ({
   const SOURCE = {
     staff: 'Registrado por el equipo',
     customer_message: 'Lo pidió el cliente por mensaje',
+    whatsapp_preference: 'Lo fijó el cliente en su WhatsApp',
     merge: 'Heredado de una fusión',
     person: 'Proyectado desde la persona',
     backfill: 'Relleno inicial',

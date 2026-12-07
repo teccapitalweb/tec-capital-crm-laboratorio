@@ -88,6 +88,7 @@ export const FAIL_KINDS = Object.freeze({
   network: 'No hubo conexión con Meta',
   retry_window_ended: 'Terminó el periodo de reintento',
   error: 'Error al preparar el envío',
+  gate: 'Frenado por la puerta de envíos',
 });
 
 // Códigos de Meta → qué hace el motor (apéndice B). `recipient`: failed | requeue (vuelve a la cola sin gastar el
