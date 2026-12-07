@@ -229,6 +229,8 @@ El health esperado de referencia:
 
 **Ensayo de restauración (en un entorno aislado):** crear un directorio nuevo, copiar ahí `laboratorio.sqlite` del respaldo más `uploads/` y `library/`, arrancar con `DATA_DIR` apuntando a él y un puerto libre (las migraciones se aplican solas), comprobar acceso, historial y descarga de archivos. Nunca restaurar sobre producción sin decidir qué hacer con los datos posteriores al respaldo.
 
+**Copias de «Empezar en limpio»:** cada limpieza de una marca (Ajustes → Empezar en limpio; [PLAN_EMPEZAR_EN_LIMPIO.md](PLAN_EMPEZAR_EN_LIMPIO.md)) guarda antes `backups/limpieza-<fecha>/` con `laboratorio.sqlite` (la base completa de un instante antes), `manifest.json` (marca, quién, qué se borró) y `uploads/` (los archivos de los chats borrados, movidos desde `uploads/`). Cada una se guarda al menos 14 días (después quedan las tres más recientes) y los respaldos automáticos no las rotan. Para rescatar algo, abrir esa copia con el ensayo de restauración de abajo; nunca encima de producción sin decidir qué pasa con lo posterior.
+
 **Puerta de CI en Railway:** activar «Wait for CI» en el servicio (no se puede fijar desde el repositorio).
 
 Material anterior del runbook:
