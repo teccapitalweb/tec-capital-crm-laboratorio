@@ -1,8 +1,8 @@
 # Estado actual del CRM
 
-## Puerta única de envíos · local, sin publicar (7 de diciembre de 2026)
+## Puerta única de envíos · publicada el 7 de diciembre de 2026
 
-Rama `feat/puerta-envios`; esquema local `41+53.b41c6bbd` (migración aditiva `send-gate/0001-gate`). Toda plantilla que sale por Meta —difusiones, secuencias, reactivación, avisos, «Enviar plantilla» y el resumen diario— cumple las mismas reglas en el punto único de salida: baja (también la que la persona fija en su propio WhatsApp), salud del número y de la cuenta, y tope por persona sumando todas las vías y marcas (2 promociones en 24 h, 6 en 7 días, 8 plantillas en 24 h; ajustables con `SEND_GATE_*`, `SEND_GATE=0` la apaga). Lo que se contesta dentro de las 24 horas no se frena. Sin pantalla nueva: se consulta por el conector (`salud_whatsapp`) y por `GET /api/send-gate`. Sin probar contra Meta de verdad. Detalle y límites: [PLAN_PUERTA_DE_ENVIOS.md](PLAN_PUERTA_DE_ENVIOS.md). Producción sigue en `41+52.80d6257c`.
+Publicada en `d8a920d`; producción está en el esquema `41+53.b41c6bbd` (migración aditiva `send-gate/0001-gate`). Toda plantilla que sale por Meta —difusiones, secuencias, reactivación, avisos, «Enviar plantilla» y el resumen diario— cumple las mismas reglas en el punto único de salida: baja (también la que la persona fija en su propio WhatsApp), salud del número y de la cuenta, y tope por persona sumando todas las vías y marcas (2 promociones en 24 h, 6 en 7 días, 8 plantillas en 24 h; ajustables con `SEND_GATE_*`, `SEND_GATE=0` la apaga). Lo que se contesta dentro de las 24 horas no se frena. Sin pantalla nueva: se consulta por el conector (`salud_whatsapp`) y por `GET /api/send-gate`. Sin probar contra Meta de verdad. Detalle y límites: [PLAN_PUERTA_DE_ENVIOS.md](PLAN_PUERTA_DE_ENVIOS.md).
 
 ## Bandeja «Por aprobar» · publicada el 5 de diciembre de 2026
 

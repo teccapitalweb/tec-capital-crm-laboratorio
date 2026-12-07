@@ -1,6 +1,6 @@
 # Puerta única de envíos
 
-**Estado:** rama local `feat/puerta-envios`. **Sin publicar**: espera el «Sí, publicar» del dueño. Migración con nombre
+**Estado:** **publicado en `main` el 7 dic 2026** con el «Sí, publicar» del dueño (commit `d8a920d`; comprobado sin sesión: `/api/health` ok con el esquema `41+53.b41c6bbd`, `/crm` 200, `/api/send-gate` 401, `/mcp` 401; y con el conector real de GlobalVet: `salud_whatsapp` ya trae `puertaDeEnvios` activa con sus reglas, 0 plantillas y 0 frenos, y el número con calidad verde). Migración con nombre
 `send-gate/0001-gate` (dos tablas propias, aditiva). Bloque 2 del rumbo «IA y conector primero» (el 1 fue la bandeja
 «Por aprobar»). El 7 dic 2026 el dueño dejó la elección del siguiente bloque a criterio de quien construye («la que
 tú creas conveniente»); se tomó éste porque es el requisito para encender cualquier envío automático en un número
