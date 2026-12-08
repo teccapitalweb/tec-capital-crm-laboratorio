@@ -605,6 +605,9 @@ export const unsupportedMedia = what =>
 // WhatsApp real: Meta entregó el mensaje sin su contenido (tipo «unsupported»). No se sabe qué decía: se pide por escrito.
 export const unreadableMessage =
   'Tu mensaje me llegó sin contenido y no lo pude leer. ¿Me lo escribes como texto, por favor? Así te respondo enseguida.';
+// La IA leyó un mensaje como «ya no me escriban» (docs/PLAN_IA_LEE_EL_MENSAJE.md): una lectura nunca da de baja; se dice cómo pedirla.
+export const optOutHint =
+  'Si ya no quieres recibir mensajes de nuestra parte, respóndeme sólo con la palabra BAJA y dejo de escribirte.';
 // Nota de voz transcrita que no se entendió (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): se pide repetir o escribir, sin adivinar.
 export const audioUnclear = name =>
   'Te escuché' +

@@ -205,7 +205,8 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
             id,
           );
         intencion = p.intent;
-        motivo = p.reason;
+        // El simulador no consulta a la IA: se dice cuando en el chat real la IA leería antes el mensaje.
+        motivo = p.reason + (p.needsReader ? ' En el chat real, antes de esta respuesta la IA leería el mensaje.' : '');
         derivaAlEquipo = Boolean(p.handoff);
         solicitariaPedido = Boolean(p.order);
         if (p.needsProvider) estado = 'requiere_ia';

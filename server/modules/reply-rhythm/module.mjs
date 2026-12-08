@@ -17,7 +17,7 @@ export function installRhythm(host, { env = process.env, defer = queueMicrotask 
           if (
             env.REPLY_TYPING_ENABLED !== '1' ||
             !rhythmNumberAllowed(env, c.wa_number) ||
-            !plan.needsProvider ||
+            !(plan.needsProvider || plan.needsReader) || // la IA va a redactar o a leer el mensaje: tarda un momento
             plan.mode !== 'autonomous' ||
             !c.wa_number ||
             !m.provider_ref

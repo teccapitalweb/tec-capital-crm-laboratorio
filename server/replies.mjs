@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { transaction } from './database.mjs';
-import { normalize, bestMatch, validateDraft, tokens, stem } from './ai-provider.mjs';
+import { normalize, bestMatch, validateDraft, tokens, stem, linkKeys } from './ai-provider.mjs';
+import { redactContact } from './lib/redact.mjs';
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { isOpen, openingLabel } from './service-hours.mjs';
 import { priorTurns, replyContext } from './lib/reply-context.mjs';
@@ -337,6 +338,140 @@ const PATTERNS = [
   ],
 ];
 
+// ---- La IA lee el mensaje que las reglas no entendieron (docs/PLAN_IA_LEE_EL_MENSAJE.md) ----
+// Lista CERRADA de lo que la IA puede decir que la persona quiso. Cada clave trae la frase con la que el motor vuelve a
+// armar la respuesta («say»): la frase debe caer en la regla correcta (test/ia-lee-el-mensaje.test.mjs lo comprueba).
+// La CLAVE acota lo que puede pasar, no sólo la frase:
+//  · «may»: lo único que esa lectura puede provocar además de contestar («order» = armar el pedido, «handoff» = pasar a una
+//    persona). Sin «may», la lectura sólo puede terminar en una respuesta. Ninguna lectura cambia la conversación de curso.
+//  · «strict»: las claves con efecto piden más confianza (READ_STRICT).
+//  · «free»: «sí» y «no» se leen contra el último mensaje del asistente, así que su intención final no es fija.
+//  · «restate»: sólo aquí se usa la pregunta bien escrita por la IA (conserva el tema que la persona mencionó).
+// «otra» no trae frase: se usa la pregunta bien escrita, sólo para buscar en el conocimiento aprobado. «baja» tampoco:
+// una lectura NUNCA da de baja; se le dice a la persona cómo pedirla.
+export const READ_KEYS = [
+  {
+    key: 'inscribirse',
+    say: 'Quiero inscribirme',
+    hint: 'decide inscribirse, apartar su lugar o comprar el curso (no si sólo lo está pensando)',
+    may: ['order', 'handoff'],
+    strict: true,
+  },
+  { key: 'precio', say: '¿Cuál es el precio?', hint: 'pregunta cuánto cuesta o si hay promoción' },
+  {
+    key: 'fechas',
+    say: '¿Qué fechas y horario tiene?',
+    hint: 'cuándo empieza, qué días, a qué hora o quién lo imparte',
+  },
+  { key: 'temario', say: '¿Cuál es el temario?', hint: 'qué temas se ven o de qué trata' },
+  { key: 'duracion', say: '¿Cuánto dura el curso?', hint: 'cuánto dura o cuántas sesiones son' },
+  {
+    key: 'modalidad',
+    say: '¿Es en línea o presencial?',
+    hint: 'si es en línea o presencial, dónde es o por qué plataforma',
+  },
+  { key: 'grabacion', say: '¿Las clases quedan grabadas?', hint: 'si puede verlo después o si queda grabado' },
+  { key: 'certificado', say: '¿Entregan constancia?', hint: 'constancia, certificado, diploma o su validez' },
+  {
+    key: 'requisitos',
+    say: '¿Cuáles son los requisitos?',
+    hint: 'a quién va dirigido, qué necesita o si le sirve sin ser del área',
+  },
+  { key: 'cupo', say: '¿Todavía hay lugares?', hint: 'si todavía hay lugar o si aún puede entrar' },
+  {
+    key: 'cursos',
+    say: '¿Qué otros cursos tienen?',
+    hint: 'pide otros cursos, o uno de cierto tema o especie',
+    restate: true,
+  },
+  {
+    key: 'como_pagar',
+    say: '¿Cómo puedo pagar?',
+    hint: 'formas de pago, a qué cuenta depositar o cómo se paga',
+  },
+  {
+    key: 'ya_pague',
+    say: 'Ya realicé el pago',
+    hint: 'afirma que YA pagó o que ya mandó su comprobante (no si dice que va a pagar)',
+    may: ['handoff'],
+    strict: true,
+  },
+  {
+    key: 'persona',
+    say: 'Quiero hablar con un asesor',
+    hint: 'pide que lo atienda una persona',
+    may: ['handoff'],
+    strict: true,
+  },
+  {
+    key: 'queja',
+    say: 'Tengo una queja',
+    hint: 'está molesto, reclama o pide que le devuelvan su dinero',
+    may: ['handoff'],
+    strict: true,
+  },
+  { key: 'info', say: 'Quiero información', hint: 'saluda o pide información en general' },
+  { key: 'caro', say: 'Está caro', hint: 'dice que es caro o que no le alcanza' },
+  { key: 'luego', say: 'Lo voy a pensar', hint: 'lo va a pensar o avisa después' },
+  {
+    key: 'si',
+    say: 'Sí',
+    hint: 'acepta lo que el asistente le acaba de proponer en su último mensaje',
+    may: ['order', 'handoff'],
+    strict: true,
+    free: true,
+  },
+  {
+    key: 'no',
+    say: 'No, gracias',
+    hint: 'rechaza lo que se le propuso o dice que el curso ya no le interesa (si pide que no le escriban más, es «baja»)',
+    strict: true,
+    free: true,
+  },
+  {
+    key: 'baja',
+    say: null,
+    hint: 'pide que ya no le escriban, que lo quiten de la lista o no recibir más mensajes',
+  },
+  { key: 'gracias', say: 'Gracias', hint: 'sólo agradece o se despide' },
+  { key: 'otra', say: null, hint: 'una pregunta de verdad sobre el curso que no es ninguna de las anteriores' },
+  {
+    key: 'nada',
+    say: null,
+    hint: 'no pregunta ni pide nada: un dato suelto, un nombre, algo sin sentido o un tema ajeno a los cursos',
+  },
+];
+const READ_MIN = 0.6; // confianza mínima de la lectura
+const READ_STRICT = 0.85; // …y la de las claves que pueden armar un pedido o pasar a una persona
+const READ_MARK = 'La IA leyó el mensaje'; // así empieza la nota en la bitácora; con ella se cuentan las lecturas de un chat
+// Lo que una lectura de la IA nunca decide por la persona: la baja y guardar datos para la constancia.
+const READ_DENY = ['opt_out', 'cert_data'];
+// Con «otra», la pregunta reescrita sólo puede acabar en una respuesta informativa (catálogo o conocimiento aprobado).
+const READ_INFO = [
+  'price',
+  'schedule',
+  'syllabus',
+  'duration',
+  'modality',
+  'recording',
+  'certificate',
+  'requirements',
+  'seats',
+  'courses',
+];
+// ¿Vale la pena leerlo? Algo con palabras; no un número, un emoji o un texto enorme.
+const readable = raw => {
+  const t = normalize(raw).replace(/\s+/g, ' ').trim();
+  return t.length >= 3 && t.length <= 600 && /[a-zñ]{3,}/.test(t);
+};
+// La pregunta reescrita por la IA, sólo si es corta y no trae contactos, enlaces ni números largos.
+const restatement = q => {
+  const t = redactContact(String(q || ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return !t || t.length > 200 || linkKeys(t).length || /\d{5,}/.test(t) || /[<>{}]/.test(t) ? null : t;
+};
+
 // La intención de un mensaje según las reglas, sin base de datos (la baja «opt_out» la decide classify(), que sí la
 // tiene). La usan classify() y las herramientas que miden el banco de frases.
 export function classifyText(raw, { skip = [] } = {}) {
@@ -370,6 +505,15 @@ export function createReplies({
   env = process.env,
 }) {
   const TOP_K = Math.max(1, Math.min(20, Number(env.AI_KB_TOP_K) || 6)); // entradas de conocimiento que recibe la IA por llamada
+  // Lecturas de la IA (docs/PLAN_IA_LEE_EL_MENSAJE.md): cuántas por conversación en 24 horas (AI_READ_MAX_PER_CHAT; 0 las apaga).
+  const READ_CAP =
+    env.AI_READ_MAX_PER_CHAT === undefined || env.AI_READ_MAX_PER_CHAT === ''
+      ? 5
+      : Math.max(0, Math.min(50, Math.floor(Number(env.AI_READ_MAX_PER_CHAT)) || 0));
+  const recentReads = id =>
+    db
+      .prepare('SELECT count(*) n FROM reply_log WHERE conversation_id=? AND created_at>? AND reason LIKE ?')
+      .get(id, now() - 86400000, '%' + READ_MARK + '%').n;
   const defaults = brandId => ({
     brand_id: brandId,
     mode: 'templates',
@@ -2106,6 +2250,21 @@ export function createReplies({
       out.needsProvider = false;
       out.reason += ' (El proveedor de IA sólo se usa en modo autónomo.)';
     }
+    // Nadie lo entendió (ni las reglas ni el conocimiento): antes de ofrecer opciones o una persona, la IA LEE el mensaje
+    // y dice qué quiso decir; con eso se vuelve a armar la respuesta (reread). docs/PLAN_IA_LEE_EL_MENSAJE.md
+    if (
+      out.miss &&
+      intent === 'unknown' &&
+      !out.needsProvider &&
+      s.provider_enabled &&
+      ['autonomous', 'suggest'].includes(out.mode) &&
+      !opts?.reread &&
+      !routed?.course &&
+      readable(trigger.text) &&
+      READ_CAP > 0 &&
+      recentReads(c.id) < READ_CAP
+    )
+      out.needsReader = true;
     const flowStep = o => {
       if (!flow || o.miss === 'offer' || o.noFlow) return; // la propuesta de pasar con una persona lleva sus propios botones y no mueve el recorrido
       if (o.handoff || forced === 'enroll' || forced === 'human' || intent === 'opt_out') {
@@ -2399,6 +2558,112 @@ export function createReplies({
     };
   }
 
+  // ---- La IA lee el mensaje que nadie entendió (docs/PLAN_IA_LEE_EL_MENSAJE.md) ----
+  // readMessage() llama al proveedor FUERA de cualquier transacción; reread() es síncrono y no escribe: vuelve a armar el
+  // plan como si la persona hubiera escrito la frase de la clave (o su pregunta bien escrita). La IA nunca pone datos: la
+  // respuesta sale del catálogo o del conocimiento aprobado, como siempre.
+  async function readMessage(c, trigger, p) {
+    if (!p?.needsReader || typeof provider.read !== 'function') return null;
+    // Pase lo que pase aquí, la respuesta que ya estaba lista sale igual: una lectura fallida nunca deja a nadie sin contestar.
+    try {
+      let brand = null,
+        course = null;
+      try {
+        const ctx = catalogue.info(p.course?.courseId || c.course_id, p.course?.editionId || c.edition_id);
+        brand = ctx.brand;
+        course = ctx.course;
+      } catch {
+        brand = db.prepare('SELECT name FROM brands WHERE id=?').get(c.brand_id) || null;
+      }
+      return await provider.read({
+        brand,
+        course,
+        question: trigger.text,
+        // el mismo mensaje contra el que el motor lee un «sí» o un «no»
+        lastBot: c.id === 'simulacion' ? null : lastBot(c.id)?.text || null,
+        keys: READ_KEYS.map(k => ({ key: k.key, hint: k.hint })),
+      });
+    } catch (e) {
+      console.error('readMessage failed:', e?.name || 'Error', String(e?.message || '').slice(0, 160));
+      return null;
+    }
+  }
+  function reread(c, trigger, p, reading, opts = {}) {
+    if (!p?.needsReader || !reading) return { changed: false, plan: p };
+    // No se llegó a leer (tope, proveedor caído): la respuesta de siempre, con el motivo en la bitácora. Sin IA (simulado), nada.
+    if (!reading.called)
+      return {
+        changed: false,
+        plan:
+          reading.simulated || !reading.reason
+            ? p
+            : { ...p, reason: p.reason + ' La IA no pudo leer el mensaje: ' + String(reading.reason).slice(0, 160) },
+      };
+    const keep = note => ({ changed: false, plan: { ...p, reason: p.reason + note } });
+    const entry = READ_KEYS.find(k => k.key === reading.key);
+    if (!entry || entry.key === 'nada' || !(reading.confidence >= (entry.strict ? READ_STRICT : READ_MIN)))
+      return keep(' ' + READ_MARK + ' y no reconoció una petición clara.');
+    if (entry.key === 'baja')
+      // Una baja sólo la pide la persona con sus palabras: aquí no se toca su consentimiento, se le dice cómo pedirla.
+      return {
+        changed: true,
+        plan: {
+          ...p,
+          reply: copy.optOutHint,
+          prepared: null,
+          buttons: null,
+          keepButtons: false,
+          handoff: false,
+          order: false,
+          move: null,
+          stage: null,
+          needsProvider: false,
+          ifAnswered: null,
+          sources: [{ type: 'template', kind: 'opt_out_hint' }],
+          reading: { model: reading.model || null, key: entry.key, text: null },
+          reason:
+            READ_MARK + ' como «baja»: una lectura nunca da de baja; se le dice cómo pedirla con sus propias palabras.',
+        },
+      };
+    const restated = restatement(reading.question);
+    const want = entry.say ? classifyText(entry.say).intent : null,
+      may = entry.may || [];
+    const tries = [];
+    // La pregunta bien escrita sólo se usa donde no puede provocar nada («cursos» y «otra»), y sólo si las reglas la leen
+    // igual que la clave. En las demás claves manda la frase fija: lo que la IA escriba no decide el efecto.
+    if (restated && (!entry.say || (entry.restate && classifyText(restated).intent === want))) tries.push(restated);
+    if (entry.say) tries.push(entry.say);
+    for (const text of tries) {
+      if (contacts.isOptOutText(text)) continue; // una baja sólo la pide la persona con sus palabras
+      const alt = plan(c, { ...trigger, text }, { ...opts, reread: true });
+      if (READ_DENY.includes(alt.intent) || (alt.miss && !alt.needsProvider)) continue;
+      // La clave acota el efecto: nunca cambia de curso; pedido y pase a una persona, sólo donde la clave lo permite.
+      if (alt.move || (alt.order && !may.includes('order')) || (alt.handoff && !may.includes('handoff'))) continue;
+      const answered = entry.say
+        ? entry.free
+          ? alt.intent !== 'unknown'
+          : alt.intent === want
+        : alt.intent === 'unknown' || READ_INFO.includes(alt.intent);
+      if (!answered) continue;
+      return {
+        changed: true,
+        plan: {
+          ...alt,
+          reading: { model: reading.model || null, key: entry.key, text },
+          reason:
+            READ_MARK +
+            ' como «' +
+            entry.key +
+            '»' +
+            (text === entry.say ? '' : ' («' + text + '»)') +
+            '. ' +
+            alt.reason,
+        },
+      };
+    }
+    return keep(' ' + READ_MARK + ' como «' + entry.key + '», pero todavía no hay con qué contestarlo.');
+  }
+
   function commit(c, trigger, p, draft = null) {
     if (trigger.replyVersion && replyIsStale(db, c.id, trigger.replyVersion))
       return { action: 'skipped', reason: 'Llegó otro mensaje mientras se preparaba la respuesta.' };
@@ -2429,7 +2694,7 @@ export function createReplies({
     const t = now();
     let sources = [...p.sources],
       reply = p.reply,
-      model = null,
+      model = p.reading?.model || null, // la IA leyó el mensaje (reread); si además redacta, manda el modelo del borrador
       reason = p.reason,
       handoff = p.handoff,
       buttons = p.buttons,
@@ -2449,8 +2714,11 @@ export function createReplies({
           move = p.ifAnswered.flow;
           sources = sources.filter(s => s.kind !== 'offer_human');
         }
-        if (provider.name === 'claude') learnFromDraft(c, trigger, v.text);
+        // Lo que se aprende lleva la pregunta bien escrita (la que leyó la IA), no la versión con faltas de dedo.
+        if (provider.name === 'claude')
+          learnFromDraft(c, p.reading ? { ...trigger, text: p.reading.text } : trigger, v.text);
         reason =
+          (p.reading ? READ_MARK + ' como «' + p.reading.key + '» («' + p.reading.text + '»). ' : '') +
           'Proveedor de IA: ' +
           draft.reason +
           (p.retrieval
@@ -2669,7 +2937,9 @@ export function createReplies({
         assigned_to: null,
       },
       trigger = { id: 'simulacion', text: message, created_at: now() };
-    const p = asApproved ? asIfApproved(brandId, asApproved, () => plan(fake, trigger)) : plan(fake, trigger);
+    let p = asApproved ? asIfApproved(brandId, asApproved, () => plan(fake, trigger)) : plan(fake, trigger);
+    if (p.needsReader && useProvider !== false && !asApproved)
+      p = reread(fake, trigger, p, await readMessage(fake, trigger, p)).plan;
     let draft = null;
     const wantsProvider = Boolean(
       p.needsProvider || (input.forceProvider && p.intent === 'unknown' && p.knowledge.length),
@@ -2684,7 +2954,7 @@ export function createReplies({
           dateLabel: ctx.dateLabel,
           priceLabel: (ctx.priceCents / 100).toFixed(2) + ' ' + ctx.currency,
         },
-        question: message,
+        question: p.reading?.text || message,
         knowledge: p.knowledge,
         history: [],
       });
@@ -2708,7 +2978,7 @@ export function createReplies({
       confidence: p.confidence,
       mode: p.mode,
       reply,
-      providerSkipped: wantsProvider && useProvider === false,
+      providerSkipped: (wantsProvider || Boolean(p.needsReader)) && useProvider === false, // también si la IA habría LEÍDO el mensaje
       handoff: answered ? false : p.handoff,
       buttons: (answered ? p.ifAnswered.buttons : p.buttons) || null,
       paymentImageFileId: p.paymentImageFileId || null, // la imagen «Datos de pago» que acompañaría la respuesta
@@ -2719,7 +2989,9 @@ export function createReplies({
       ],
       reason: draft
         ? v.ok
-          ? 'Proveedor de IA: ' + draft.reason
+          ? (p.reading ? 'La IA leyó el mensaje como «' + p.reading.key + '» («' + p.reading.text + '»). ' : '') +
+            'Proveedor de IA: ' +
+            draft.reason
           : p.reason +
             ' Proveedor descartado: ' +
             v.reason +
@@ -2727,7 +2999,8 @@ export function createReplies({
         : p.reason,
       provider: {
         name: provider.name,
-        model: draft?.model || null,
+        model: draft?.model || p.reading?.model || null,
+        read: Boolean(p.reading), // la IA leyó el mensaje antes de contestar (docs/PLAN_IA_LEE_EL_MENSAJE.md)
         used: Boolean(draft),
         called: Boolean(draft?.called),
         accepted: Boolean(v?.ok),
@@ -3169,6 +3442,8 @@ export function createReplies({
   return {
     handle,
     plan,
+    readMessage,
+    reread,
     commit,
     escalate,
     classify,

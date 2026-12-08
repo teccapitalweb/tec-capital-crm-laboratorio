@@ -69,7 +69,7 @@ En la prueba con teléfonos propios, «Si quiero inscibirme» (sin la «r») rec
 
 1. **La regla no reconoce la palabra mal escrita.** Las reglas de intención comparan palabras exactas; con una letra de menos el mensaje cae en `unknown`.
 2. **El «2» de antes contaba como «no se entendió».** Elegir un curso de la lista con «2» se registra con intención `unknown` (el curso se cambia y sale la ficha), y esa fila sumaba a la cuenta de mensajes sin respuesta. Con el tope en 2, el siguiente mensaje sin entender ya ofrecía pasar con una persona.
-3. **La IA no entra en ese caso.** Sólo se consulta cuando alguna respuesta aprobada del conocimiento se parece a la pregunta (así se cuida el gasto). Una frase sin parecido no llega a la IA. Esto no cambia en este bloque: es una decisión del dueño (ver «Pendiente» abajo).
+3. **La IA no entra en ese caso.** Sólo se consulta cuando alguna respuesta aprobada del conocimiento se parece a la pregunta (así se cuida el gasto). Una frase sin parecido no llega a la IA. Esto no cambia en este bloque: lo resuelve el siguiente ([PLAN_IA_LEE_EL_MENSAJE.md](PLAN_IA_LEE_EL_MENSAJE.md)).
 
 ### Qué cambió
 
@@ -84,6 +84,10 @@ Con los mensajes de clientes de la exportación real de GlobalVet (fuera de Git;
 
 Pruebas: `test/typos.test.mjs` (el corrector, las palabras que no deben tocarse, las frases nuevas y las que no deben cambiar) y `test/whatsapp-multi.test.mjs` (tras elegir el curso con «2», un mensaje sin entender recibe las opciones y no la oferta de pasar con una persona; falla sin el arreglo, con el mismo texto de la captura).
 
-### Pendiente (decisión del dueño)
+### Publicación
 
-Que la IA entre también cuando las reglas no entienden y ningún conocimiento se parece (hoy no se consulta). Costaría una consulta por cada mensaje de ese tipo y contaría contra el tope mensual. No se construye sin su visto bueno.
+Publicado en `main` el 8 dic 2026 con el «sí, publícalo» del dueño (commit `2a7f701`); comprobado tras el despliegue (`/api/health` ok, `/crm` 200, `/mcp` 401). Falta verlo en WhatsApp real.
+
+### La decisión que quedó pendiente
+
+Que la IA entre también cuando las reglas no entienden y ningún conocimiento se parece: el dueño la tomó el mismo día («siempre que no se pueda contestar»). Se construyó aparte: [PLAN_IA_LEE_EL_MENSAJE.md](PLAN_IA_LEE_EL_MENSAJE.md) (sin publicar todavía).

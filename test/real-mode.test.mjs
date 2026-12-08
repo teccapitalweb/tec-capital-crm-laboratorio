@@ -113,6 +113,7 @@ const TEXTS = {
   human: () => copy.human('Ana'),
   unsupportedMedia: () => copy.unsupportedMedia('audios'),
   unreadableMessage: () => copy.unreadableMessage,
+  optOutHint: () => copy.optOutHint,
   audioUnclear: () => copy.audioUnclear('Ana') + copy.audioUnclear(null),
   refund: () => copy.refund('Ana'),
   unavailable: () => copy.unavailable('Sin cupo'),

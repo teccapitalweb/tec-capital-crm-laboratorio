@@ -815,6 +815,17 @@ async function processJob(job) {
       return;
     }
     if (!planned) return;
+    if (planned.plan.needsReader) {
+      // Nadie entendió el mensaje: la IA lo lee (sin contestar) y el plan se arma otra vez con lo que quiso decir.
+      // Si algo falla aquí, la respuesta que ya estaba lista sale igual.
+      try {
+        const reading = await replies.readMessage(planned.c, planned.trigger, planned.plan);
+        const again = replies.reread(planned.c, planned.trigger, planned.plan, reading, planned.routed.planOptions);
+        planned.plan = again.changed && planned.routed.decorate ? planned.routed.decorate(again.plan) : again.plan;
+      } catch (e) {
+        console.error('reread failed:', e?.name || 'Error', String(e?.message || '').slice(0, 160));
+      }
+    }
     let draft = null;
     if (planned.plan.needsProvider) {
       const ctx = catalogue.info(
@@ -830,7 +841,7 @@ async function processJob(job) {
           dateLabel: ctx.dateLabel,
           priceLabel: (ctx.priceCents / 100).toFixed(2) + ' ' + ctx.currency,
         },
-        question: planned.trigger.text,
+        question: planned.plan.reading?.text || planned.trigger.text, // la pregunta bien escrita, si la IA la leyó
         knowledge: planned.plan.knowledge,
         history,
         memory: planned.plan.memory || null,
