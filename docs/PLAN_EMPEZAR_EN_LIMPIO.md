@@ -65,6 +65,10 @@ Antes de pedir la publicación, otra sesión revisó el motor, el módulo y la p
 - Limpiar varias marcas de una vez.
 - Tocar el catálogo o los contenidos (eso se edita en sus pantallas).
 
+## Primer uso real
+
+**Usada en producción el 7 dic 2026** por el dueño con su sesión, en GlobalVet: se fueron 17 contactos de prueba (25 conversaciones, 168 mensajes, 6 pedidos, 1 inscripción) y se conservaron los 5 de WhatsApp real; comprobado después por el conector (5 contactos, 6 conversaciones, 6 pedidos; 18 cursos, 18 aperturas, 67 respuestas aprobadas y los recorridos intactos) y `/api/health` ok.
+
 ## Falta
 
-- Usarla en producción: la corre **el dueño** con su sesión, eligiendo a quién conserva. El asistente no la ejecuta en producción.
+- Las demás marcas, cuando el dueño quiera: la corre **él** con su sesión, eligiendo a quién conserva. El asistente no la ejecuta en producción.
