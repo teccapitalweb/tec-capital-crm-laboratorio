@@ -31,6 +31,7 @@ Aunque Meta esté activo, **ningún mensaje del laboratorio viaja a Meta**. Y un
 3. Continúa su conversación abierta con ese número o se abre una nueva en el **curso por omisión** del número (si no tiene fechas disponibles, el primero de la marca que sí).
 4. El mensaje entra por el mismo camino que el de un perfil de prueba: respuestas automáticas, comprobante si hay un pedido vigente, memoria, resumen, seguimiento.
 5. Imágenes (PNG, JPG, WEBP) y PDF se descargan de Meta y quedan como adjuntos privados del chat. Audios, videos y stickers todavía no se abren: queda una nota para el equipo y el asistente pide que lo escriban (texto fijo, sin gastar una consulta).
+6. **Mensajes que llegan sin contenido** (8 dic 2026): lo que Meta no sabe pasar por la API lo entrega como tipo `unsupported`, sin el texto y con el motivo en `errors`. Antes se ignoraba en silencio (ni cliente, ni conversación, ni respuesta: la persona escribía y «no pasaba nada»). Ahora sigue el camino de cualquier mensaje: nace el cliente y su conversación, el chat muestra la nota «[Mensaje de WhatsApp que llegó sin contenido · WhatsApp no lo entregó al CRM: pídele que lo escriba como texto]», y el asistente (si atiende esa conversación) contesta `copy.unreadableMessage` sin gastar una consulta; varios seguidos no repiten la petición. El motivo de Meta (código, lo que dijo y, si lo da, el tipo) queda en `messages.channel_meta.problem`, en la bitácora de conectores y en el resultado del aviso («recibido: … · WhatsApp no entregó el contenido (código 131051 · …)»). Reacciones, avisos de sistema y los demás tipos sin contenido se siguen ignorando, y en un número en escucha nada cambia.
 
 **Salientes**: cada mensaje del asistente o del equipo en una conversación real sale por `POST /{número}/messages`: texto, hasta tres botones de respuesta, imagen o documento (se sube primero a Meta). Los mensajes de una misma conversación salen **en orden** y nunca dos veces.
 
@@ -95,6 +96,7 @@ Las tres quedan vacías hasta que alguien escribe a un número real: migrar no c
 - Sólo WhatsApp. Instagram y Messenger siguen simulados.
 - Un solo token para todos los números. Consultoras con cuentas de Meta distintas necesitarán un token por cuenta.
 - Audios, videos y stickers no se abren en el CRM. Las reacciones se ignoran.
+- Un mensaje que Meta entrega como `unsupported` no se puede leer (Meta no manda el contenido): sólo se avisa y se pide por escrito. Se da por hecho que ese mensaje abre la ventana de 24 horas como cualquier otro de la persona; **no está comprobado contra Meta** (si no la abre, la petición del asistente quedará «No entregada» con su motivo).
 - No se marca «leído» en el WhatsApp de la persona cuando el equipo lee.
 - Los flyers generados como SVG no se envían como imagen (sólo su texto); los PNG y JPG sí.
 - El pago sigue siendo la pasarela de prueba: no se cobra nada.

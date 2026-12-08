@@ -39,6 +39,18 @@ const MEDIA_LABEL = {
 };
 const MEDIA_NOTE = { audio: 'Audio', video: 'Video', sticker: 'Sticker', image: 'Imagen', document: 'Archivo' };
 const SKIPPED = new Set(['reaction', 'system', 'ephemeral', 'request_welcome', 'order', 'unsupported', 'unknown']);
+// «unsupported» es la excepción de esa lista en el camino normal: Meta entregó el mensaje de la persona sin su contenido.
+// No se pierde en silencio: queda en el chat con esta nota y el asistente pide que lo escriba (una vez, no por cada uno).
+const UNREADABLE_NOTE =
+  '[Mensaje de WhatsApp que llegó sin contenido · WhatsApp no lo entregó al CRM: pídele que lo escriba como texto]';
+const problemText = p =>
+  p?.code || p?.type || p?.detail
+    ? ' (' +
+      [p.code ? 'código ' + p.code : '', p.type ? 'tipo ' + p.type : '', p.detail ? String(p.detail).slice(0, 120) : '']
+        .filter(Boolean)
+        .join(' · ') +
+      ')'
+    : '';
 // Tipo de Meta → messages.content_kind (columna canónica). Un botón de plantilla y un botón o lista interactivos son
 // la misma cosa para el CRM: una pulsación, cuyo detalle va en messages.reply.
 const CONTENT_KIND = {
@@ -109,6 +121,7 @@ export function createWhatsApp({
     if (d.location) meta.location = d.location;
     if (Array.isArray(d.contacts)) meta.contacts = d.contacts;
     if (d.system) meta.system = d.system;
+    if (d.problem) meta.problem = d.problem; // por qué Meta no entregó el contenido (kind «unsupported»)
     db.prepare('UPDATE messages SET content_kind=?,reply=?,reply_to_id=?,forwarded=?,channel_meta=? WHERE id=?').run(
       kind,
       d.interaction ? JSON.stringify(d.interaction).slice(0, 2000) : null,
@@ -206,8 +219,9 @@ export function createWhatsApp({
     // 3) número en escucha (conciliación, fila 33): se identifica y se cuenta, nada más. Un teléfono de la lista de
     // prueba sigue el camino normal, para que el equipo ensaye una conversación de verdad antes del corte.
     if (listen.isListen(number) && !listen.allowed(number, waId)) return listenInbound(d, number, who);
-    const kind = String(d.kind || 'text');
-    if (SKIPPED.has(kind)) return 'ignorado: tipo de mensaje «' + kind + '» sin contenido que mostrar';
+    const kind = String(d.kind || 'text'),
+      unreadable = kind === 'unsupported'; // la persona sí escribió algo: Meta no pasó qué
+    if (SKIPPED.has(kind) && !unreadable) return 'ignorado: tipo de mensaje «' + kind + '» sin contenido que mostrar';
     if (db.prepare('SELECT 1 FROM messages WHERE client_ref=?').get(ref))
       return 'duplicado: el mensaje ya estaba en la conversación';
     // 1) fuera de transacción: contraseña inutilizable para una persona nueva (nadie la conoce: ese cliente no inicia sesión) y descarga del archivo
@@ -256,6 +270,10 @@ export function createWhatsApp({
         unsupported = true;
         note = '[' + (MEDIA_NOTE[kind] || 'Archivo') + ' de WhatsApp · todavía no se puede abrir en el CRM]';
       }
+    }
+    if (unreadable) {
+      unsupported = true;
+      note = UNREADABLE_NOTE;
     }
     const said = text(d.text, 4000),
       content = voiceNote ? said || '[Nota de voz · transcribiendo…]' : [said, note].filter(Boolean).join('\n');
@@ -427,15 +445,27 @@ export function createWhatsApp({
         } else if (attachmentId && INBOUND_AUDIO.has(file.mime))
           db.prepare("UPDATE messages SET transcript_status='none' WHERE id=?").run(messageId);
         if (!receiptId && botOn && !voiceNote) {
-          if (unsupported && !said)
-            insertMessage(
-              fresh,
-              null,
-              copy.unsupportedMedia(MEDIA_LABEL[kind] || 'ese tipo de archivo'),
-              'automation',
-              'wa-unsupported:' + messageId,
-            ); // audio, video o sticker sin texto: se pide por escrito, sin gastar una consulta
-          else
+          if (unsupported && !said) {
+            // audio, video o sticker sin texto: se pide por escrito, sin gastar una consulta. Un mensaje sin contenido
+            // detrás de otro (p. ej. varias ediciones seguidas) no repite la petición que ya es lo último del chat.
+            const justAsked =
+              unreadable &&
+              String(
+                db
+                  .prepare(
+                    'SELECT client_ref FROM messages WHERE conversation_id=? AND id!=? ORDER BY seq DESC LIMIT 1',
+                  )
+                  .get(fresh.id, messageId)?.client_ref || '',
+              ).startsWith('wa-unsupported:');
+            if (!justAsked)
+              insertMessage(
+                fresh,
+                null,
+                unreadable ? copy.unreadableMessage : copy.unsupportedMedia(MEDIA_LABEL[kind] || 'ese tipo de archivo'),
+                'automation',
+                'wa-unsupported:' + messageId,
+              );
+          } else
             db.prepare('INSERT INTO jobs(id,conversation_id,message_id,due_at) VALUES(?,?,?,?)').run(
               randomUUID(),
               c.id,
@@ -478,7 +508,8 @@ export function createWhatsApp({
       'recibido: ' +
       (out.created ? 'conversación nueva' : 'conversación existente') +
       (file ? ' · con archivo' : '') +
-      (out.receipt ? ' · comprobante en revisión' : '')
+      (out.receipt ? ' · comprobante en revisión' : '') +
+      (unreadable ? ' · WhatsApp no entregó el contenido' + problemText(d.problem) : '')
     );
   }
 

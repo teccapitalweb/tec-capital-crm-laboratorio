@@ -602,6 +602,9 @@ export const unsupportedMedia = what =>
   'Por ahora no puedo abrir ' +
   what +
   ' por aquí. ¿Me lo escribes en un mensaje, por favor? Así te respondo enseguida.';
+// WhatsApp real: Meta entregó el mensaje sin su contenido (tipo «unsupported»). No se sabe qué decía: se pide por escrito.
+export const unreadableMessage =
+  'Tu mensaje me llegó sin contenido y no lo pude leer. ¿Me lo escribes como texto, por favor? Así te respondo enseguida.';
 // Nota de voz transcrita que no se entendió (docs/PLAN_NOTAS_DE_VOZ_Y_COMPROBANTE.md): se pide repetir o escribir, sin adivinar.
 export const audioUnclear = name =>
   'Te escuché' +

@@ -216,6 +216,45 @@ test('adaptador de Meta: explica los errores en español, no acepta un token mal
   });
   assert.equal(events[2].data.media.mime, 'audio/ogg');
   assert.equal(events[3].data.text, 'Ver precio');
+  // un mensaje que Meta no sabe pasar («unsupported»): llega sin contenido y conserva el motivo que dio Meta
+  const [odd, bare] = meta.parseWebhook({
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: NUMBER },
+              messages: [
+                {
+                  id: 'wamid.u',
+                  from: '5215512345678',
+                  type: 'unsupported',
+                  unsupported: { type: 'Edit' },
+                  errors: [
+                    {
+                      code: 131051,
+                      title: 'Message type unknown',
+                      error_data: { details: 'Message type is currently not supported.' },
+                    },
+                  ],
+                },
+                { id: 'wamid.u2', from: '5215512345678', type: 'unsupported' },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(odd.data.kind, 'unsupported');
+  assert.equal(odd.data.text, '');
+  assert.deepEqual(odd.data.problem, {
+    code: 131051,
+    detail: 'Message type is currently not supported.',
+    type: 'edit',
+  });
+  assert.equal('problem' in bare.data, false, 'sin motivo de Meta no se inventa uno');
 });
 
 test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, se crea el cliente y la conversación, el asistente responde y sale por la API', async t => {
@@ -943,6 +982,73 @@ test('WhatsApp real de punta a punta con un Meta de mentira: entra un mensaje, s
   );
   assert.match((await textIn('5215512345678', '¿Hola?', { to: OTHER })).body.results[0].result, /en pausa/);
   await call('/api/whatsapp/numbers/' + OTHER, admin.cookie, undefined, 'DELETE', 409);
+
+  // 16) un mensaje que Meta entrega sin contenido («unsupported») ya no se pierde en silencio: nace el cliente y su
+  // conversación, el equipo ve la nota, el asistente pide que lo escriba y el motivo de Meta queda en la bitácora
+  const NEW = '5215599990001';
+  const unsupportedIn = o =>
+    incoming(
+      NEW,
+      {
+        type: 'unsupported',
+        errors: [
+          {
+            code: 131051,
+            title: 'Message type unknown',
+            error_data: { details: 'Message type is currently not supported.' },
+          },
+        ],
+      },
+      { name: 'Persona Nueva', ...o },
+    );
+  const noContent = await unsupportedIn({ id: 'wamid.unsupported1' });
+  assert.equal(
+    noContent.body.results[0].result,
+    'recibido: conversación nueva · WhatsApp no entregó el contenido (código 131051 · Message type is currently not supported.)',
+  );
+  const newcomer = db.prepare('SELECT user_id FROM wa_identities WHERE wa_id=?').get(NEW).user_id;
+  const lostConv = db.prepare('SELECT * FROM conversations WHERE customer_id=?').get(newcomer);
+  assert.equal(lostConv.brand_id, 'globalvet');
+  const lostMsg = db
+    .prepare("SELECT * FROM messages WHERE conversation_id=? AND sender_kind='customer'")
+    .get(lostConv.id);
+  assert.match(lostMsg.text, /^\[Mensaje de WhatsApp que llegó sin contenido/);
+  assert.equal(lostMsg.content_kind, 'unsupported');
+  assert.equal(JSON.parse(lostMsg.channel_meta).problem.code, 131051);
+  await until(
+    () => sent.some(m => m.to === NEW && /llegó sin contenido y no lo pude leer/.test(m.text?.body || '')),
+    'la petición de escribirlo como texto sale por Meta',
+  );
+  assert.equal(
+    db.prepare('SELECT count(*) n FROM jobs WHERE conversation_id=?').get(lostConv.id).n,
+    0,
+    'un mensaje sin contenido no gasta una consulta del asistente',
+  );
+  assert.equal(
+    JSON.parse(db.prepare("SELECT payload FROM connector_events WHERE event_id='wamid.unsupported1'").get().payload)
+      .data.problem.code,
+    131051,
+    'la bitácora guarda por qué Meta no entregó el contenido',
+  );
+  // otro igual enseguida: queda en el chat, pero la petición no se repite; y el mismo aviso repetido no se duplica
+  assert.match(
+    (await unsupportedIn()).body.results[0].result,
+    /^recibido: conversación existente · WhatsApp no entregó/,
+  );
+  assert.match((await unsupportedIn({ id: 'wamid.unsupported1' })).body.results[0].result, /^duplicado/);
+  assert.deepEqual(
+    db
+      .prepare('SELECT sender_kind k,count(*) n FROM messages WHERE conversation_id=? GROUP BY sender_kind ORDER BY k')
+      .all(lostConv.id)
+      .map(r => r.k + ':' + r.n),
+    ['automation:1', 'customer:2'],
+  );
+  // cuando por fin lo escribe, el asistente contesta como siempre
+  await textIn(NEW, 'Hola, ¿cuánto cuesta el curso?', { name: 'Persona Nueva' });
+  await until(
+    () => sent.some(m => m.to === NEW && /379/.test(m.text?.body || m.interactive?.body?.text || '')),
+    'tras escribirlo como texto recibe su respuesta',
+  );
   assert.equal(logs.includes(TOKEN), false, 'el token no aparece en los registros');
 });
 

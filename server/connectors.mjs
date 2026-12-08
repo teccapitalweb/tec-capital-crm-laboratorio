@@ -24,8 +24,8 @@ import { BUTTONS_PROMPT } from './reply-copy.mjs';
 //                    + account:{provider, externalId (número que recibe), scopeId (cuenta), displayPhone}
 //                    + replyTo:{providerRef} · forwarded · interaction:{kind:'button'|'list'|'template_button', id,
 //                      title, payload, description} · reaction:{emoji, providerRef} · media.voice · location · contacts
-//                    + system:{kind, newPhone, newUserId}
-//   message.status   + code (número del fallo) · detail · pricing:{billable, category, type, model} · callback
+//                    + system:{kind, newPhone, newUserId} · problem:{code, detail, type} (kind «unsupported»)
+//   message.status  + code (número del fallo) · detail · pricing:{billable, category, type, model} · callback
 //                    + recipient:{phone, userId} · account
 //   template.update  {account, scopeId, templateId, name, language, field:'status'|'quality'|'category', value, previous, reason}
 //   account.update   {account, scopeId, field:'status'|'quality'|'limit'|'name'|'review'|'restriction'|'capability'|'alert', value, previous, details}
@@ -496,6 +496,18 @@ function metaInboundExtras(m, v, kind, account) {
       newPhone: onlyDigits(m.system.wa_id || m.system.new_wa_id) || null,
       newUserId: clip(m.system.user_id || m.system.new_user_id, 140),
     };
+  // Lo que Meta no sabe pasar por la API llega como «unsupported»: sin contenido y con el motivo en `errors`. El
+  // motivo se conserva (código, lo que dijo Meta y, si lo da, de qué tipo era) para verlo en el chat y la bitácora.
+  if (kind === 'unsupported') {
+    const error = Array.isArray(m.errors) ? m.errors[0] : null,
+      code = Number(error?.code);
+    const problem = compact({
+      code: Number.isInteger(code) && code > 0 ? code : null,
+      detail: clip(error?.error_data?.details || error?.message || error?.title, 200),
+      type: lower(m.unsupported?.type, 40),
+    });
+    if (Object.keys(problem).length) out.problem = problem;
+  }
   return out;
 }
 // Avisos de cuenta, número y plantillas (change.field distinto de «messages»). Meta no da un identificador por
@@ -1867,6 +1879,7 @@ export function createConnectors({
         from: '…' + peerIdentifier(ev.data).slice(-4), // teléfono o identificador de usuario: sólo sus cuatro últimos
         kind: ev.data?.kind || 'text',
         media: Boolean(ev.data?.media),
+        ...(ev.data?.problem ? { problem: ev.data.problem } : {}), // por qué Meta no entregó el contenido
       },
     };
     db.prepare(

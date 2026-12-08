@@ -112,6 +112,7 @@ const TEXTS = {
   escalate: () => copy.escalate,
   human: () => copy.human('Ana'),
   unsupportedMedia: () => copy.unsupportedMedia('audios'),
+  unreadableMessage: () => copy.unreadableMessage,
   audioUnclear: () => copy.audioUnclear('Ana') + copy.audioUnclear(null),
   refund: () => copy.refund('Ana'),
   unavailable: () => copy.unavailable('Sin cupo'),

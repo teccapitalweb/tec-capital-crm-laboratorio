@@ -32,6 +32,7 @@ message.inbound
   media.voice:true                 nota de voz
   location:{latitude, longitude, name, address} · contacts:[{name, phones}]
   system:{kind, newPhone, newUserId}   aviso de cambio de número o de identificador
+  problem:{code, detail, type}         por qué el proveedor no entregó el contenido (kind «unsupported»); sólo lo que dio
 
 message.status
   code (número del fallo) · detail (texto de Meta, recortado) · pricing:{billable, category, type, model}
