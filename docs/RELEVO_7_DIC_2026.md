@@ -159,4 +159,6 @@ de Ciudad de México.
 
 Pendientes del dueño: ver «Por aprobar» actualizarse sola con su sesión en producción; probar «Corregir ahora con IA»;
 decidir si GlobalVet acepta pago directo con tarjeta; la puerta de envíos sigue sin probarse contra Meta de verdad (el
-primer bloqueo real y la primera baja hecha desde un WhatsApp).
+primer bloqueo real y la primera baja hecha desde un WhatsApp); **pasar las fechas reales de los 18 cursos de
+GlobalVet** (las aperturas y sus 72 sesiones son de ejemplo desde el 8 dic 2026; siete arrancan el 14 dic) y hacer la
+prueba con teléfonos propios que quedó preparada ese día (ver [ESTADO_ACTUAL.md](ESTADO_ACTUAL.md)).
