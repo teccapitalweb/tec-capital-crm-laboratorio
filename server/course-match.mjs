@@ -172,11 +172,13 @@ export function correctedCourse(list, text) {
 
 // Cuando el texto nombra algo que comparten varios cursos («el de reptiles», «el de perros y gatos») y ninguno gana: esos cursos, para preguntar
 // «¿cuál de estos?» en lugar de repetir la lista completa. Vacío si no nombra nada, y también si son demasiados para ser una lista corta.
+// `strict: 'course'` pide la señal específica de curso («curso de…», «el de…»), como matchCourse: es la que usa un recorrido
+// para no pasar de largo con el curso que la conversación ya tenía cuando el mensaje pide otro.
 export function candidates(list, text, { strict = false, max = 6 } = {}) {
   const plain = normalize(text).replace(/\s+/g, ' ').trim(),
     said = new Set(words(text));
   if (!said.size || list.length < 2) return [];
-  if (strict && !CUE.test(plain)) return [];
+  if (strict && !(strict === 'course' ? COURSE_CUE : CUE).test(plain)) return [];
   const scored = list.map(k => ({ k, n: words(k.title).filter(w => said.has(w)).length })).filter(x => x.n > 0),
     top = Math.max(0, ...scored.map(x => x.n)),
     some = scored.filter(x => x.n === top).map(x => x.k);

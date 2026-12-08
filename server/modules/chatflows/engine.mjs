@@ -503,13 +503,14 @@ const EXEC = {
   },
   // 1) Con «tomar el curso del mensaje» (y más de un curso), si el mensaje que inició el recorrido nombra un curso de
   // la marca, lo toma (con la conversación ya con curso hace falta la señal estricta del asistente) y la conversación
-  // cambia a ese curso. 2) Si no, con «pasar de largo» y un curso real (no el de relleno), no pregunta. 3) Sin cursos
+  // cambia a ese curso. 2) Si no, con «pasar de largo» y un curso real (no el de relleno), no pregunta, salvo que el
+  // mensaje pida con señal de curso un tema que comparten OTROS cursos: entonces ofrece ésos (8 dic 2026). 3) Sin cursos
   // que ofrecer sale por «Ninguno»; con uno solo lo toma sin preguntar. 4) Si no, pregunta como el asistente (o sólo
   // los cursos que acota el mensaje) y espera la respuesta.
   // Detalle de la salida: known, single, message, answer, blocked, no_courses, taken.
   // El mensaje va antes que «pasar de largo» desde el 21 nov 2026: la entrada por anuncio pide cambiar de curso.
   choose_course(node, d, env, s) {
-    const { list, known } = env.io.courses();
+    const { list, known, current = null } = env.io.courses();
     let narrow = [];
     let start = '';
     let hit = null;
@@ -530,12 +531,20 @@ const EXEC = {
         }
       }
     }
-    if (d.skipIfKnown && known) return { next: 'next', detail: 'known' };
+    // La conversación ya tiene curso y el mensaje nombra, con la señal específica de curso («información del curso de
+    // reptiles»), algo que comparten varios cursos y entre ellos NO está el suyo: está pidiendo otro curso. No se pasa
+    // de largo con el curso viejo (prueba real del 8 dic 2026: pidió reptiles y recibió la ficha de otro curso): se le
+    // ofrecen esos cursos, como cuando acota sin tener curso.
+    if (d.useMessage && d.skipIfKnown && known && current && !hit && list.length > 1) {
+      const others = env.io.courseCandidates?.(start, { strict: 'course' }) || [];
+      if (others.length && !others.some(k => k.id === current)) narrow = others;
+    }
+    if (d.skipIfKnown && known && !narrow.length) return { next: 'next', detail: 'known' };
     if (!list.length) return { next: 'none', detail: 'no_courses' };
     if (list.length === 1) return takeCourse(env, s, list[0], 'single') || { next: 'none', detail: 'taken' };
     // Nombró algo que comparten varios cursos («algo de reptiles»): como el asistente, se le ofrecen sólo ésos
     // (course-match: candidates), con «ver todos» para la lista completa.
-    if (d.useMessage && !hit) narrow = env.io.courseCandidates?.(start, { strict: known }) || [];
+    if (!narrow.length && d.useMessage && !hit) narrow = env.io.courseCandidates?.(start, { strict: known }) || [];
     if (narrow.length) {
       const titles = narrow.map(k => k.title);
       say(env, s, { text: env.io.copy.whichCourse(titles, { seeAll: true }) });

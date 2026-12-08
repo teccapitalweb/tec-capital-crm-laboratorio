@@ -341,7 +341,11 @@ export function createRuntime({ host, repo, now = () => Date.now(), emit = () =>
       // interés de relleno pasa al curso elegido). Después de mover, todo lo que sigue lee la conversación de nuevo.
       courses() {
         const c = conv();
-        return { list: svc.replies.courseList(brandId), known: !c.course_pending };
+        return {
+          list: svc.replies.courseList(brandId),
+          known: !c.course_pending,
+          current: c.course_pending ? null : c.course_id,
+        };
       },
       courseFrom(text, opts) {
         if (!String(text || '').trim()) return null;

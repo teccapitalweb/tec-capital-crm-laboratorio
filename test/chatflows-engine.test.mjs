@@ -154,7 +154,7 @@ const COURSES = [
 function courseIo({ list = COURSES, known = false, start = '', order = false, taken = [] } = {}) {
   const state = { course: known ? 'nutricion' : null, known, moves: [] };
   const f = fakeIo({
-    courses: () => ({ list, known: state.known }),
+    courses: () => ({ list, known: state.known, current: state.known ? state.course : null }),
     courseFrom: (text, { titles = null, strict = false } = {}) =>
       (titles?.length && byNumber(list, text, titles.map((t, i) => i + 1 + '. ' + t).join('\n'))) ||
       matchCourse(list, text, { strict }) ||
@@ -423,6 +423,47 @@ test('«¿Qué curso te interesa?» con un mensaje que acota: primero sólo esos
       FOUR.map(k => k.title),
     ),
   );
+});
+
+// Prueba real del 8 dic 2026: la conversación ya tenía un curso (de un chat anterior), la persona escribió «quiero
+// información del curso de reptiles» y recibió la ficha del curso viejo, porque «reptiles» está en dos cursos y el
+// paso pasaba de largo antes de ofrecerlos.
+test('«¿Qué curso te interesa?»: con curso ya puesto, un mensaje que pide un tema de OTROS cursos no pasa de largo: ofrece ésos', () => {
+  const run = (start, { course = 'nutricion', order = false } = {}) => {
+    const f = courseIo({ list: FOUR, known: true, start, order });
+    f.state.course = course;
+    f.io.courseCandidates = (text, opts) => candidates(FOUR, text, opts);
+    const env = makeEnv({ graph: courseGraph(), settings: {}, io: f.io, now: NOW });
+    const s = session(env);
+    advance(s, env);
+    const answer = text => input(s, env, route(s, env, { text }, classify));
+    const exits = () => f.logs.filter(l => l[0] === 'exit' && l[1] === 'c').map(l => [l[2], l[3]]);
+    return { ...f, s, answer, exits, texts: () => f.sent.map(p => p.text) };
+  };
+  const reptiles = ['Reptiles: manejo básico', 'Reptiles: medicina clínica'];
+  // el caso real: pregunta cuál de los dos en lugar de mandar el curso que ya tenía
+  let r = run('Hola, quiero información del curso de reptiles');
+  assert.deepEqual(r.texts(), [copy.whichCourse(reptiles, { seeAll: true })]);
+  assert.deepEqual(r.s.waiting.titles, reptiles);
+  assert.deepEqual(r.state.moves, []);
+  r.answer('2');
+  assert.deepEqual(r.state.moves, ['rep2']);
+  assert.equal(r.texts().at(-1), 'Curso elegido');
+  // si su curso ya es uno de ésos, sigue con el suyo sin preguntar
+  r = run('Hola, quiero información del curso de reptiles', { course: 'rep1' });
+  assert.deepEqual(r.exits(), [['next', 'known']]);
+  assert.deepEqual(r.texts(), ['Curso elegido']);
+  // sin la señal específica de curso («información» sola no basta) no cambia nada: pasa de largo con el suyo
+  for (const start of ['Hola, quiero información, tengo reptiles en casa', 'Me interesa, crío reptiles', 'Hola']) {
+    r = run(start);
+    assert.deepEqual(r.exits(), [['next', 'known']], start);
+    assert.deepEqual(r.state.moves, [], start);
+  }
+  // con un pedido vigente del curso que ya tiene, elegir otro se explica y no se cambia
+  r = run('Hola, quiero información del curso de reptiles', { order: true });
+  r.answer('1');
+  assert.deepEqual(r.state.moves, []);
+  assert.equal(r.exits().at(-1)[0], 'none');
 });
 
 // Orden de decisiones (segunda prueba real del 21 nov 2026, entrada por anuncio): el mensaje inicial va ANTES que
