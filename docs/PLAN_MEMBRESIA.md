@@ -1,6 +1,6 @@
 # Membresía: la ficha del club de cada marca
 
-**Estado:** construido en la rama `feat/membresia-por-marca`, **sin publicar** (falta el «Sí, publicar» del dueño). Migración con nombre `membresia/0001-brand-membership` (el esquema cambia al publicarse). Módulo `server/modules/membresia/`, pantalla `public/screens/membresia/`. Servidor 964 de 964, navegador 139 de 139 y `npm run check` sin errores. **Nace apagada y vacía en todas las marcas:** mientras nadie la llene y la encienda, el asistente contesta exactamente igual que antes.
+**Estado:** **publicado en `main` el 8 dic 2026** con el «Sí, publicar» del dueño (commit `ee6b1f2`; comprobado tras el despliegue: Railway en SUCCESS, la migración aplicada, `/api/health` ok con el esquema `41+54.1785a4a8`, `/crm` 200, `/api/membresia` 401, `/mcp` 401, la pantalla `membresia` en `/screens/index.json` y sin errores al arrancar). Migración con nombre `membresia/0001-brand-membership`. Módulo `server/modules/membresia/`, pantalla `public/screens/membresia/`. Servidor 964 de 964, navegador 139 de 139 y `npm run check` sin errores. **Nace apagada y vacía en todas las marcas:** mientras nadie la llene y la encienda, el asistente contesta exactamente igual que antes.
 
 ## Por qué
 
@@ -88,5 +88,4 @@ La cuenta de menciones y el «una sola vez» se leen de `reply_log`: la respuest
 
 ## Pendiente del dueño
 
-- El «Sí, publicar».
 - El precio real del club de GlobalVet (al mes y al año) y si sigue el descuento en cursos en vivo, para llenar la primera ficha. No se carga ningún precio copiado de una página.
