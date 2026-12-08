@@ -90,4 +90,4 @@ Publicado en `main` el 8 dic 2026 con el «sí, publícalo» del dueño (commit 
 
 ### La decisión que quedó pendiente
 
-Que la IA entre también cuando las reglas no entienden y ningún conocimiento se parece: el dueño la tomó el mismo día («siempre que no se pueda contestar»). Se construyó aparte: [PLAN_IA_LEE_EL_MENSAJE.md](PLAN_IA_LEE_EL_MENSAJE.md) (sin publicar todavía).
+Que la IA entre también cuando las reglas no entienden y ningún conocimiento se parece: el dueño la tomó el mismo día («siempre que no se pueda contestar»). Se construyó aparte: [PLAN_IA_LEE_EL_MENSAJE.md](PLAN_IA_LEE_EL_MENSAJE.md), publicado el mismo día (commit `84b060d`).

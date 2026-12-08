@@ -1,6 +1,6 @@
 # La IA lee el mensaje que nadie entendió
 
-**Estado:** construido el 8 dic 2026 en la rama `fix/recorrido-pide-otro-curso`; **sin publicar** (falta el «Sí, publicar» del dueño). Sin esquema nuevo ni pantalla. **Sin probar con la IA real ni en WhatsApp real.**
+**Estado:** **publicado en `main` el 8 dic 2026** con el «Sí, publicar» del dueño (commit `84b060d`; despliegue comprobado: `/api/health` ok, `/crm` 200, `/mcp` 401, sin errores al arrancar). Sin esquema nuevo ni pantalla. **Sin probar con la IA real ni en WhatsApp real.**
 
 ## Por qué
 
