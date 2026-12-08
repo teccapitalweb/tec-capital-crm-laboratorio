@@ -629,9 +629,12 @@ export function createRuntime({ host, repo, now = () => Date.now(), emit = () =>
     return ended;
   }
 
-  // Botones del nodo en espera, de vuelta en la respuesta del asistente (desvío, diseño §3.4).
+  // Botones del nodo en espera, de vuelta en la respuesta del asistente (desvío, diseño §3.4). No cuando el asistente
+  // pregunta «¿cuál curso?»: esos botones son del curso anterior («Sí, inscribirme» inscribiría en el que no pidió).
   const reoffer = labels => plan =>
-    plan.handoff || plan.intent === 'opt_out' || !['templates', 'autonomous'].includes(plan.mode)
+    plan.handoff ||
+    ['opt_out', 'choose_course'].includes(plan.intent) ||
+    !['templates', 'autonomous'].includes(plan.mode)
       ? plan
       : {
           ...plan,
@@ -684,6 +687,19 @@ export function createRuntime({ host, repo, now = () => Date.now(), emit = () =>
       if (r.kind === 'expired') {
         endRow(brandId, row, 'timeout');
         return startOrNull(c, m);
+      }
+      // «2» justo después de que el asistente preguntó «¿cuál curso?» (un desvío) contesta ESA lista, no el botón 2 de
+      // este paso: lo lee el asistente, que cambia el curso. No cuenta como respuesta que no se entendió.
+      if (r.numbered && svc.replies.courseAnswer?.(c, m.text)) {
+        s.lastInputMessageId = m.id;
+        s.unanswered = 0;
+        ctx.log('input', { nodeId: s.nodeId, detail: 'course answer' });
+        persist(ctx, readSeq);
+        return {
+          planOptions: { noFlow: true },
+          decorate: env.settings.reofferOnDetour && labels ? reoffer(labels) : null,
+          after: afterDetour(brandId, c.id),
+        };
       }
       if (r.kind === 'interrupt') {
         endRow(brandId, row, 'handoff');

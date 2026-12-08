@@ -779,10 +779,15 @@ export function route(s, env, message, classify) {
     return value === null ? { kind: 'invalid' } : { kind: 'answer', value };
   }
   const index = /^\d{1,2}$/.test(key) ? Number(key) - 1 : -1;
-  const explicit = pressed(w, message) || w.options.find(o => normalizeText(o.label) === key) || w.options[index];
+  const named = pressed(w, message) || w.options.find(o => normalizeText(o.label) === key);
+  const explicit = named || w.options[index];
   if (explicit) {
-    if (explicit.do?.type === 'intent') return { kind: 'intent', option: explicit, stay: explicit.do.stay !== false };
-    return { kind: 'consume', port: 'opt:' + explicit.id, option: explicit };
+    // `numbered`: se eligió sólo por el número («2» = segunda opción), no por tocar el botón ni escribir su texto. El
+    // despachador lo usa para no confundirlo con la respuesta a una lista de cursos que acaba de mostrar el asistente.
+    const numbered = !named;
+    if (explicit.do?.type === 'intent')
+      return { kind: 'intent', option: explicit, stay: explicit.do.stay !== false, numbered };
+    return { kind: 'consume', port: 'opt:' + explicit.id, option: explicit, numbered };
   }
   const cls = classify(text);
   if (INTERRUPT.includes(cls.intent) || (cls.intent === 'payment' && PAID.test(key))) return { kind: 'interrupt' };

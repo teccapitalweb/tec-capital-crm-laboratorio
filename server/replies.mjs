@@ -3143,6 +3143,15 @@ export function createReplies({
     // ¿Este mensaje elige o cambia el curso? (número que atiende toda la marca). Sin escribir: lo usa también el motor
     // de recorridos para empezar ya con el curso que la persona nombró.
     routeCourse: route,
+    // ¿Este mensaje contesta con un número («2», «el segundo») la pregunta «¿cuál curso?» que el asistente acaba de
+    // hacer? Devuelve el curso de ese renglón o null. Sólo lee: lo usa el motor de recorridos para no tomar ese número
+    // como el botón 2 de un paso que sigue esperando.
+    courseAnswer: (c, text) => {
+      const shown = lastBot(c.id, c.cycle_id);
+      return shown?.intent === 'choose_course'
+        ? byNumber(brandCourses(db, catalogue, c.brand_id), text, shown.text) || null
+        : null;
+    },
     needsStudentRequote,
     // Las piezas de la pregunta «¿sobre qué curso?» para el paso «¿Qué curso te interesa?» de los recorridos: la lista que se ofrece (cursos
     // activos de la marca con una edición disponible), cómo se lee la respuesta y si se puede cambiar de curso. Ninguna escribe.

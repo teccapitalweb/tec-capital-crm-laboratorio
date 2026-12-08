@@ -1355,3 +1355,132 @@ test('WhatsApp real: «¿Qué curso te interesa?» pregunta por texto y la respu
     'el webhook repetido no repitió la pregunta',
   );
 });
+
+// Prueba con teléfonos propios del 8 dic 2026: la conversación ya tenía curso y un recorrido esperaba la respuesta a sus
+// botones («Sí, inscribirme», «Ver el temario», «Hablar con alguien»). La persona pidió «el curso de reptiles» (dos
+// cursos): el asistente preguntó cuál, pero con ESOS botones pegados debajo, y un «2» se habría leído como el botón 2.
+// Ahora la pregunta del curso sale sin los botones del paso y el número elige el curso de la lista.
+test('WhatsApp real: «¿cuál curso?» en un desvío sale sin los botones del paso, y el número elige el curso', async t => {
+  const lab = await whatsappLab(t, { AI_PROVIDER: '' });
+  const origin = lab.origin();
+  const api = (path, options = {}) => call(origin, path, { cookie: lab.admin, ...options });
+  const { db } = lab;
+  db.prepare('UPDATE wa_numbers SET multi=1 WHERE phone_number_id=?').run(NUMBER);
+  const clone = (table, id, over) => {
+    const row = { ...db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(id), ...over };
+    const cols = Object.keys(row);
+    db.prepare(`INSERT INTO ${table}(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`).run(
+      ...cols.map(c => row[c]),
+    );
+  };
+  const avesEdition = db.prepare("SELECT id FROM editions WHERE course_id='aves' AND status='published'").get().id;
+  for (const [id, title] of [
+    ['rep-manejo', 'Reptiles: manejo básico'],
+    ['rep-clinica', 'Reptiles: medicina clínica'],
+  ]) {
+    clone('courses', 'aves', { id, title });
+    clone('editions', avesEdition, { id: 'ed-' + id, course_id: id });
+  }
+  const current = (await api('/api/automation')).brands.find(b => b.id === 'globalvet');
+  await api('/api/automation/brands/globalvet', {
+    method: 'PATCH',
+    body: { enabled: true, expectedRevision: current.revision },
+  });
+  const LABELS = ['Sí, inscribirme', 'Ver el temario', 'Hablar con alguien'];
+  let { flow } = await api('/api/chatflows', {
+    body: {
+      brandId: 'globalvet',
+      name: 'Entrada con botones',
+      graph: {
+        v: 1,
+        start: 'n1',
+        variables: [],
+        nodes: [
+          node('n1', 'start'),
+          node('n5', 'buttons', {
+            header: { kind: 'none' },
+            text: '¿Te gustaría inscribirte a {{curso}}?',
+            footer: '',
+            options: [
+              { id: 'si', label: LABELS[0], do: { type: 'goto' } },
+              { id: 'tem', label: LABELS[1], do: { type: 'intent', intent: 'syllabus', stay: true } },
+              { id: 'ase', label: LABELS[2], do: { type: 'goto' } },
+            ],
+          }),
+          node('ok', 'end', { text: 'Inscripción de {{curso}}.' }),
+          node('hum', 'end', { text: 'Te paso con alguien.' }),
+        ],
+        edges: [
+          ['n1', 'next', 'n5'],
+          ['n5', 'opt:si', 'ok'],
+          ['n5', 'opt:ase', 'hum'],
+          ['n5', 'timeout', 'hum'],
+        ].map(([from, port, to]) => ({ from, port, to })),
+      },
+      start: { type: 'keyword', keywords: ['hola'] },
+      settings: { reentry: 'once_conversation' },
+      clientRef: ref(),
+    },
+    expected: 201,
+  });
+  ({ flow } = await api('/api/chatflows/' + flow.id + '/publish', { body: { expectedRevision: flow.revision } }));
+  await api('/api/chatflows/' + flow.id + '/activate', { body: { expectedRevision: flow.revision } });
+
+  const from = '5215544445555';
+  const out = conv =>
+    db
+      .prepare("SELECT text,buttons FROM messages WHERE conversation_id=? AND sender_kind='automation' ORDER BY seq")
+      .all(conv)
+      .map(m => ({ text: m.text, buttons: m.buttons ? JSON.parse(m.buttons) : null }));
+  const course = conv => db.prepare('SELECT course_id FROM conversations WHERE id=?').get(conv).course_id;
+  const session = conv =>
+    db
+      .prepare('SELECT state,outcome FROM chatflow_sessions WHERE conversation_id=? ORDER BY started_at DESC')
+      .get(conv);
+
+  // Llega pidiendo un curso: el recorrido empieza con ése y deja sus tres botones.
+  assert.equal(
+    (await metaText(origin, from, 'wamid.desvio.1', 'Hola, quiero información del curso de nutrición')).status,
+    200,
+  );
+  const conv = await until(
+    () => db.prepare("SELECT conversation_id id FROM chatflow_sessions WHERE brand_id='globalvet'").get()?.id,
+    'el recorrido inició',
+  );
+  await until(() => out(conv).some(m => m.buttons?.length === 3), 'salieron los botones del paso');
+  assert.equal(course(conv), 'nutricion');
+
+  // Pide «el curso de reptiles» (dos cursos): el asistente pregunta cuál, SIN los botones del curso anterior.
+  assert.equal(
+    (await metaText(origin, from, 'wamid.desvio.2', 'Hola, quiero información del curso de reptiles')).status,
+    200,
+  );
+  const question = await until(
+    () => out(conv).find(m => /Tenemos 2 cursos de ese tema/.test(m.text)),
+    'el asistente preguntó cuál de los dos',
+  );
+  assert.match(question.text, /1\. Reptiles: manejo básico\n2\. Reptiles: medicina clínica/);
+  assert.equal(question.buttons, null, 'la pregunta del curso no lleva los botones del paso en espera');
+  assert.equal(course(conv), 'nutricion', 'todavía no cambia nada');
+  assert.equal(session(conv).state, 'waiting');
+
+  // «2» contesta esa lista: cambia al segundo curso; no es el botón 2 («Ver el temario» del curso anterior).
+  const before = out(conv).length;
+  assert.equal((await metaText(origin, from, 'wamid.desvio.3', '2')).status, 200);
+  await until(() => course(conv) === 'rep-clinica', 'el número eligió el curso de la lista');
+  await until(() => out(conv).length > before, 'el asistente contestó con el curso nuevo');
+  assert.ok(
+    !out(conv)
+      .slice(before)
+      .some(m => /temario/i.test(m.text) && /nutrici/i.test(m.text)),
+    'no mandó el temario del curso anterior',
+  );
+  assert.notEqual(session(conv).outcome, 'left');
+
+  // Con el curso ya cambiado, el botón del paso que seguía esperando vale para el curso NUEVO.
+  assert.equal((await metaText(origin, from, 'wamid.desvio.4', LABELS[0])).status, 200);
+  await until(
+    () => out(conv).some(m => m.text === 'Inscripción de Reptiles: medicina clínica.'),
+    'el botón del paso siguió con el curso nuevo',
+  );
+});
