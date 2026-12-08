@@ -1,6 +1,6 @@
 # Empezar en limpio
 
-**Estado:** construido en la rama `feat/empezar-en-limpio` (7 dic 2026). **Sin publicar**: espera el «Sí, publicar» del dueño. Sin esquema nuevo.
+**Estado:** **publicado en `main` el 7 dic 2026** (commit `d172425`, con el «Sí, publicar» del dueño; comprobado sin sesión: `/api/health` ok con el esquema `41+53.b41c6bbd` de siempre, `/crm` 200, `/api/limpieza` 401, `/mcp` 401 y la pantalla `limpieza` en `/screens/index.json`). Sin esquema nuevo.
 
 ## Para qué
 
@@ -67,5 +67,4 @@ Antes de pedir la publicación, otra sesión revisó el motor, el módulo y la p
 
 ## Falta
 
-- El «Sí, publicar» del dueño.
 - Usarla en producción: la corre **el dueño** con su sesión, eligiendo a quién conserva. El asistente no la ejecuta en producción.
