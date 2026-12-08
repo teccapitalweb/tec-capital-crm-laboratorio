@@ -1040,3 +1040,50 @@ export const jobs = ctx =>
   'Gracias por escribirnos. Por este chat sólo atiendo información e inscripciones a los cursos de ' +
   ctx.brand.name +
   ', así que no manejo vacantes ni colaboraciones. Si tienes una duda de algún curso, aquí estoy.';
+
+// ---- Membresía de la marca (docs/PLAN_MEMBRESIA.md): el club o plataforma de cursos grabados de la consultora, dicho UNA
+// vez por conversación al final de una respuesta, en los momentos en que sirve. Todo sale de la ficha que llenó una
+// persona (`m`, fila de brand_memberships): un dato vacío no se menciona y nada se inventa. `moment` sólo cambia la
+// primera frase. No lleva aviso de prueba: no es un precio del catálogo de ejemplo, es lo que escribió la marca.
+const MEMBERSHIP_LEAD = {
+  later: 'Mientras lo decides, te cuento algo más',
+  price: 'Otra opción, por si te acomoda más',
+  time: 'Si los horarios en vivo no te acomodan, hay otra opción',
+  recording: 'Y si prefieres estudiar a tu ritmo',
+  courses: 'Y si quieres ver más temas',
+  bought: 'Por cierto, por si te interesa seguir aprendiendo',
+};
+export function membership(ctx, m, moment = 'later') {
+  const name = String(m?.name || '').trim(),
+    url = String(m?.url || '').trim();
+  if (!name || !url) return '';
+  const currency = m.currency || 'MXN',
+    monthly = Number(m.monthly_cents) > 0 ? money(m.monthly_cents, currency) + ' al mes' : '',
+    annual = Number(m.annual_cents) > 0 ? money(m.annual_cents, currency) + ' al año' : '',
+    summary = String(m.summary || '').trim(),
+    lines = [];
+  if (monthly || annual) lines.push(item(ctx, '💳', [monthly, annual].filter(Boolean).join(' o ')));
+  for (const l of String(m.includes || '')
+    .split('\n')
+    .map(x => x.trim())
+    .filter(Boolean))
+    lines.push(item(ctx, '✅', l));
+  if (Number(m.live_discount_pct) > 0)
+    lines.push(
+      item(ctx, '🎟️', 'Con la membresía tienes ' + m.live_discount_pct + ' % de descuento en los cursos en vivo'),
+    );
+  if (String(m.trial || '').trim()) lines.push(item(ctx, '🎁', String(m.trial).trim()));
+  return (
+    (on(ctx) ? '💡 ' : '') +
+    (MEMBERSHIP_LEAD[moment] || MEMBERSHIP_LEAD.later) +
+    ': también tenemos ' +
+    b(ctx, name) +
+    (summary
+      ? ', ' + (/^\p{Lu}\p{Ll}/u.test(summary) ? summary.charAt(0).toLowerCase() + summary.slice(1) : summary)
+      : '') +
+    '.' +
+    (lines.length ? '\n' + lines.join('\n') : '') +
+    '\n\n' +
+    step(ctx, 'Conócela aquí: ' + url)
+  );
+}

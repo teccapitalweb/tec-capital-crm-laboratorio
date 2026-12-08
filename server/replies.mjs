@@ -20,6 +20,7 @@ import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 import { fixTypos } from './lib/typos.mjs';
 import { conversationFollowup, followupQuestions, recordingTermEntry } from './lib/conversation-followup.mjs';
+import { endsAsking, membershipMentioned, membershipMoment, membershipOf, membershipReady } from './lib/membership.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const incompleteAnswer = answer => /^\s*por completar\b/i.test(answer);
@@ -2295,6 +2296,35 @@ export function createReplies({
       out.skillDecision.reason !== 'cambio_de_curso'
     )
       out.sources.push({ type: 'student_rate_request', studentRateCourse: course.id });
+    // Membresía de la marca (docs/PLAN_MEMBRESIA.md): al final de una respuesta que SÍ contestó, en los momentos en que
+    // sirve («lo pienso», «está caro», «no puedo a esa hora», grabaciones, otros cursos, o las gracias de quien ya pagó),
+    // se menciona el club de la marca. Una sola vez por conversación, sólo con la ficha encendida y con nombre y enlace;
+    // nunca cuando el mensaje pasa a una persona, arma un pedido, elige curso o se quedó sin respuesta, ni después de una
+    // respuesta que termina preguntándole algo a la persona (la pregunta tiene que ser lo último que lea). En un número
+    // que atiende toda la marca, la lista de cursos es para ELEGIR uno: ahí tampoco se menciona.
+    const clubMoment =
+      out.reply &&
+      !endsAsking(out.reply) &&
+      !out.handoff &&
+      !out.miss &&
+      !out.order &&
+      !out.needsProvider &&
+      !routed?.course &&
+      !routed?.ask
+        ? membershipMoment({ intent: out.intent, timeObjection: sales.TIME_OBJECTION.test(said), bought })
+        : null;
+    if (clubMoment && !(clubMoment === 'courses' && routed?.multi)) {
+      const club = membershipOf(db, c.brand_id);
+      if (
+        club.enabled &&
+        membershipReady(club) &&
+        (c.id === 'simulacion' || !membershipMentioned(db, c.id, club.url))
+      ) {
+        out.reply += '\n\n' + copy.membership(ctx, club, clubMoment);
+        out.sources.push({ type: 'membership', moment: clubMoment, revision: club.revision });
+        out.reason += ' Se menciona la membresía de la marca (una sola vez por conversación).';
+      }
+    }
     if (followed) out.reason = followed + ' ' + out.reason;
     out.course = { courseId: c.course_id, editionId: c.edition_id }; // el curso con el que se planeó: quien consulte a la IA debe darle ESTE curso
     if (routed?.course) {

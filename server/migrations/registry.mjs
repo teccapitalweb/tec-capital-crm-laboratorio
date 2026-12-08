@@ -43,6 +43,7 @@ import waCutover from './named/wa-cutover/index.mjs';
 import carousels from './named/carousels/index.mjs';
 import porAprobar from './named/por-aprobar/index.mjs';
 import sendGate from './named/send-gate/index.mjs';
+import membresia from './named/membresia/index.mjs';
 
 // «contacts» va después de «identity» aunque el alfabeto diga otra cosa: su búsqueda usa la clave de teléfono.
 // «messages» va después de «queues»: las dos añaden columnas a messages y una base nueva debe quedar con el mismo orden
@@ -70,6 +71,7 @@ import sendGate from './named/send-gate/index.mjs';
 // «roles» va al final: tabla propia (roles con permisos) y una columna a users (team_role_id), después de todas las publicadas.
 // «por-aprobar» va al final: tabla propia (notas «Pedir cambio a Claude» de la bandeja única), después de todas.
 // «send-gate» va al final: tablas propias (la puerta única de envíos), después de todas las publicadas.
+// «membresia» va al final: tabla propia (la ficha de la membresía de cada marca), después de todas las publicadas.
 export const NAMED = defineRegistry([
   ...attributes,
   ...broadcasts,
@@ -107,4 +109,5 @@ export const NAMED = defineRegistry([
   ...carousels,
   ...porAprobar,
   ...sendGate,
+  ...membresia,
 ]);

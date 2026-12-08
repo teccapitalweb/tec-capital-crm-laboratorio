@@ -1,0 +1,198 @@
+/* «Membresía» (docs/PLAN_MEMBRESIA.md): arriba las marcas; a la izquierda la ficha, a la derecha «Así lo dice el asistente». */
+.mb {
+  display: grid;
+  gap: var(--space-6);
+}
+.mb-brands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.mb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-5);
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.mb-brand.on {
+  border-color: var(--ink);
+}
+.mb-brand-name {
+  white-space: nowrap;
+}
+.mb-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.mb-col {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.mb-block {
+  display: grid;
+  gap: var(--space-4);
+}
+.mb-block h3 {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--font-min);
+  font-weight: var(--weight-black);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.mb-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.mb-power.on {
+  background: var(--mint);
+}
+.mb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  font-weight: var(--weight-black);
+  cursor: pointer;
+}
+.mb-switch input {
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  position: relative;
+  cursor: pointer;
+}
+.mb-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: left 0.15s;
+}
+.mb-switch input:checked {
+  background: var(--ink);
+}
+.mb-switch input:checked::after {
+  left: 21px;
+  background: var(--lime);
+}
+.mb-switch input:disabled {
+  cursor: not-allowed;
+}
+.mb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.mb-actions .k-hint {
+  flex: 1 1 220px;
+}
+.mb-preview {
+  background: var(--sky);
+}
+.mb-moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.mb-moment {
+  min-height: var(--touch);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+  text-align: left;
+  cursor: pointer;
+}
+.mb-moment.on {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.mb-bubble {
+  padding: var(--space-4) var(--space-5);
+  border-radius: 18px 18px 18px 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mb-nothing {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.mb-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mb-list li {
+  position: relative;
+  padding: var(--space-3) var(--space-4) var(--space-3) 40px;
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  font-size: var(--font-sm);
+  line-height: 1.4;
+}
+.mb-list li::before {
+  position: absolute;
+  left: 14px;
+  font-weight: var(--weight-black);
+}
+.mb-yes li::before {
+  content: '✓';
+  color: var(--ok);
+}
+.mb-no li::before {
+  content: '✕';
+  color: var(--bad);
+}
+.mb-count {
+  background: var(--butter);
+}
+.mb-num {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--font-display);
+  font-weight: var(--weight-black);
+  line-height: 1;
+}
+@media (max-width: 900px) {
+  .mb-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mb-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

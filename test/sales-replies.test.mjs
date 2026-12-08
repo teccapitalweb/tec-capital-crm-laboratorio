@@ -451,6 +451,8 @@ test('respuestas de venta de punta a punta', async t => {
     'quedan espacios?': 'seats',
     'manejan diplomados?': 'courses',
     'no tengo tiempo en esas fechas': 'objection',
+    'no puedo a esa hora, trabajo de noche': 'objection',
+    'a esa hora no puedo': 'objection',
     '¿a qué hora es? salgo tarde de la clínica': 'schedule',
     'busco trabajo, tienen vacante?': 'help',
     '¿hay cupo?': 'seats',

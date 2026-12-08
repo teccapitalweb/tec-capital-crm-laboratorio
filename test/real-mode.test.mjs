@@ -114,6 +114,26 @@ const TEXTS = {
   unsupportedMedia: () => copy.unsupportedMedia('audios'),
   unreadableMessage: () => copy.unreadableMessage,
   optOutHint: () => copy.optOutHint,
+  membership: () =>
+    ['later', 'price', 'time', 'recording', 'courses', 'bought']
+      .map(moment =>
+        copy.membership(
+          ctx,
+          {
+            name: 'Club Ejemplo',
+            url: 'https://club.example.test',
+            summary: 'Nuestra plataforma con cursos grabados',
+            monthly_cents: 19900,
+            annual_cents: 189900,
+            currency: 'MXN',
+            includes: 'Cursos grabados\nConstancia digital',
+            live_discount_pct: 20,
+            trial: 'Registro gratis con un curso para empezar',
+          },
+          moment,
+        ),
+      )
+      .join('\n'),
   audioUnclear: () => copy.audioUnclear('Ana') + copy.audioUnclear(null),
   refund: () => copy.refund('Ana'),
   unavailable: () => copy.unavailable('Sin cupo'),

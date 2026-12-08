@@ -308,7 +308,7 @@ export const installments = entries =>
 
 // ---- Objeción de tiempo («no tengo tiempo», «salgo a las 8», «estoy de guardia»): no es una pregunta de fechas.
 export const TIME_OBJECTION =
-  /\b(no tengo tiempo|no me da tiempo|no llego|no alcanzo a (llegar|conectarme)|salgo (de \w+ )?(a las|tarde)|estoy de guardia|tengo guardia|trabajo (en )?ese horario|se me (cruza|empalma)|no puedo en ese horario|esas fechas no)\b/;
+  /\b(no tengo tiempo|no me da tiempo|no llego|no alcanzo a (llegar|conectarme)|salgo (de \w+ )?(a las|tarde)|estoy de guardia|tengo guardia|trabajo (en )?ese horario|se me (cruza|empalma)|no puedo (en|a) es[ea] hora(rio)?|(en|a) es[ea] hora(rio)? no puedo|esas fechas no)\b/;
 
 // ---- Recomendar un curso sin IA, SÓLO con el catálogo de la marca (títulos y temarios) y palabras completas: nada de
 // vocabulario de un ramo escrito en el código (hay marcas de veterinaria, odontología, dermocosmética…).

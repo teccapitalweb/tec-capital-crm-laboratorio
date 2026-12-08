@@ -1,0 +1,9 @@
+{
+  "id": "membresia",
+  "title": "Membresía",
+  "visibility": "live",
+  "nav": { "group": "Ventas", "icon": "gem", "label": "Membresía", "order": 70 },
+  "roles": ["admin", "agent"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}
