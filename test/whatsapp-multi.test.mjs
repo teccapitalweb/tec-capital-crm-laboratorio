@@ -602,6 +602,11 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
     assert.equal(j2.conv.course_id, urg.id, 'el 2 de la lista corta');
     assert.equal(j2.conv.course_pending, 0);
     assert.ok(j2.text.includes('Urgencias en perros'));
+    // Elegir el curso con «2» sí se atendió (recibió la ficha): lo siguiente que no se entienda recibe las opciones, no
+    // «¿quieres que te pase con una persona?» (prueba con teléfonos propios, 8 dic 2026: el «2» contaba como sin respuesta).
+    const j3 = await say('5215511110010', 'zapatos azules lunes');
+    assert.equal(j3.log.intent, 'unknown', JSON.stringify([j2.log.intent, j3.log.reason]));
+    assert.doesNotMatch(j3.text, /te pase con una persona/, j3.text);
     // a media conversación: «¿y el de perros?» desde aves pregunta cuál, sin cambiar todavía; una palabra suelta sin señal no pregunta nada
     const k1 = await say('5215511110002', '¿y el de perros cuánto cuesta?');
     assert.equal(k1.log.intent, 'choose_course');

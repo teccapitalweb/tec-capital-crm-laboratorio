@@ -62,3 +62,28 @@ Visto en producción el mismo día: «ya pagué, ahora qué hago» recibía las 
 ## Frases reales de GlobalVet · 1 dic 2026
 
 De los 30 casos del banco de evaluación sacados de la exportación real de chats (25,952 chats, feb–dic 2026), tres caían en «unknown» por las reglas de intención: «¿cuáles son los requisitos?» (la regla decía `\brequisito\b` y el plural no entraba), «lo puedo tomar sin ser veterinaria» (`sin ser veterinari@/médic@/profesional/técnic@`, `(puedo|podría|se puede) tomarlo sin` → `requirements`) y «tiene alguna lista de sus cursos para poder elegir alguno» (`lista/listado/catálogo/oferta de (sus|los|tus) cursos` → `courses`). Las tres están en el banco de frases. Evaluación local con los 47 casos: 37/47 → 40/47; lo que falta es conocimiento que el demo no tiene y «acceso», que por diseño sólo aplica con inscripción o pago.
+
+## Faltas de dedo y frases reales · 8 dic 2026
+
+En la prueba con teléfonos propios, «Si quiero inscibirme» (sin la «r») recibió «Perdona, no logré darte una buena respuesta. ¿Quieres que te pase con una persona del equipo…?». Tres causas, leídas en producción (sólo lectura):
+
+1. **La regla no reconoce la palabra mal escrita.** Las reglas de intención comparan palabras exactas; con una letra de menos el mensaje cae en `unknown`.
+2. **El «2» de antes contaba como «no se entendió».** Elegir un curso de la lista con «2» se registra con intención `unknown` (el curso se cambia y sale la ficha), y esa fila sumaba a la cuenta de mensajes sin respuesta. Con el tope en 2, el siguiente mensaje sin entender ya ofrecía pasar con una persona.
+3. **La IA no entra en ese caso.** Sólo se consulta cuando alguna respuesta aprobada del conocimiento se parece a la pregunta (así se cuida el gasto). Una frase sin parecido no llega a la IA. Esto no cambia en este bloque: es una decisión del dueño (ver «Pendiente» abajo).
+
+### Qué cambió
+
+- **Corrector de faltas de dedo** (`server/lib/typos.mjs`, `fixTypos`, dentro de `clean()` en `server/replies.mjs`): antes de aplicar las reglas se corrigen sólo las palabras que deciden la intención (inscribirme, información, temario, horario, certificado, constancia, descuento, transferencia, comprobante, grabación, presencial…): una letra de menos, de más, cambiada o dos cambiadas de lugar; dos diferencias sólo en las palabras largas de inscripción; una lista de errores cortos frecuentes («holq», «presio», «kiero», «gravadas»); y letras repetidas («holaaa») sólo cuando así sale una palabra conocida. Lo demás queda como llegó: nombres de cursos, apellidos y direcciones no se tocan, y una lista de palabras de verdad que se parecen a una clave («escribirme», «inscribí», «deposité», «presencia», «gratis») nunca se «corrige». No toca lo que se guarda del mensaje: sólo cómo se lee para elegir la regla.
+- **Frases reales que faltaban en las reglas**: «¿aún está disponible?», «¿todavía se puede?» (cupo), «¿dónde se ubican?», «¿de dónde son?», «¿cómo son las clases?» (modalidad), «¿es sólo para veterinarios?», «no soy veterinaria», «¿a quién está dirigido?», «¿conocimientos previos?» (requisitos), «¿a qué cuenta?», «¿dónde se paga?», PayPal y «para transferir» (pagos), «¿cuánto cuestan?», «¿es gratis?» (precio), «¿qué tiempo dura?», «¿es sólo un día?» (duración), ponentes y profesores (fechas), «en qué consiste» (temario), «quiero mi lugar», «apártame un lugar» (inscripción), «ya me inscribí» (estado de su pedido) y varios mensajes de trato («sí por favor», «así es», «quedo al pendiente», «tengo duda», «¿qué sigue?»).
+- **Elegir un curso ya no suma a la cuenta de «sin respuesta»**: la respuesta que cambia de curso lleva la fuente `course_switch` y `unanswered()` no la cuenta.
+- `classifyText(texto)` exportada: el clasificador por reglas sin base de datos, para pruebas y mediciones.
+
+### Cómo se midió
+
+Con los mensajes de clientes de la exportación real de GlobalVet (fuera de Git; **sólo conteos**, nunca nombres, teléfonos ni mensajes copiados): 96,559 mensajes. Los que las reglas no reconocen pasaron de **25.6 % a 23.2 %** (unos 2,300 mensajes más con su respuesta). De lo que sigue sin reconocerse, cerca de un tercio no es texto que contestar (respuestas a menús del proveedor anterior, audios, stickers, números sueltos) y el resto (alrededor de 15 de cada 100) son nombres de cursos, datos personales y preguntas libres: eso lo resuelven el conocimiento aprobado y la IA, no más reglas. Se revisó además cada mensaje que cambió de una intención conocida a otra, y se corrigieron los que empeoraban («gracias, bonita tarde» no es un saludo; «¿por cuánto tiempo quedan las grabaciones?» pregunta por la grabación; «ya me inscribí a otro» no avisa de un pago).
+
+Pruebas: `test/typos.test.mjs` (el corrector, las palabras que no deben tocarse, las frases nuevas y las que no deben cambiar) y `test/whatsapp-multi.test.mjs` (tras elegir el curso con «2», un mensaje sin entender recibe las opciones y no la oferta de pasar con una persona; falla sin el arreglo, con el mismo texto de la captura).
+
+### Pendiente (decisión del dueño)
+
+Que la IA entre también cuando las reglas no entienden y ningún conocimiento se parece (hoy no se consulta). Costaría una consulta por cada mensaje de ese tipo y contaría contra el tope mensual. No se construye sin su visto bueno.

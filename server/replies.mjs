@@ -17,6 +17,7 @@ import { simulateReplyThread } from './lib/simulate-reply-thread.mjs';
 import { awaitingChangedCourseRate, requestedStudentRate } from './lib/agreed-price.mjs';
 import { recordedSurplus } from './lib/transfer-surplus.mjs';
 import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
+import { fixTypos } from './lib/typos.mjs';
 import { conversationFollowup, followupQuestions, recordingTermEntry } from './lib/conversation-followup.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -78,7 +79,9 @@ const STRONG_YES =
 const OPTIONS = ['Precio', 'Temario', 'Fechas'],
   WITH_HUMAN = ['Precio', 'Fechas', 'Hablar con asesor'],
   OFFER_BUTTONS = ['Sí, con un asesor', 'Ver opciones'];
-const clean = raw => normalize(raw).replace(/\s+/g, ' ').trim();
+// Texto para las reglas: minúsculas, sin acentos ni signos, y con las faltas de dedo de las palabras clave corregidas
+// («inscibirme», «holaaa»; server/lib/typos.mjs).
+const clean = raw => fixTypos(normalize(raw).replace(/\s+/g, ' ').trim());
 const TOPIC_INTENTS = ['certificate', 'payment', 'requirements', 'modality', 'recording', 'duration'];
 // «¿Qué pasa si un día no puedo conectarme a la sesión?» menciona palabras de horario pero pregunta por una SITUACIÓN: se contesta con
 // el conocimiento aprobado (o la IA), no con la ficha de fechas del catálogo.
@@ -115,7 +118,7 @@ const PATTERNS = [
   // «No», «no gracias», «ya no me interesa», «no quiero inscribirme»: se despide sin insistir. Va antes de «enroll» y de «greeting» («me interesa»).
   [
     'decline',
-    /^(no+|nel|nop|nope|no gracias|no muchas gracias|gracias no|gracias pero no|no por ahora|por ahora no|ahorita no|ahora no|no de momento|de momento no|por el momento no|no por el momento|mejor no|no quiero|ya no|no ya no|ya no gracias)$|\b(ya no|no) me interesa\b|\bno estoy interesad[oa]\b|\bya no (lo )?quiero\b|\b(no|ya no|todavia no|aun no) (me )?(quiero|voy a|pienso) (inscribir|registrar|apuntar|anotar)/,
+    /^(no+|nel|nop|nope|no gracias|no muchas gracias|gracias no|gracias pero no|no por ahora|por ahora no|ahorita no|ahora no|no de momento|de momento no|por el momento no|no por el momento|no por le momento|por le momento no|mejor no|no quiero|ya no|no ya no|ya no gracias)$|\b(ya no|no) me interesa\b|\bno estoy interesad[oa]\b|\bya no (lo )?quiero\b|\b(no|ya no|todavia no|aun no) (me )?(quiero|voy a|pienso) (inscribir|registrar|apuntar|anotar)/,
     0.8,
     (t, raw) => words(t) <= 7 && !/[?¿]/.test(raw),
   ],
@@ -131,6 +134,8 @@ const PATTERNS = [
   ['payment', /\S/, 0.85, t => sales.claimsPaid(t)],
   // «¿Ya quedó mi inscripción?»: pregunta el estado de su pedido, no pide otro.
   ['payment', /\b((ya )?quedo (mi |la )?(inscripcion|lugar)|ya estoy inscrit[oa]|ya tengo (mi )?lugar)\b/, 0.8],
+  // «Ya me inscribí», «gracias, ya me registré»: avisa que ya lo hizo. «Ya me inscribí a otro» se despide: no entra aquí.
+  ['payment', /\bya me (inscribi|registre)\b/, 0.8, t => words(t) <= 8 && !/\b(otr[oa]s?|no pude|no puedo)\b/.test(t)],
   // «no me llegó la confirmación»: algo que no le llegó; lo ve una persona (sin decir que se revisa un pago)
   [
     'payment',
@@ -157,7 +162,7 @@ const PATTERNS = [
   // Inscripción dicha como sustantivo o decisión: «el proceso de inscripción», «apartar mi lugar», «lo tomo», «me apunto».
   [
     'enroll',
-    /\b(inscripcion|apartar (mi |el |un )?lugar|aparto (mi )?lugar|lo tomo|la tomo|lo quiero tomar|quiero tomar(lo)?|me apunto|estoy interesad[oa] en (tomarlo|tomar|inscribirme|el curso))\b/,
+    /\b(inscripcion|apartar (mi |el |un )?lugar|aparto (mi )?lugar|aparta(me|r)? (mi |un )?lugar|quiero (mi|un) lugar|lo tomo|la tomo|lo quiero tomar|quiero tomar(lo)?|me apunto|estoy interesad[oa] en (tomarlo|tomar|inscribirme|el curso))\b/,
     0.8,
     // «¿qué incluye la inscripción?» y «gracias, lo tomo en cuenta» no piden un pedido
     // Sólo una decisión dicha sin pregunta (revisión, M1): «¿la inscripción es en línea?», «si lo tomo, ¿me dan constancia?»
@@ -185,10 +190,14 @@ const PATTERNS = [
       !(/[?¿]/.test(raw) && /\b(a que hora|que hora|cuando|que dias?|horario)\b/.test(t)), // «¿a qué hora es? salgo tarde» pregunta la hora
   ],
   // «¿Cuánto hay que pagar?» pregunta el precio, no una forma de pago: va antes que «payment».
-  ['price', /\bcuanto (se |hay que |tengo que |debo |es lo que hay que )?(pag(a|ar|o)|cobran)\b/, 0.85],
+  [
+    'price',
+    /\bcuanto (se |hay que |tengo que |debo |voy a |seria para |quedaria para |es lo que hay que |es lo que voy a |es lo que debo )?(pag(a|ar|o)|cobran|transferir|depositar)\b/,
+    0.85,
+  ],
   [
     'payment',
-    /\b(comprobante|pague|pago|pagos|pagar|transferencia|transferi|transfiero|deposito|deposite|depositar|tarjeta|oxxo|spei|factura|facturan?|facturar|cfdi|iva|meses sin intereses|msi|parcialidades|mensualidades|en (dos|2|tres|3) (partes|pagos)|numero de cuenta|cuenta bancaria|clabe|voucher|baucher|bauche)\b/,
+    /\b(comprobante|pague|pago|pagos|pagar|transferencia|transferi|transfiero|deposito|deposite|depositar|tarjeta|oxxo|spei|factura|facturan?|facturar|cfdi|iva|meses sin intereses|msi|parcialidades|mensualidades|en (dos|2|tres|3) (partes|pagos)|numero de cuenta|cuenta bancaria|clabe|voucher|baucher|bauche|donde (se )?pag(a|o|an)|a que cuenta|a cual cuenta|(los )?datos (de pago|bancarios|para (el |la )?(pago|deposito|transferencia|transferir|depositar))|paypal|transferir(les|te|lo)?|en efectivo|mercado ?pago)\b/,
     0.85,
     // «¿hay descuento si pago de contado?» pregunta por un descuento: lo contesta el precio
     // y «¿si lo pago hoy me llega la constancia?» pregunta por la constancia
@@ -199,12 +208,13 @@ const PATTERNS = [
   // Duración va antes que precio: «¿cuánto dura?» no es una pregunta de precio. «¿Cuánto tiempo tengo para…?» tampoco es de duración.
   [
     'duration',
-    /\b(duracion|cuanto duran?|cuantas (horas|sesiones|clases|semanas)|cuantos minutos dura|cuanto tiempo (dura|es|son|tarda|lleva|toma)|cuantos dias (es|son|dura)|cuantos dias$)\b/,
+    /\b(duracion|cuanto duran?|cuantas (horas|sesiones|clases|semanas)|cuantos minutos dura|cuanto tiempo (dura|es|son|tarda|lleva|toma)|cuantos dias (es|son|dura)|cuantos dias$|que tiempo dura|por cuanto tiempo|cuantos meses|(es )?solo (es )?(un|1) dia|(es )?una sola (clase|sesion))\b/,
     0.8,
+    t => !(/\bpor cuanto tiempo\b/.test(t) && /\b(grab\w*|videos?|accesos?|disponibles?|ver)\b/.test(t)),
   ],
   [
     'price',
-    /\b(precio|precios|cuesta|costo|costos|inversion|promo|promos|promocion|promociones|descuento|descuentos|oferta|cupon|cupones|cuanto (cuesta|vale|sale|es|seria|cobran|me queda|queda)|en cuanto|que vale|queda en \d+)\b|^cuanto$/,
+    /\b(precio|precios|cuestan?|costo|costos|inversion|es gratis|gratuito|promo|promos|promocion|promociones|descuento|descuentos|oferta|cupon|cupones|cuanto (cuestan?|valen?|salen?|es|seria|cobran|me queda|queda)|en cuanto|que vale|queda en \d+)\b|^cuanto$/,
     0.85,
   ],
   // Otra fecha («¿va a haber otra fecha?», «avísame de la siguiente»): ni la ficha de siempre ni una pregunta sin respuesta.
@@ -222,12 +232,12 @@ const PATTERNS = [
   ],
   [
     'schedule',
-    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|docente|docentes|profesor|profesora|maestro|maestra|instructor|ponente|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora)\b|^cuando$/,
+    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|docente|docentes|profesor|profesora|profesores|maestro|maestra|maestros|instructor|instructores|ponentes?|expositor(es)?|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora|a que hr|que hr|a q hr)\b|^cuando$/,
     0.8,
   ],
   [
     'syllabus',
-    /\b(temario|incluye|temas?|contenido|que voy a aprender|programa|de que (se )?trata|que (se )?(ve|vera|veremos|ensenan)|que es (esto|eso|el curso))\b/,
+    /\b(temario|incluye|temas?|contenido|que voy a aprender|programa|de que (se )?trata|que (se )?(ve|vera|veremos|ensenan)|que es (esto|eso|el curso)|en que consiste|de que es)\b/,
     0.8,
   ],
   // Validez oficial, SEP, cédula, valor curricular: se contesta sólo lo que consta (ver plan()), nunca «Sí».
@@ -238,15 +248,24 @@ const PATTERNS = [
     'requirements',
     // «requisitos?»: con «\b» tras «requisito» el plural no entraba (lo mostraron los chats reales de GlobalVet, 1 dic 2026);
     // «sin ser veterinaria», «puedo tomarlo sin…»: pregunta si le sirve sin el perfil.
-    /\b(requisitos?|conocimientos previos|necesito saber|que necesito|sin ser (veterinari[oa]s?|medic[oa]s?|profesional|tecnic[oa]s?|doctor[a]?)|(puedo|podria|se puede) tomar(lo|la)? sin|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet))\b/,
+    /\b(requisitos?|conocimientos previos|necesito saber|que necesito|sin ser (veterinari[oa]s?|medic[oa]s?|profesional|tecnic[oa]s?|doctor[a]?)|(puedo|podria|se puede) tomar(lo|la)? sin|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet)|(es|son|sera) (solo |solamente |unicamente |exclusivo |exclusivamente )?para (medicos |puros |solo )?(veterinari[oa]s?|estudiantes|profesionales|cualquier persona|cualquiera|todo publico|(el )?publico en general)|solo (es )?para (medicos )?veterinari[oa]s?|(es necesario|necesito|tengo que|hay que|debo|se necesita|se requiere) ser (medic[oa] )?(veterinari[oa]|estudiante|profesional|mvz)|no soy (medic[oa] )?veterinari[oa]|publico en general|todo publico|(a|para) quien(es)? (esta|va) dirigido|solo (es )?(para|por) (mvz|vets?|medicos)|conocimientos? previos?|previo conocimiento|que escolaridad|no importa (que|si) no (sea|soy)|limite de edad|(desde|a partir de) que edad|menor de edad|si soy \w+ puedo (tomar|entrar|inscribirme))\b/,
     0.8,
   ],
   [
     'modality',
-    /\b(modalidad|en linea|online|presencial|virtual|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da|dan|imparten|se imparte|se imparten|se dan)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran|quedan)|donde se toma|donde es la clase|donde son las clases|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
+    /\b(modalidad|en linea|online|presencial|virtual|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da|dan|imparten|se imparte|se imparten|se dan)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran?|quedan|se ubican?|son)|de donde (son|es)|donde se toma|donde es la clase|donde son las clases|como son las clases|donde seria|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
     0.8,
   ],
   ['recording', /\b(grabaci|grabad|graban?\b|grabar\b|no puedo asistir|repeticion|ver despues)/, 0.8],
+  // «¿Aún está disponible?», «¿todavía se puede?», «¿sigue abierto?»: pregunta si todavía puede entrar (chats reales, 8 dic 2026).
+  [
+    'seats',
+    /\b(aun|todavia|sigue|siguen)\b.{0,30}\b(disponibles?|disponibilidad|se puede|puedo|me puedo|abiert[oa]s?|vigentes?|hay (lugar|lugares|cupo))\b|\bhay disponibilidad\b|^(aun|todavia|si aun|se puede)$/,
+    0.75,
+    t =>
+      words(t) <= 9 &&
+      !/\b(no|pagar|pago|pagarlo|descuento|promo\w*|precio|grabad\w*|grabaci\w*|soy|estudiantes?|prepa)\b/.test(t),
+  ],
   // Cupo y otros cursos: datos del catálogo.
   [
     'seats',
@@ -262,7 +281,7 @@ const PATTERNS = [
   [
     'courses',
     // «¿tiene alguna lista de sus cursos?», «catálogo de cursos» (chats reales de GlobalVet, 1 dic 2026).
-    /\b(otros?|mas|cuales|que) (cursos|diplomados|talleres)\b|\b(cursos|diplomados|talleres) (tienen|hay|manejan|ofrecen|dan|imparten)\b|\botro (curso|diplomado|taller)\b|\b(manejan|tienen|hay|ofrecen|dan|imparten) (otros? )?(cursos|diplomados|talleres)\b|\b(lista|listado|catalogo|oferta) de (sus |los |tus |todos los )?(cursos|diplomados|talleres)\b/,
+    /\b(otros?|mas|cuales|que) (cursos|diplomados|talleres)\b|\b(cursos|diplomados|talleres) (tienen|hay|manejan|ofrecen|dan|imparten)\b|\botro (curso|diplomado|taller)\b|\b(manejan|tienen|hay|ofrecen|dan|imparten) (otros? )?(cursos|diplomados|talleres)\b|\b(lista|listado|catalogo|oferta) de (sus |los |tus |todos los )?(cursos|diplomados|talleres)\b|\bque (servicios|cursos) (ofrecen|tienen|manejan|dan)\b|^cuales (tienen|hay|manejan)$/,
     0.8,
   ],
   // ---- Mensajes de trato. Casi todos exigen que el mensaje sea SÓLO eso, para no robarle una pregunta de verdad al conocimiento o a la IA.
@@ -273,7 +292,7 @@ const PATTERNS = [
   ],
   [
     'affirm',
-    /^(si+|sip|simon|claro|claro que si|por supuesto|desde luego|si claro|por favor|porfa|porfavor|si por favor|si porfa|quiero|si quiero|lo quiero|si lo quiero|adelante|dale|va|sale|sale va|orale|bueno|andale|juega|si gracias|hagamoslo)$/,
+    /^(si+|sip|simon|claro|claro que si|por supuesto|desde luego|si claro|por favor|porfa|porfavor|si por favor|si porfa|quiero|si quiero|lo quiero|si lo quiero|adelante|dale|va|sale|sale va|orale|bueno|andale|juega|si gracias|hagamoslo|de favor|si de favor|si me gustaria|me gustaria|si deseo|asi es|correcto|es correcto|cierto|si claro que si|si x favor|x favor|yo quiero|si quiero mi lugar)$/,
     0.6,
   ],
   [
@@ -290,14 +309,18 @@ const PATTERNS = [
   ],
   [
     'help',
-    /^(disculpa|disculpe|disculpen|perdon|perdona|oye|oiga|oigan|hey|ey|eh|m+|h+m+|que|como|a ver|dime|digame|mande|ayuda|ayudame|una pregunta|una duda|una consulta|tengo una (duda|pregunta|consulta)|tengo dudas|me (puedes|pueden|podrias|podrian) ayudar|necesito ayuda|siguen ahi|sigues ahi|estan ahi|hay alguien|nadie contesta|nadie responde|que mas|y luego|y ahora|como le hago|que hago|otra vez|repite|repiteme|como dices|que dices|no (te |le |les )?(entiendo|entendi|comprendo))( una pregunta| una duda| una consulta| por favor| porfa)?$/,
+    /^(disculpa|disculpe|disculpen|perdon|perdona|oye|oiga|oigan|hey|ey|eh|m+|h+m+|que|como|a ver|dime|digame|mande|ayuda|ayudame|una pregunta|una duda|una consulta|tengo una (duda|pregunta|consulta)|tengo dudas|me (puedes|pueden|podrias|podrian) ayudar|necesito ayuda|siguen ahi|sigues ahi|estan ahi|hay alguien|nadie contesta|nadie responde|que mas|y luego|y ahora|como le hago|que hago|otra vez|repite|repiteme|como dices|que dices|duda|pregunta|tengo duda|que sigue|que procede|ahora que procede|que prosigue|cual es el siguiente paso|siguiente paso|que puedo hacer|como funciona|que paso|que pasa|contesta|contesten|no (te |le |les )?(entiendo|entendi|comprendo))( una pregunta| una duda| una consulta| por favor| porfa)?$/,
     0.6,
   ],
   [
     'greeting',
-    /\b(hola|buen[oa]s?|buen dia|informacion|info|informes|detalles|datos del curso|flyer|imagen|me interesa|saludos|saber mas|cuentame|platicame|explicame)\b/,
+    /\b(hola|buen[oa]s?|buen dia|que tal|como estas?|informacion|info|inf|informes|detalles|datos del curso|flyer|imagen|me interesa|interesa|(estoy|sigo) (muy )?interesad[oa]|saludos|saber mas|cuentame|platicame|explicame)\b/,
     0.6,
+    // «no me interesa, gracias, soy ama de casa» no pide información (los mensajes cortos ya los atendió «decline»)
+    t => !/\b(ya no|no) (me )?interesa\b|\bno estoy interesad[oa]\b/.test(t),
   ],
+  // «Bonita tarde» sola saluda; con «gracias» delante es una despedida y la atiende el agradecimiento.
+  ['greeting', /\bbonit[oa] (dia|tarde|noche)\b/, 0.6, t => !/\bgracias\b/.test(t)],
   // Un agradecimiento no es una pregunta: «¿el curso vale la pena?» debe resolverse con conocimiento o IA, no con «¡con gusto!».
   [
     'thanks',
@@ -308,11 +331,26 @@ const PATTERNS = [
   // Acuses cortos: «okey», «entiendo», «de acuerdo», «eso es todo», «jaja».
   [
     'thanks',
-    /\b(okey|okay|oki|okis|va|sale|claro|excelente|genial|super|de acuerdo|esta bien|muy bien|que bien|ah ya|ya vi|ya entendi|entiendo|enterad[oa]|eso es todo|es todo|nada mas|y ya|ja(ja)+|je(je)+)\b/,
+    /\b(okey|okay|oki|okis|va|sale|claro|excelente|genial|super|de acuerdo|esta bien|muy bien|que bien|ah ya|ya vi|ya entendi|entiendo|enterad[oa]|eso es todo|es todo|nada mas|y ya|ja(ja)+|je(je)+|quedo (al )?pendiente|quedo atent[oa]|no se preocupe|no te preocupes|no hay problema|(le|te|se lo|les) agradezco( mucho)?|una disculpa|enseguida|bien|amen)\b/,
     0.5,
     (t, raw) => words(t) <= 4 && !/[?¿]/.test(raw),
   ],
 ];
+
+// La intención de un mensaje según las reglas, sin base de datos (la baja «opt_out» la decide classify(), que sí la
+// tiene). La usan classify() y las herramientas que miden el banco de frases.
+export function classifyText(raw, { skip = [] } = {}) {
+  const t = clean(raw);
+  if (!t)
+    return /[?¿]/.test(String(raw || ''))
+      ? { intent: 'help', confidence: 0.6 }
+      : /\p{Extended_Pictographic}/u.test(String(raw || ''))
+        ? { intent: 'thanks', confidence: 0.5 }
+        : { intent: 'unknown', confidence: 0 };
+  for (const [intent, re, confidence, when] of PATTERNS)
+    if (!skip.includes(intent) && re.test(t) && (!when || when(t, String(raw || '')))) return { intent, confidence };
+  return { intent: 'unknown', confidence: 0 };
+}
 
 // Motor de respuestas v2. Reglas del proyecto que cumple: precios/fechas/cupos sólo del catálogo; nunca confirma pagos ni
 // inscripciones; cada decisión queda en reply_log con intención, fuentes y motivo; las llamadas al proveedor de IA van fuera
@@ -393,16 +431,7 @@ export function createReplies({
   // `skip`: intenciones que no aplican a esta conversación (p. ej. 'access' sin inscripción ni pedido pagado).
   function classify(raw, { skip = [] } = {}) {
     if (contacts.isOptOutText(raw)) return { intent: 'opt_out', confidence: 0.95 };
-    const t = clean(raw);
-    if (!t)
-      return /[?¿]/.test(String(raw || ''))
-        ? { intent: 'help', confidence: 0.6 }
-        : /\p{Extended_Pictographic}/u.test(String(raw || ''))
-          ? { intent: 'thanks', confidence: 0.5 }
-          : { intent: 'unknown', confidence: 0 };
-    for (const [intent, re, confidence, when] of PATTERNS)
-      if (!skip.includes(intent) && re.test(t) && (!when || when(t, String(raw || '')))) return { intent, confidence };
-    return { intent: 'unknown', confidence: 0 };
+    return classifyText(raw, { skip });
   }
   // Todas las intenciones que aparecen en el mensaje, en el orden de las reglas (para contestar varias preguntas a la vez).
   function classifyAll(raw) {
@@ -417,7 +446,8 @@ export function createReplies({
   const unanswered = r => {
     if (r.intent !== 'unknown') return false;
     try {
-      return !JSON.parse(r.sources).some(s => s.type === 'knowledge');
+      // Elegir o cambiar de curso («2» tras la lista) sí se atendió: recibió la ficha del curso nuevo. No cuenta.
+      return !JSON.parse(r.sources).some(s => s.type === 'knowledge' || s.type === 'course_switch');
     } catch {
       return true;
     }
@@ -691,7 +721,7 @@ export function createReplies({
       routed.pending &&
       intent === 'enroll' &&
       !forced &&
-      !/inscrib|registr|apunt|anot/.test(normalize(trigger.text))
+      !/inscrib|registr|apunt|anot/.test(clean(trigger.text))
     ) {
       intent = 'greeting';
       confidence = 0.6;
@@ -2110,6 +2140,8 @@ export function createReplies({
     out.course = { courseId: c.course_id, editionId: c.edition_id }; // el curso con el que se planeó: quien consulte a la IA debe darle ESTE curso
     if (routed?.course) {
       out.move = { courseId: routed.course.id, editionId: routed.course.editionId, placeholder: routed.pending };
+      // Marca para la cuenta de «respuestas sin contestar» (unanswered): este mensaje eligió un curso y se le atendió.
+      if (!out.miss) out.sources.push({ type: 'course_switch', courseId: routed.course.id });
       out.reason =
         (routed.pending ? 'Eligió el curso «' : 'Cambió al curso «') +
         routed.course.title +
