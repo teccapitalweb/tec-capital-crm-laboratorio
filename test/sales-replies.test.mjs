@@ -1155,3 +1155,27 @@ test('tope de reenvíos del asistente: cuenta las últimas 24 horas con el reloj
   assert.equal(assistantResends(db, 'n1', base + 26 * hour), 0, 'al día siguiente se puede de nuevo');
   assert.equal(assistantResends(db, 'otra', base + hour), 0, 'por inscripción');
 });
+
+// «pague» sin acento también es el subjuntivo: «cuando pague», «a qué cuenta le pague». No es un aviso de pago hecho.
+test('«cuando pague» no se lee como «ya pagué»; los avisos de pago hecho siguen igual', () => {
+  for (const text of [
+    'cuando pague me mandan los accesos',
+    'a que cuenta le pague',
+    'en cuanto pague te aviso',
+    'si deposite hoy alcanzo lugar',
+    'cuando pague la mitad me guardan lugar',
+  ])
+    assert.notEqual(paymentKind(plain(text)), 'paid', text);
+  assert.equal(paymentKind(plain('¿A qué cuenta le pagué?')), 'account');
+  for (const text of [
+    'ya pagué',
+    'pagué hace rato',
+    'ya le pagué a la cuenta',
+    'ya les deposité',
+    'yo le pagué ayer',
+    'le pagué ayer',
+    'deposité 550',
+    'pagué la mitad',
+  ])
+    assert.ok(claimsPaid(plain(text)), text);
+});

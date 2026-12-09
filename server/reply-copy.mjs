@@ -253,13 +253,14 @@ export const welcome = (ctx, name) =>
   card(ctx);
 
 // Cada respuesta tiene un CUERPO (el dato) y un CIERRE (el siguiente paso). Por separado sirven para contestar varias preguntas en un mensaje.
-const ENROLL_CTA = 'Si quieres apartar tu lugar, escribe «Quiero inscribirme» y te mando tu enlace de pago.';
+// En una marca real se cobra por depósito o transferencia: no se promete un enlace de pago que no llegará.
+const payWhat = ctx => (ctx?.real ? 'los datos para pagar' : 'tu enlace de pago');
 const enrollCta = ctx =>
   step(
     ctx,
     seller(ctx)
-      ? 'Responde ' + key(ctx, 'Quiero inscribirme') + ' para asegurar tu lugar y te mando tu enlace de pago.'
-      : 'Si quieres apartar tu lugar, escribe ' + key(ctx, 'Quiero inscribirme') + ' y te mando tu enlace de pago.',
+      ? 'Responde ' + key(ctx, 'Quiero inscribirme') + ' para asegurar tu lugar y te mando ' + payWhat(ctx) + '.'
+      : 'Si quieres apartar tu lugar, escribe ' + key(ctx, 'Quiero inscribirme') + ' y te mando ' + payWhat(ctx) + '.',
   );
 const seatCta = ctx =>
   step(
@@ -788,7 +789,7 @@ export function payLater(name, { reference = null, until = null, hold = false, c
         (on(ctx) ? ' 🙂' : '') +
         asked +
         (canOrder
-          ? ' Cuando estés listo, escribe «Quiero inscribirme» y te mando tu enlace de pago.'
+          ? ' Cuando estés listo, escribe «Quiero inscribirme» y te mando ' + payWhat(ctx) + '.'
           : ' Cuando estés listo, escríbeme por aquí y seguimos.');
 }
 // Factura, meses o pagos en partes, varias personas, datos de la cuenta: si no hay una respuesta aprobada, lo dice una persona.
@@ -845,7 +846,9 @@ export const payUntil = ({ reference = null, until = null, ctx = null } = {}) =>
       refOf(reference) +
       (until ? ' vence el ' + until + '.' : ' sigue vigente.') +
       ' Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.'
-    : 'Cuando escribas «Quiero inscribirme» te mando tu enlace de pago con su fecha de vencimiento.';
+    : ctx?.real
+      ? 'Cuando escribas «Quiero inscribirme» te mando los datos para pagar y hasta cuándo tienes tu lugar.'
+      : 'Cuando escribas «Quiero inscribirme» te mando tu enlace de pago con su fecha de vencimiento.';
 // Ya está inscrita (o la oportunidad está ganada) y pide inscribirse: no se crea otro pedido.
 export const alreadyEnrolled = (ctx, { advisor = false } = {}) =>
   (on(ctx) ? '✅ ' : '') +

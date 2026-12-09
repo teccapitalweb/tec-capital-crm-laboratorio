@@ -888,6 +888,7 @@ function jobFailed(job, error) {
       .replace(/[\x00-\x1f]+/g, ' ')
       .slice(0, 200),
     t = Date.now();
+  let abandoned = false;
   try {
     transaction(db, () => {
       if (attempts >= JOB_MAX_ATTEMPTS) {
@@ -896,11 +897,12 @@ function jobFailed(job, error) {
           message,
           job.id,
         );
-        const brand = db.prepare('SELECT brand_id FROM conversations WHERE id=?').get(job.conversation_id);
-        if (brand)
+        const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(job.conversation_id);
+        if (c)
           db.prepare(
             'INSERT INTO automation_events(step_id,brand_id,kind,details,created_at) VALUES(NULL,?,?,?,?)',
-          ).run(brand.brand_id, 'legacy_job_abandoned', JSON.stringify({ jobId: job.id, attempts, error: message }), t);
+          ).run(c.brand_id, 'legacy_job_abandoned', JSON.stringify({ jobId: job.id, attempts, error: message }), t);
+        abandoned = true;
       } else
         db.prepare("UPDATE jobs SET attempts=?,last_error=?,next_attempt_at=? WHERE id=? AND state='pending'").run(
           attempts,
@@ -912,6 +914,22 @@ function jobFailed(job, error) {
   } catch (e) {
     console.error('Automation job bookkeeping failed', e.name);
   }
+  // El asistente no pudo contestar tras todos los intentos: el mensaje no se queda sin nadie. La conversación pasa a una
+  // persona (cola del equipo, «en espera» y aviso de fuera de horario), como cualquier pase del asistente. Va en su propia
+  // transacción: si falla, lo de arriba (cancelar el trabajo) ya quedó guardado.
+  if (abandoned)
+    try {
+      const handed = transaction(db, () => {
+        const c = db.prepare('SELECT * FROM conversations WHERE id=?').get(job.conversation_id),
+          trigger = c && db.prepare('SELECT * FROM messages WHERE id=?').get(job.message_id);
+        if (!c || !trigger || !c.bot_enabled || c.assigned_to || c.status !== 'open') return false;
+        replies.escalate(c, trigger);
+        return true;
+      });
+      if (handed) broadcast('conversation', job.conversation_id);
+    } catch (e) {
+      console.error('Automation job handoff failed', e.name);
+    }
 }
 function processJobs() {
   const t = Date.now();

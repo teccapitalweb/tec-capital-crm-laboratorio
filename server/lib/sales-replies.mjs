@@ -67,7 +67,11 @@ const DENIED =
   /\b(no|todavia no|aun no|nunca|ni)( (me|le|les|te|lo|la|he|hemos|han|ha|se))* (abone|abonamos|di|dimos|pague|pagamos|transferi|transferimos|deposite|depositamos|hice|hicimos|realice|mande|envie|mandamos|enviamos|llego|llega|ha llegado|han llegado)\b/;
 export const deniesPaid = t => DENIED.test(t);
 // Lo negado se quita antes de buscar el aviso: «pagué pero no me llegó nada» sí avisa un pago; «todavía no pagué», no.
-const withoutDenied = t => t.replace(new RegExp(DENIED.source, 'g'), ' ');
+// Sin acentos, «pague» y «deposite» son también el subjuntivo: «cuando pague», «a qué cuenta le deposite», «en cuanto
+// paguemos». Tras esas palabras no avisan un pago hecho; se quitan antes de buscarlo (como lo negado).
+const NOT_YET =
+  /(?<!\b(?:ya|yo) )\b(cuando|si|en cuanto|apenas|para que|antes de que|hasta que|donde|a que cuenta|a que numero|a quien)( (yo|se|te|me|lo|la|le|les|nos))* (pague|paguemos|pagamos|deposite|depositemos|depositamos|transfiera|transfiramos)\b/g;
+const withoutDenied = t => t.replace(new RegExp(DENIED.source, 'g'), ' ').replace(NOT_YET, ' ');
 export const claimsPaid = t => {
   const rest = withoutDenied(t);
   return PAID_PAST.test(rest) || PARTIAL_PAID.test(rest) || (RECEIPT.test(rest) && !NOT_ARRIVED.test(t));

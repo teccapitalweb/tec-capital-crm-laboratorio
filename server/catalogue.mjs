@@ -314,7 +314,7 @@ export function createCatalogue({
         ?.builtin_id,
     );
   function prepare(c, input = {}, name = null) {
-    const ctx = info(c.course_id, c.edition_id),
+    const ctx = { ...info(c.course_id, c.edition_id), real: isRealBrand(db, c.brand_id) },
       { course: k, edition: e, promotion: p, brand } = ctx;
     if (ctx.reason) throw fail(409, ctx.reason + '. Consulta al responsable del catálogo.');
     let template = null,

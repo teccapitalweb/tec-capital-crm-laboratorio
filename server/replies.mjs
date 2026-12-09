@@ -12,7 +12,7 @@ import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
 import { brandCourses, correctedCourse, courseMentions, matchCourse, byNumber, candidates } from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
-import { decideDiscount, discountAudience } from './lib/discount-policy.mjs';
+import { decideDiscount, discountAudience, matchesDiscountPolicy } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
 import { simulateReplyThread } from './lib/simulate-reply-thread.mjs';
 import { awaitingChangedCourseRate, requestedStudentRate } from './lib/agreed-price.mjs';
@@ -89,6 +89,17 @@ const TOPIC_INTENTS = ['certificate', 'payment', 'requirements', 'modality', 're
 // el conocimiento aprobado (o la IA), no con la ficha de fechas del catálogo.
 const SITUATION = /\b(que pasa si|y si|si no puedo|no puedo|no alcanzo|no me deja|se me|problema)\b/;
 const CATALOGUE_INTENTS = ['schedule', 'syllabus', 'duration'];
+// La otra pregunta de un mensaje con una situación: «¿a qué hora son? ¿y si no puedo entrar?» se parte en sus preguntas y
+// se busca una de horario o de temario que no sea la situación. Sólo horario o temario: son datos del catálogo.
+const besideSituation = raw => {
+  for (const part of String(raw || '').split(/[?¿]|\b(?:y|pero|o) si\b/i)) {
+    const t = normalize(part).trim();
+    if (!t || SITUATION.test(t)) continue;
+    const found = classifyText(part).intent;
+    if (found === 'schedule' || found === 'syllabus') return found;
+  }
+  return null;
+};
 // Un primer mensaje con una pregunta concreta merece respuesta, no sólo la bienvenida.
 const looksLikeQuestion = raw => /[?¿]/.test(raw) || normalize(raw).split(' ').filter(Boolean).length >= 6;
 // Cada regla: [intención, expresión, confianza, condición opcional sobre el texto normalizado]. El orden importa: gana la primera que coincide.
@@ -847,6 +858,7 @@ export function createReplies({
     const ctx = {
         ...catalogue.info(c.course_id, c.edition_id),
         style: { emojis: Boolean(s.emojis), tone: s.tone === 'sereno' ? 'sereno' : 'vendedor' },
+        real: isRealBrand(db, c.brand_id),
       },
       course = ctx.course,
       cls = forced
@@ -1151,13 +1163,14 @@ export function createReplies({
     const pool = TOPIC_INTENTS.includes(intent)
       ? kb.filter(k => k.topic === intent || !TOPIC_INTENTS.includes(k.topic))
       : kb;
-    const fromKnowledge = (threshold = 0.5) => {
+    const fromKnowledge = (threshold = 0.5, skip = null) => {
+      const keep = e => !skip || !skip(e);
       const hit =
-        bestMatch(trigger.text, pool, threshold) ||
+        bestMatch(trigger.text, skip ? pool.filter(keep) : pool, threshold) ||
         (TOPIC_INTENTS.includes(intent)
           ? sales.pickByTopic(
               trigger.text,
-              kb.filter(k => k.topic === intent),
+              kb.filter(k => k.topic === intent && keep(k)),
             )
           : null);
       if (!hit?.entry) return false;
@@ -1849,9 +1862,27 @@ export function createReplies({
           });
           out.reason = 'Conocimiento aprobado «' + hit.entry.question + '».';
         } else {
+          // «¿Aceptan tarjeta o sólo depósito? ¿Puedo pagar en 2 partes?»: las formas de pago sí tienen respuesta aprobada;
+          // se contestan y sólo lo de partes, factura o varias personas lo ve una persona.
+          const methods =
+            /\b(tarjeta|tarjetas|deposito|transferencia|oxxo|paypal|efectivo|formas? de pago|como (le )?(pago|hago para pagar))\b/.test(
+              said,
+            ) &&
+            sales.pickByTopic(
+              trigger.text,
+              kb.filter(k => k.topic === 'payment' && !re.test(normalize(k.answer))),
+            )?.entry;
+          if (methods)
+            out.sources.push({
+              type: 'knowledge',
+              id: methods.id,
+              revision: methods.revision,
+              question: methods.question,
+            });
           // «¿cuánto cuesta y tienen meses sin intereses?»: el precio del catálogo no se pierde
           out.reply =
             (classifyAll(trigger.text).includes('price') ? copy.priceBody(ctx) + '\n\n' : '') +
+            (methods ? methods.answer + '\n\n' : '') +
             copy.paymentAdvisor(payKind);
           out.handoff = true;
           out.reason =
@@ -2119,7 +2150,13 @@ export function createReplies({
       out.sources.push(catalogueSource);
       out.reason = 'Otros cursos activos de la marca, consultados en el catálogo.';
     } else if (intent === 'objection') {
-      if (!fromKnowledge(0.6)) {
+      // «Está caro, ¿tienen descuento?» sin decir que estudia: la tarifa de estudiante o de exalumno no es para esta persona
+      // (quien sí lo dice ya va por el camino del precio con su perfil, arriba).
+      const byProfile = e => {
+        const entry = { ...e, variants: e.variants || [] };
+        return matchesDiscountPolicy(entry, 'estudiante') || matchesDiscountPolicy(entry, 'exalumno');
+      };
+      if (!fromKnowledge(0.6, byProfile)) {
         // Con argumentos reales: lo que incluye ese precio (sesiones, modalidad y fechas del catálogo) y, si la marca la tiene,
         // su respuesta aprobada de pago en partes, tal cual. Nunca otro precio.
         const inst = sales.installments(kb);
@@ -2133,7 +2170,21 @@ export function createReplies({
           ' y la opción de hablar con una persona; no se ofrecen descuentos.';
       }
     } else if (fromKnowledge(0.5)) {
-      /* respondido con conocimiento */
+      // «¿A qué hora son las clases? ¿Y si no puedo entrar a una?»: la situación la contesta el conocimiento, pero la otra
+      // pregunta del mismo mensaje (horario o temario) también merece su dato del catálogo, no quedarse sin contestar.
+      const beside = situational && !out.handoff && besideSituation(trigger.text);
+      if (beside) {
+        out.reply = copy.several([beside === 'syllabus' ? copy.syllabusBody(ctx) : copy.scheduleBody(ctx), out.reply], {
+          price: false,
+          ctx,
+        });
+        out.prepared = catalogue.prepare(c, { kind: beside });
+        out.sources.push(catalogueSource);
+        out.reason +=
+          ' Más ' +
+          (beside === 'syllabus' ? 'el temario' : 'las fechas y el horario') +
+          ' del catálogo, que también preguntó.';
+      }
     } else {
       // A la IA sólo se le manda lo relevante (BM25 + sinónimos del negocio), no todo el conocimiento (server/retrieval.mjs)
       const prior = priorTurns(db, c, trigger, { changed: Boolean(routed?.course) });

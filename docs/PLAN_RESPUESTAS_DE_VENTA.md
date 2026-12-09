@@ -166,6 +166,19 @@ Verificado con las frases exactas en `test/sales-replies.test.mjs`: «está muy 
 
 Tercera pieza del plan, el **aprendizaje semanal** desde las preguntas sin respuesta (herramienta `preguntas_sin_respuesta` del conector y la rutina de revisión), está en [PLAN_MCP_CLAUDE.md](PLAN_MCP_CLAUDE.md), «Aprendizaje semanal». Queda del plan: medir con IA real.
 
+## Respuestas flojas de la prueba de GlobalVet (9 dic 2026)
+
+Al revisar todo el sistema con el dueño se le hicieron 16 preguntas al asistente de GlobalVet (simulación del conector, sin IA) y se leyó el código con calma. Seis arreglos, cada uno con su prueba (`test/respuestas-flojas.test.mjs`, `test/sales-replies.test.mjs` y `test/real-mode.test.mjs`); sin esquema nuevo ni pantalla:
+
+- **«cuando pague» no es «ya pagué».** Sin acentos, «pague» y «deposite» también son el subjuntivo («cuando pague me mandan los accesos», «¿a qué cuenta le pague?»); antes se leían como un pago hecho y el chat pasaba a una persona. Ahora, tras «cuando», «si», «en cuanto», «a qué cuenta»… no cuentan como aviso de pago (`NOT_YET` en `server/lib/sales-replies.mjs`); «ya le pagué», «pagué hace rato» o «deposité 550» siguen siendo pagos hechos.
+- **Un mensaje que no se logra contestar pasa a una persona.** Tras los cinco intentos el trabajo se cancelaba y sólo quedaba una fila en `automation_events` que nadie lee: el cliente se quedaba sin respuesta. Ahora la conversación pasa a la cola del equipo como cualquier pase del asistente (`jobFailed` en `server/index.mjs`, con `replies.escalate` en su propia transacción).
+- **«Está caro, ¿tienen descuento?»** sin decir que estudia ya no recibe la tarifa de estudiante o de exalumno: el camino de la objeción salta esas respuestas aprobadas (quien sí lo dice va por el camino del precio con su perfil).
+- **Dos preguntas con una situación.** «¿A qué hora son las clases? ¿Y si no puedo entrar a una?» contestaba sólo la situación; ahora va también el horario (o el temario) del catálogo (`besideSituation` en `server/replies.mjs`).
+- **Tarjeta o depósito, y en partes.** «¿Aceptan tarjeta o sólo depósito? ¿Puedo pagar en 2 partes?» pasaba a una persona sin contestar nada; ahora va la respuesta aprobada de formas de pago y sólo lo de partes, factura o varias personas lo confirma una persona.
+- **«Te mando los datos para pagar» en una marca real.** El cierre del precio, de «lo pienso» y de «¿cuál es el último día?» prometía «tu enlace de pago» aunque una marca en modo real cobra por depósito; ahora dice «los datos para pagar» (`ctx.real` en `server/replies.mjs` y `server/catalogue.mjs`, `payWhat` en `server/reply-copy.mjs`). La marca de laboratorio no cambia. De paso se quitó la constante `ENROLL_CTA`, que nadie usaba.
+
+Sin probar con la IA real ni en WhatsApp real.
+
 ## Fuera de este bloque
 
 - **Cambiar de curso en el mismo chat** fuera de un número de WhatsApp de toda la marca («mejor el de geriatría»).

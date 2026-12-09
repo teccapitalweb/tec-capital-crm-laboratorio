@@ -419,6 +419,17 @@ test('modo real de punta a punta: interruptor, respuestas, página de pago, pago
   }
   assert.match(await sim('odonteck', '¿Cuánto cuesta?'), /Precio de ejemplo: este es un chat de prueba/);
   assert.match(await sim('globalvet', '¿Cuánto cuesta?'), /es de \$449\.00 MXN\./, 'el precio sale del catálogo');
+  // En la marca real se cobra por depósito: el cierre del precio no promete un enlace de pago que no llegará.
+  {
+    const price = await sim('globalvet', '¿Cuánto cuesta?');
+    assert.match(price, /te mando los datos para pagar/);
+    assert.doesNotMatch(price, /enlace de pago/);
+    assert.match(
+      await sim('odonteck', '¿Cuánto cuesta?'),
+      /te mando tu enlace de pago/,
+      'la marca de laboratorio sigue igual',
+    );
+  }
 
   // ---- conversación real: bienvenida, preguntas e inscripción con pedido; todos los mensajes del sistema, limpios
   const conv = (
