@@ -33,6 +33,8 @@ En modo «Sugerir» o con las respuestas apagadas no se promete el aviso (la per
 
 ## Segunda parte: a la vista del vendedor (9 dic 2026)
 
+**Publicada en `main` el 9 dic 2026** (commit `9bab593`, esquema `41+55.3c82e131`); falta verla con un cliente real.
+
 Al verlo en producción, el dueño preguntó si era ideal que el aviso estuviera en Operación → Atención → Mis avisos: no lo
 es (escondido y revuelto con los resúmenes diarios). Con la maqueta aprobada («Sí, constrúyelo»), ahora además:
 
