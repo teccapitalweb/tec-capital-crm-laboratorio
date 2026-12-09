@@ -168,6 +168,8 @@ Tercera pieza del plan, el **aprendizaje semanal** desde las preguntas sin respu
 
 ## Respuestas flojas de la prueba de GlobalVet (9 dic 2026)
 
+Publicado en `main` el 9 dic 2026 (commit `866d797`) con el «Sí, publicar» del dueño.
+
 Al revisar todo el sistema con el dueño se le hicieron 16 preguntas al asistente de GlobalVet (simulación del conector, sin IA) y se leyó el código con calma. Seis arreglos, cada uno con su prueba (`test/respuestas-flojas.test.mjs`, `test/sales-replies.test.mjs` y `test/real-mode.test.mjs`); sin esquema nuevo ni pantalla:
 
 - **«cuando pague» no es «ya pagué».** Sin acentos, «pague» y «deposite» también son el subjuntivo («cuando pague me mandan los accesos», «¿a qué cuenta le pague?»); antes se leían como un pago hecho y el chat pasaba a una persona. Ahora, tras «cuando», «si», «en cuanto», «a qué cuenta»… no cuentan como aviso de pago (`NOT_YET` en `server/lib/sales-replies.mjs`); «ya le pagué», «pagué hace rato» o «deposité 550» siguen siendo pagos hechos.
