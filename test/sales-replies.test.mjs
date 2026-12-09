@@ -437,7 +437,8 @@ test('respuestas de venta de punta a punta', async t => {
   assert.match((await sim('¿me reenvias el enlace para pagar?')).reply, /te mando tu enlace de pago/);
   assert.equal((await sim('el link de pago no me abre')).handoff, true);
   assert.match((await sim('no he podido pagar, ¿me guardan el lugar?')).reply, /asegurado cuando se confirma el pago/);
-  assert.match((await sim('ya casi pago, ¿cual es el ultimo dia?')).reply, /fecha de vencimiento/);
+  // sin pedido, el plazo real: antes del inicio del curso (antes sólo prometía «tu enlace con su fecha de vencimiento»)
+  assert.match((await sim('ya casi pago, ¿cual es el ultimo dia?')).reply, /antes de que empiece/);
   assert.equal((await sim('¿ya quedo mi lugar?')).intent, 'payment');
 
   // ---- reglas que no gastan IA
@@ -634,7 +635,7 @@ test('respuestas de venta de punta a punta', async t => {
   );
   assert.match((await sim('está caro')).reply, /con la promoción «Preventa ficticia», vigente hasta el/);
   db.prepare("DELETE FROM promotions WHERE id='promo-ficticia'").run();
-  assert.match((await sim('¿cuál es el último día para pagar?')).reply, /fecha de vencimiento/);
+  assert.match((await sim('¿cuál es el último día para pagar?')).reply, /antes de que empiece/);
 
   // ---- estilo de los mensajes por marca (PLAN_MENSAJES_AMABLES.md, «Estilo»): emojis y negritas por omisión; apagado, texto plano
   const emoji = /\p{Extended_Pictographic}/u;

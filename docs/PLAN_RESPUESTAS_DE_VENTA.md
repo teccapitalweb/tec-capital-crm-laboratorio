@@ -181,6 +181,20 @@ Al revisar todo el sistema con el dueño se le hicieron 16 preguntas al asistent
 
 Sin probar con la IA real ni en WhatsApp real.
 
+## El asistente contesta mejor (9 dic 2026)
+
+Rama `feat/asistente-contesta-mejor`, **sin publicar** (espera el «Sí, publicar» del dueño). Sin esquema nuevo ni pantalla.
+
+Tras otra ronda de pruebas con teléfonos propios el dueño dijo que «ya no le cuadra» lo que contesta el asistente y pidió reevaluarlo en todo. Se le hicieron 26 preguntas por el conector (simulación, sin IA) y se leyeron los chats de la prueba. Las causas eran cinco y se arreglaron juntas:
+
+- **Respuestas guardadas que no embonan.** El motor mandaba tal cual una respuesta aprobada que apenas se parecía a la pregunta (desde 50 %), o la única de su tema sin ningún parecido: a «¿la constancia es física o digital?» le llegó «Sí. Si no puedes conectarte en vivo…». Ahora una respuesta sale tal cual sólo desde 70 % de parecido (`FIT` en `server/replies.mjs`). Por debajo, si la IA está encendida («Sugerir» o «Autónomo»), la IA redacta con esa fuente y se valida como siempre; si no puede o no hay IA, sale la respuesta guardada **sin el «Sí.» o «No.» del principio** (`softenYesNo`), que contestaba otra pregunta. Esa respuesta de respaldo no cuenta como «sin respuesta». Excepción para no gastar IA de más: si la pregunta es de un tema («¿dónde me conecto?» → modalidad) y la marca tiene **una sola** respuesta aprobada de ese tema, sale ésa tal cual, como antes; entre varias del mismo tema, elegir una que apenas se parece sí pasa por la IA.
+- **Intenciones nuevas.** «Cuando pague, ¿me mandan los accesos?» y «si me inscribo hoy, ¿cuándo me llega la info para entrar?» (`after_pay`, `sales.isAfterPay`) dicen que los accesos llegan por el chat cuando una persona valida el pago, con el inicio; antes recibían la imagen de pago o la ficha otra vez. «¿Cómo quedamos?» (`recap`, intención suave) dice en qué va la plática: inscripción activa, comprobante en revisión, pedido por pagar o el curso que vio, sin la ficha completa.
+- **Lecturas corregidas.** «¿Puedo pagar la mitad ahorita y la otra mitad la otra semana?» es pagar en partes (lo ve una persona), no «sin prisa» (`paymentKind` revisa las partes antes que la espera). «No tengo dinero, ¿el próximo mes hay otro?» pregunta por otra fecha, no es «está caro» (`NEXT` ampliado). «¿Quién da el curso?» contesta el docente primero (`copy.teacher`). «¿Hasta cuándo tengo para pagar?» sin pedido dice «antes de que empiece…, mientras haya lugares». «Otra fecha» y «ya estás inscrito» ya no mandan a escribir «asesor»: «escribe *Avísame*» y «dímelo por aquí».
+- **Dos preguntas en un mensaje.** Cuando una es del catálogo (precio, temario, fechas, duración) y la otra la contesta una respuesta aprobada («¿qué incluye? ¿dan material?»), va la segunda debajo.
+- **Seguimiento y fechas.** La secuencia llena `{{curso}}` con el curso que la persona tiene hoy en el chat (antes llegaba «¿Te quedó alguna duda de {{curso}}?» tal cual), y cualquier otra variable desconocida se quita en vez de mandarse entre llaves; si la persona se cambió de curso y ya pagó el nuevo, la secuencia del curso viejo se detiene (`server/modules/sequences/engine.mjs`). «Lo que incluye ese precio» dice «del X al Y» con la última sesión de Coordinación, no con el cierre de la apertura (`copy.lastDay`), y el horario por sesiones ya no repite «Termina».
+
+Probado en `test/asistente-contesta-mejor.test.mjs` (falla sin los arreglos) y `test/sequences-engine.test.mjs`. **Queda sin tocar:** el saludo repetido al cambiar de curso sale del recorrido «Entrada por anuncio (todos los cursos)» de GlobalVet, que vuelve a empezar cuando el mensaje trae una de sus palabras clave («información del curso», «quiero inscribirme al curso»); se corrige en el recorrido (contenido de la marca), no en el motor. Sin probar con la IA real ni en WhatsApp real.
+
 ## Fuera de este bloque
 
 - **Cambiar de curso en el mismo chat** fuera de un número de WhatsApp de toda la marca («mejor el de geriatría»).

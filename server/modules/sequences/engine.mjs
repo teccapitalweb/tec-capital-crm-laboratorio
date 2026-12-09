@@ -217,6 +217,10 @@ export function createEngine({ db, repo, deps, now = Date.now, log = console }) 
     if (consent === 'opted_out') return done({ stop: 'opt_out' });
     if (contactId && deps.suppressed(e.brand_id, contactId)) return done({ stop: 'suppressed' });
     if (repo.paid(c.id, contactId, e.course_id)) return done({ stop: 'enrolled' });
+    // Cambió de curso en el mismo chat y ya pagó el que eligió: no se le sigue escribiendo del primero que vio (GlobalVet,
+    // 9 dic 2026: le llegó «¿Te quedó alguna duda…?» a alguien que ya había pagado el curso que de verdad quería).
+    if (c.course_id && c.course_id !== e.course_id && repo.paid(c.id, contactId, c.course_id))
+      return done({ stop: 'enrolled' });
     const replied = replyVerdict(e, seq, c, out);
     if (replied) return done(replied);
     const settings = settingsOf(seq);
@@ -281,7 +285,18 @@ export function createEngine({ db, repo, deps, now = Date.now, log = console }) 
       return done({ send: { kind: 'material', text: m.text, prepared: m.prepared, category: 'service' } });
     }
     const first = repo.customerName(c.id).split(' ')[0] || '';
-    const text = step.send.text.replace(/\{\{\s*nombre\s*\}\}/g, first);
+    // {{curso}}: el curso que la persona tiene HOY en el chat (pudo cambiar desde que entró a la secuencia). Antes sólo se
+    // llenaba {{nombre}} y el cliente recibía «¿Te quedó alguna duda de {{curso}}?» tal cual. Un dato que no se sabe no se
+    // manda entre llaves: se quita.
+    const courseTitle =
+      repo.course(e.brand_id, c.course_id || e.course_id)?.title || repo.course(e.brand_id, e.course_id)?.title || '';
+    const text = step.send.text
+      .replace(/\{\{\s*nombre\s*\}\}/g, first)
+      .replace(/\{\{\s*curso\s*\}\}/g, courseTitle || 'tu curso')
+      .replace(/\{\{[^}]*\}\}/g, '')
+      .replace(/ +([,.!?])/g, '$1')
+      .replace(/ {2,}/g, ' ')
+      .trim();
     return done({ send: { kind: 'text', text: deps.realText(e.brand_id, text), category: 'service' } });
   }
 

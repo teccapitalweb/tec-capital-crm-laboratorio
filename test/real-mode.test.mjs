@@ -194,14 +194,31 @@ const TEXTS = {
   askTopic: () => copy.askTopic(ctx),
   jobs: () => copy.jobs(ctx),
   promoUntil: () => copy.promoUntil(ctx) + copy.promoUntil({ ...ctx, promotion: null }),
-  payUntil: () => copy.payUntil({ reference: 'TC-ABC123', until: '30 nov 2026' }) + copy.payUntil(),
+  payUntil: () =>
+    copy.payUntil({ reference: 'TC-ABC123', until: '30 nov 2026' }) + copy.payUntil() + copy.payUntil({ ctx }),
   alreadyEnrolled: () => copy.alreadyEnrolled(ctx) + copy.alreadyEnrolled(ctx, { advisor: true }),
   orderFailed: () => copy.orderFailed,
   noTopicMatch: () => copy.noTopicMatch(ctx, ['Otro curso']) + copy.noTopicMatch(ctx, []),
   certDataNoOrder: () => copy.certDataNoOrder,
   BUTTONS_PROMPT: () => copy.BUTTONS_PROMPT,
+  afterPay: () => copy.afterPay(ctx, 'Ana'),
+  teacher: () => copy.teacher(ctx) + copy.teacher({ ...ctx, edition: { ...ctx.edition, instructor: null } }),
+  recap: () =>
+    ['info', 'order', 'review', 'enrolled']
+      .map(state => copy.recap(ctx, 'Ana', { state, reference: 'TC-ABC123' }))
+      .join(''),
 };
-const NOT_TEXT = ['firstName', 'noHour', 'startText', 'whenText', 'zoneWords', 'priceText', 'facts', 'LAB_SWAPS'];
+const NOT_TEXT = [
+  'firstName',
+  'noHour',
+  'startText',
+  'whenText',
+  'zoneWords',
+  'priceText',
+  'facts',
+  'LAB_SWAPS',
+  'lastDay',
+];
 
 test('textos fijos del asistente: en modo real ninguno dice prueba, ejemplo ni simulado; el precio y la fecha siguen', () => {
   assert.deepEqual(

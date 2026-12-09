@@ -498,17 +498,25 @@ export const switchBlocked = (ctx, other) =>
   '. Para cambiarte a ' +
   other +
   ', escribe «asesor» y una persona te ayuda.';
+// El último día del curso: el de la última sesión programada (Coordinación) y, si no hay sesiones, el fin de la apertura.
+// La apertura puede cerrar días después de la última clase: decir «del 14 al 19» cuando la última es el 17 confunde.
+export function lastDay(ctx) {
+  const list = Array.isArray(ctx?.sessions) ? ctx.sessions.filter(x => Number.isFinite(Number(x?.starts_at))) : [];
+  if (list.length) return Math.max(...list.map(x => Number(x.starts_at)));
+  return ctx?.edition?.ends_at ?? null;
+}
 // Lo que incluye ese precio, sólo con lo que el catálogo sabe: sesiones, modalidad y fechas. Nada que no esté ahí.
 function included(ctx, sessions = 0) {
   const e = ctx.edition,
     zone = e.timezone,
+    end = lastDay(ctx),
     parts = [];
   if (sessions) parts.push(sessions + (sessions === 1 ? ' sesión' : ' sesiones'));
   if (MODALITY[e.modality]) parts.push('modalidad ' + MODALITY[e.modality].toLowerCase());
   if (e.starts_at !== null && e.starts_at !== undefined)
     parts.push(
-      e.ends_at
-        ? 'del ' + shortDay(e.starts_at, zone) + ' al ' + shortDay(e.ends_at, zone)
+      end && shortDay(end, zone) !== shortDay(e.starts_at, zone)
+        ? 'del ' + shortDay(e.starts_at, zone) + ' al ' + shortDay(end, zone)
         : 'inicio el ' + shortDay(e.starts_at, zone),
     );
   return parts.length ? ' Lo que incluye ese precio: ' + parts.join(', ') + '.' : '';
@@ -848,16 +856,25 @@ export const payUntil = ({ reference = null, until = null, ctx = null } = {}) =>
       refOf(reference) +
       (until ? ' vence el ' + until + '.' : ' sigue vigente.') +
       ' Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.'
-    : ctx?.real
-      ? 'Cuando escribas «Quiero inscribirme» te mando los datos para pagar y hasta cuándo tienes tu lugar.'
-      : 'Cuando escribas «Quiero inscribirme» te mando tu enlace de pago con su fecha de vencimiento.';
+    : ctx?.edition && startText(ctx.edition)
+      ? // sin pedido: el plazo real es el inicio del curso (antes sólo decía «cuando escribas Quiero inscribirme…»)
+        (on(ctx) ? '⏳ ' : '') +
+        'Puedes inscribirte y pagar mientras haya lugares, antes de que empiece ' +
+        b(ctx, ctx.course.title) +
+        ': ' +
+        startText(ctx.edition) +
+        '.\n\nTu lugar queda asegurado cuando se confirma tu pago, así que no lo dejes para el último momento.\n\n' +
+        enrollCta(ctx)
+      : ctx?.real
+        ? 'Cuando escribas «Quiero inscribirme» te mando los datos para pagar y hasta cuándo tienes tu lugar.'
+        : 'Cuando escribas «Quiero inscribirme» te mando tu enlace de pago con su fecha de vencimiento.';
 // Ya está inscrita (o la oportunidad está ganada) y pide inscribirse: no se crea otro pedido.
 export const alreadyEnrolled = (ctx, { advisor = false } = {}) =>
   (on(ctx) ? '✅ ' : '') +
   'Tu inscripción a ' +
   b(ctx, title(ctx)) +
   ' ya está activa: no hace falta otro pedido.' +
-  (advisor ? '\n\nSi necesitas tus accesos o algo más, escribe «asesor» y una persona del equipo te ayuda.' : '');
+  (advisor ? '\n\nSi necesitas tus accesos o algo más, dímelo por aquí y te ayudo.' : '');
 // El pedido no se pudo crear (p. ej. la oportunidad ya estaba cerrada): una persona lo ve.
 export const orderFailed =
   'No pude generar tu pedido en este momento, así que ya le avisé al equipo: una persona te escribe por aquí para completar tu inscripción.';
@@ -939,14 +956,73 @@ export const waitingAck = (name, { reference = null, review = false } = {}) =>
   (review ? ' Tu comprobante del pedido' + refOf(reference) + ' sigue en revisión.' : '');
 // «Gracias» de alguien ya inscrito: no se le ofrece «ver el precio o inscribirte».
 export const thanksEnrolled = name => '¡Con gusto' + hi(name) + '! Aquí estoy si necesitas algo más.';
+// «Cuando pague, ¿me mandan los accesos?», «si me inscribo hoy, ¿cuándo me llega la info para entrar?»: pregunta qué pasa
+// DESPUÉS de pagar (todavía no paga). Antes se leía «pague» como «cómo pago» o «info» como «mándame la ficha».
+export const afterPay = (ctx, name) => {
+  const e = ctx.edition,
+    where = e.location || (MODALITY[e.modality] ? MODALITY[e.modality].toLowerCase() : '');
+  return (
+    (on(ctx) ? '¡Sí' + hi(name) + '! 🙌 ' : 'Sí' + hi(name) + '. ') +
+    'En cuanto una persona del equipo valida tu pago, te mando por aquí tus accesos' +
+    (where ? ' a las clases (' + where + ')' : '') +
+    ' y lo que necesitas para entrar.' +
+    (startText(e) ? '\n\n' + li(ctx, '📅', 'Inicio', startText(e)) : '') +
+    '\n\n' +
+    enrollCta(ctx)
+  );
+};
+// «¿Quién da el curso?»: el docente primero (antes salía la ficha de fechas completa con el nombre perdido en medio).
+export const teacher = ctx =>
+  (ctx.edition.instructor
+    ? (on(ctx) ? '🧑 ' : '') + b(ctx, ctx.course.title) + ' lo imparte ' + b(ctx, ctx.edition.instructor) + '.'
+    : 'El docente de ' + b(ctx, ctx.course.title) + ' todavía está por confirmar.') +
+  (startText(ctx.edition) ? '\n\n' + li(ctx, '📅', 'Inicio', startText(ctx.edition)) : '') +
+  '\n\n' +
+  seatCta(ctx);
+// «¿Cómo quedamos?», «¿en qué quedamos?»: en qué va la plática y el siguiente paso, sin mandar la ficha otra vez.
+export const recap = (ctx, name, { state = 'info', reference = null } = {}) =>
+  (on(ctx) ? '¡Hola de nuevo' + hi(name) + '! 😊 ' : 'Hola de nuevo' + hi(name) + '. ') +
+  ({
+    enrolled:
+      'Tu inscripción a ' +
+      b(ctx, title(ctx)) +
+      ' ya está activa' +
+      (on(ctx) ? ' ✅' : '') +
+      '. Si necesitas tus accesos o algo más, dímelo por aquí.',
+    review:
+      'Tu comprobante del pedido' +
+      refOf(reference) +
+      ' de ' +
+      b(ctx, ctx.course.title) +
+      ' está en revisión: una persona del equipo te confirma por aquí.',
+    order:
+      'Tienes tu pedido' +
+      refOf(reference) +
+      ' de ' +
+      b(ctx, ctx.course.title) +
+      ' pendiente de pago. Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.',
+  }[state] ||
+    'Íbamos en ' +
+      b(ctx, title(ctx)) +
+      (startText(ctx.edition) ? ', que empieza el ' + startText(ctx.edition) : '') +
+      ', con precio de ' +
+      priceText(ctx) +
+      '.\n\n' +
+      enrollCta(ctx));
 // Fechas que no son «¿cuándo empieza?».
 export const deadline = ctx =>
   scheduleBody(ctx) + '\n\n' + 'Por ahora las inscripciones están abiertas. ' + seatCta(ctx);
 export const nextEdition = ctx =>
   scheduleBody(ctx) +
-  '\n\nPor ahora ésta es la fecha que tengo abierta de ' +
-  ctx.course.title +
-  '. Si buscas otra, escribe «asesor» y una persona del equipo te dice cuándo es la siguiente.';
+  '\n\nPor ahora ésta es la única fecha programada de ' +
+  b(ctx, ctx.course.title) +
+  '; todavía no hay otra.\n\n' +
+  step(
+    ctx,
+    'Si prefieres esperar a la siguiente, escribe ' +
+      key(ctx, 'Avísame') +
+      ' y le pido al equipo que te avise cuando la abra.',
+  );
 export const notifyNext = (ctx, name) =>
   'Con gusto' +
   hi(name) +
@@ -971,8 +1047,9 @@ export const timeObjection = (ctx, recording = '', sessions = 0) =>
 // Los renglones de fin y sesiones (también se añaden a la ficha de fechas cuando preguntan las dos cosas).
 export function durationExtra(ctx, sessions = 0) {
   const e = ctx.edition,
-    end = e.ends_at ? startText({ ...e, starts_at: e.ends_at }) : null;
-  const rows = sessionLines(ctx);
+    rows = sessionLines(ctx),
+    // con sesiones programadas, el horario ya dice cuándo es la última clase: el cierre de la apertura no se repite
+    end = !rows.length && e.ends_at ? startText({ ...e, starts_at: e.ends_at }) : null;
   return (
     (end ? '\n' + li(ctx, '🏁', 'Termina', end) : '') +
     (rows.length ? '\n' + rows.join('\n') : sessions ? '\n' + li(ctx, '🗓️', 'Sesiones', sessions) : '')

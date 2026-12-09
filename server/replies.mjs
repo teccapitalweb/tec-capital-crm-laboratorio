@@ -55,6 +55,8 @@ export const INTENTS = [
   'choose_course',
   'access',
   'cert_data',
+  'after_pay',
+  'recap',
   'unknown',
 ];
 // Mensajes de trato (saludo, gracias, «sí», «no», «espera», «¿sigues ahí?»…): se contestan con un texto fijo y NO cuentan como pregunta sin respuesta.
@@ -69,6 +71,7 @@ export const SOFT_INTENTS = [
   'menu',
   'identity',
   'choose_course',
+  'recap',
 ];
 // Con el primer mensaje de una conversación estas intenciones se contestan tal cual; las demás de trato reciben la bienvenida.
 const DIRECT_INTENTS = ['seats', 'courses', 'identity', 'objection'];
@@ -99,6 +102,14 @@ const besideSituation = raw => {
     if (found === 'schedule' || found === 'syllabus') return found;
   }
   return null;
+};
+// Una respuesta aprobada sale tal cual sólo si se parece de verdad a la pregunta (desde 0.7). Por debajo, la IA redacta con
+// ella; sin IA sale igual, pero sin el «Sí.» o «No.» con que empieza, que contestaba otra pregunta.
+export const FIT = 0.7;
+export const softenYesNo = answer => {
+  const t = String(answer || '');
+  const m = t.match(/^\s*(?:s[ií]|no)\s*[.,!:]\s+(\S)/i);
+  return m ? m[1].toUpperCase() + t.slice(m.index + m[0].length) : t;
 };
 // Un primer mensaje con una pregunta concreta merece respuesta, no sólo la bienvenida.
 const looksLikeQuestion = raw => /[?¿]/.test(raw) || normalize(raw).split(' ').filter(Boolean).length >= 6;
@@ -140,6 +151,9 @@ const PATTERNS = [
   // Datos para la constancia («mi nombre completo para la constancia es…», «les paso mis datos»): no son una pregunta del
   // certificado ni una inscripción nueva. Un correo o un nombre sueltos se reconocen en plan(), sólo si ya hay un pedido.
   ['cert_data', /\S/, 0.8, (t, raw) => sales.certDataSignal(t, raw)],
+  // Qué pasa DESPUÉS de pagar, dicho antes de pagar: «cuando pague, ¿me mandan los accesos?», «si me inscribo hoy, ¿cuándo me
+  // llega la info para entrar?». Antes «pague» se leía como «cómo pago» y «info» como «mándame la ficha» (GlobalVet, 9 dic 2026).
+  ['after_pay', /\S/, 0.85, t => sales.isAfterPay(t)],
   // Accesos después de pagar («¿dónde entro?», «no me llegó el enlace», «no me han agregado al grupo»).
   // Sólo con una inscripción activa o un pedido pagado o en revisión (plan() la vuelve a leer sin esta regla si no los hay).
   ['access', /\S/, 0.8, t => sales.isAccess(t)],
@@ -191,7 +205,8 @@ const PATTERNS = [
     'objection',
     /\b(caro|cara|carisimo|carisima|costoso|costosa|no me alcanza|no tengo (dinero|presupuesto|para pagar(lo)?)|no puedo pagar(lo)?|fuera de mi presupuesto|es mucho dinero|mas barato|mas economico|rebaja)\b/,
     0.75,
-    t => !/comprobante|pague|transferi|deposite|\btiempo\b/.test(t),
+    // «No tengo dinero, ¿el próximo mes hay otro?» pregunta por otra fecha: no es «está caro»
+    t => !/comprobante|pague|transferi|deposite|\btiempo\b/.test(t) && !sales.NEXT.test(t),
   ],
   // «No tengo tiempo», «estoy de guardia»: tampoco es una pregunta de fechas (antes recibía otra vez la ficha de fechas).
   [
@@ -298,6 +313,8 @@ const PATTERNS = [
     0.8,
   ],
   // ---- Mensajes de trato. Casi todos exigen que el mensaje sea SÓLO eso, para no robarle una pregunta de verdad al conocimiento o a la IA.
+  // «¿Cómo quedamos?», «¿en qué quedamos?»: pide en qué va la plática; antes recibía otra vez la ficha completa.
+  ['recap', sales.RECAP, 0.75, t => words(t) <= 10],
   [
     'menu',
     /^(ver )?(las )?(opciones|menu)$|^el menu$|\bque (puedes|sabes|pueden) (hacer|responder|decirme)\b|\ben que (me )?(puedes|pueden) ayudar\b/,
@@ -1166,7 +1183,10 @@ export function createReplies({
     const pool = TOPIC_INTENTS.includes(intent)
       ? kb.filter(k => k.topic === intent || !TOPIC_INTENTS.includes(k.topic))
       : kb;
-    const fromKnowledge = (threshold = 0.5, skip = null) => {
+    // La IA puede redactar con una respuesta que apenas se parece (ver fromKnowledge y el camino sin intención).
+    const aiUsable = Boolean(s.provider_enabled) && ['autonomous', 'suggest'].includes(out.mode);
+    let weak = null;
+    const fromKnowledge = (threshold = 0.5, skip = null, { deferWeak = false } = {}) => {
       const keep = e => !skip || !skip(e);
       const hit =
         bestMatch(trigger.text, skip ? pool.filter(keep) : pool, threshold) ||
@@ -1177,7 +1197,20 @@ export function createReplies({
             )
           : null);
       if (!hit?.entry) return false;
-      out.reply = hit.entry.answer;
+      // Una respuesta que apenas se parece (o la única del tema) no sale tal cual si la IA puede redactar con ella: la prueba de
+      // GlobalVet (9 dic 2026) mandó «Sí. Si no puedes conectarte en vivo…» a «¿la constancia es física o digital?».
+      // Con la ÚNICA respuesta de su tema y la intención de ese mismo tema («¿dónde me conecto?» → la de modalidad), manda el
+      // tema y sale tal cual (sin gastar IA); entre varias del tema, elegir una que apenas se parece sí es dudoso.
+      const sole =
+        TOPIC_INTENTS.includes(intent) &&
+        hit.entry.topic === intent &&
+        kb.filter(k => k.topic === intent && keep(k)).length === 1;
+      const isWeak = hit.score < FIT && !sole;
+      if (isWeak && deferWeak && aiUsable) {
+        weak = hit;
+        return false;
+      }
+      out.reply = isWeak ? softenYesNo(hit.entry.answer) : hit.entry.answer;
       out.sources.push({
         type: 'knowledge',
         id: hit.entry.id,
@@ -1988,7 +2021,7 @@ export function createReplies({
               ctx,
               until: copy.startText({ starts_at: o.expires_at, timezone: ctx.edition.timezone }),
             }
-          : {},
+          : { ctx },
       );
       out.reason = o
         ? 'Pregunta el último día para pagar: la vigencia de su pedido ' + o.reference + '.'
@@ -2000,6 +2033,15 @@ export function createReplies({
       out.reason = sales.NEXT.test(said)
         ? 'Pregunta por otra fecha: la apertura vigente del catálogo y la opción de preguntar a una persona.'
         : 'Pregunta hasta cuándo puede inscribirse: fecha de inicio del catálogo; no se crea un pedido sin que lo pida.';
+    } else if (
+      intent === 'schedule' &&
+      /\b(quien|docente|docentes|profesor\w*|maestr[oa]s?|instructor\w*|ponentes?|expositor\w*)\b/.test(said) &&
+      !/\b(fecha|fechas|horario|horarios|cuando|hora|dias?|empieza|inicia)\b/.test(said)
+    ) {
+      // «¿Quién da el curso?»: el docente primero, no la ficha de fechas con el nombre perdido en medio.
+      out.reply = copy.teacher(ctx);
+      out.sources.push(catalogueSource);
+      out.reason = 'Pregunta quién imparte el curso: el docente de la apertura en el catálogo.';
     } else if (intent === 'schedule') {
       out.prepared = catalogue.prepare(c, { kind: 'schedule', flyer: withFlyer() });
       out.reply = copy.schedule(ctx);
@@ -2102,6 +2144,41 @@ export function createReplies({
       out.sources.push(catalogueSource);
       out.reason =
         'Quiere pensarlo: se le deja la puerta abierta con lo que el catálogo dice hoy (promoción vigente y hasta cuándo, lugares o inicio), sin descuentos ni presión.';
+    } else if (intent === 'after_pay') {
+      // «Cuando pague, ¿me mandan los accesos?»: se contesta lo que preguntó (qué pasa después de pagar) y el siguiente paso.
+      if (c.id !== 'simulacion' && enrolledHere(c)) {
+        out.reply = copy.alreadyEnrolled(ctx, { advisor: true });
+        out.reason =
+          'Pregunta qué pasa después de pagar y ya está inscrito en este curso: se le dice que su inscripción está activa.';
+      } else {
+        out.reply = copy.afterPay(ctx, user?.name);
+        out.stage = 'interesado';
+        out.reason =
+          'Pregunta qué pasa después de pagar (todavía no paga): los accesos llegan por aquí cuando una persona valida el pago, con el inicio del catálogo.';
+      }
+      out.sources.push(catalogueSource);
+    } else if (intent === 'recap') {
+      // «¿Cómo quedamos?»: en qué va la plática según lo que ya existe (inscripción, pedido, o la información que se le dio).
+      const open = c.id === 'simulacion' ? null : payments?.openOrder(c.id);
+      const state =
+        c.id !== 'simulacion' && enrolledHere(c)
+          ? 'enrolled'
+          : open?.status === 'review'
+            ? 'review'
+            : open
+              ? 'order'
+              : 'info';
+      out.reply = copy.recap(ctx, user?.name, { state, reference: open?.reference || null });
+      out.sources.push(catalogueSource);
+      out.reason =
+        'Pregunta en qué quedaron: ' +
+        {
+          enrolled: 'su inscripción está activa',
+          review: 'su comprobante está en revisión',
+          order: 'tiene un pedido por pagar',
+          info: 'se le recuerda el curso que vio y el siguiente paso',
+        }[state] +
+        ' (sin mandar otra vez la ficha).';
     } else if (intent === 'later') {
       out.reply = copy.later(user?.name, ctx);
       out.reason = 'Pidió tiempo o avisará después: se le deja la puerta abierta.';
@@ -2175,7 +2252,7 @@ export function createReplies({
           (inst ? ', con la respuesta aprobada de pago en partes «' + inst.question + '»' : '') +
           ' y la opción de hablar con una persona; no se ofrecen descuentos.';
       }
-    } else if (fromKnowledge(0.5)) {
+    } else if (fromKnowledge(0.5, null, { deferWeak: true })) {
       // «¿A qué hora son las clases? ¿Y si no puedo entrar a una?»: la situación la contesta el conocimiento, pero la otra
       // pregunta del mismo mensaje (horario o temario) también merece su dato del catálogo, no quedarse sin contestar.
       const beside = situational && !out.handoff && besideSituation(trigger.text);
@@ -2257,7 +2334,33 @@ export function createReplies({
             ? ' Contexto para la IA: ' + picked.sent + ' de ' + picked.considered + ' entradas.'
             : ' Ninguna entrada del conocimiento se parece a la pregunta: no se consultó a la IA.'
           : '');
-      if (fresh) {
+      if (weak) {
+        // Una respuesta aprobada se parece, pero no lo bastante para mandarla tal cual («¿la constancia es física o
+        // digital?» se llevaba la de la grabación). La IA redacta con esa fuente (y las demás parecidas) y se valida como
+        // siempre; si no puede, sale esa respuesta, sin un «Sí.» o «No.» suelto que conteste otra pregunta.
+        const k = weak.entry;
+        if (!out.knowledge.some(x => x.id === k.id))
+          out.knowledge.unshift({
+            id: k.id,
+            revision: k.revision,
+            question: k.question,
+            answer: k.answer,
+            score: weak.score,
+          });
+        out.needsProvider = true;
+        out.providerContext ||= { history: context.history, summary: context.summary };
+        out.reply = softenYesNo(k.answer);
+        out.sources.push({ type: 'knowledge', id: k.id, revision: k.revision, question: k.question });
+        if (k.topic === 'payment') out.paymentImageFileId = paymentImageOf(c.brand_id);
+        out.buttons = null;
+        out.keepButtons = false;
+        out.reason =
+          'Conocimiento aprobado «' +
+          k.question +
+          '» (parecido ' +
+          Math.round(weak.score * 100) +
+          '%): no se parece lo bastante para mandarlo tal cual; la IA redacta con esa fuente y, si no puede, sale esa respuesta.';
+      } else if (fresh) {
         welcome();
         if (out.needsProvider) {
           out.prepared = null;
@@ -2270,14 +2373,17 @@ export function createReplies({
       // Sin respuesta, en tres escalones en lugar de pasar a una persona de golpe:
       //  1) opciones para tocar (precio, fechas, asesor);  2) al llegar al máximo de la marca, se PREGUNTA si quiere una persona;
       //  3) si después de eso tampoco hay respuesta, entonces sí se pasa. Si la IA contesta bien, nada de esto se aplica (commit()).
+      // Con una respuesta aprobada de respaldo (weak) no es una pregunta sin respuesta.
       const streak = unknownStreak(c.id) + 1,
-        level = streak > s.max_unknown ? 'escalate' : streak === s.max_unknown ? 'offer' : 'options';
+        level = weak ? null : streak > s.max_unknown ? 'escalate' : streak === s.max_unknown ? 'offer' : 'options';
       out.miss = level;
-      out.ifAnswered = {
-        buttons: fresh ? out.buttons : null,
-        keepButtons: fresh ? Boolean(out.keepButtons) : false,
-        flow: fresh ? out.flow || null : null,
-      };
+      out.ifAnswered = level
+        ? {
+            buttons: fresh ? out.buttons : null,
+            keepButtons: fresh ? Boolean(out.keepButtons) : false,
+            flow: fresh ? out.flow || null : null,
+          }
+        : null;
       if (level === 'offer') {
         out.reply = copy.offerHuman;
         out.prepared = null;
@@ -2302,6 +2408,41 @@ export function createReplies({
           ' Se superó el máximo de respuestas sin contestar (' +
           s.max_unknown +
           ') después de ofrecerle una persona: se escala.';
+      }
+    }
+    // Dos preguntas en un mensaje y una no es del catálogo («¿qué incluye el curso? ¿dan material?»): la del catálogo ya se
+    // contestó; la otra, si una respuesta aprobada la contesta, va debajo. Antes se quedaba sin contestar (GlobalVet, 9 dic 2026).
+    if (
+      out.reply &&
+      !out.handoff &&
+      !out.order &&
+      !out.needsProvider &&
+      !out.miss &&
+      ['price', 'schedule', 'syllabus', 'duration'].includes(out.intent)
+    ) {
+      const used = new Set(out.sources.filter(x => x.type === 'knowledge').map(x => x.id));
+      const parts = String(trigger.text)
+        .split(/[?¿\n;]|,|\s+y\s+/i)
+        .map(x => x.trim())
+        .filter(x => normalize(x).split(' ').filter(Boolean).length >= 2);
+      for (const part of parts.length >= 2 ? parts : []) {
+        const own = classify(part).intent;
+        if (own === out.intent || (own !== 'unknown' && !TOPIC_INTENTS.includes(own))) continue;
+        const hit = bestMatch(
+          part,
+          kb.filter(k => !used.has(k.id)),
+          0.5,
+        );
+        if (!hit) continue;
+        out.reply += '\n\n' + (hit.score < FIT ? softenYesNo(hit.entry.answer) : hit.entry.answer);
+        out.sources.push({
+          type: 'knowledge',
+          id: hit.entry.id,
+          revision: hit.entry.revision,
+          question: hit.entry.question,
+        });
+        out.reason += ' También preguntó «' + part + '»: respuesta aprobada «' + hit.entry.question + '».';
+        break;
       }
     }
     if (out.mode === 'templates' && out.needsProvider) {

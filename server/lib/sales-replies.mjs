@@ -95,7 +95,7 @@ const PAY_VERB =
   /\b(pago|pagar|pagaria|pagare|pagamos|deposito|depositar|depositaria|transfiero|transferir|transferencia|mando|envio|hago|realizo)\b/;
 const INVOICE = /\b(factura|facturas|facturan|facturar|facturacion|cfdi|rfc|iva|deducible|recibo fiscal)\b/;
 const INSTALLMENTS =
-  /\b(meses sin intereses|a meses|msi|parcialidades|parcialidad|mensualidades|abonos?|en (dos|2|tres|3|cuatro|4) (partes|pagos|exhibiciones)|pagos? (parciales|diferidos)|(pagar|pago|pagarlo) (en partes|una parte|la mitad)|en partes|anticipo)\b/;
+  /\b(meses sin intereses|a meses|msi|parcialidades|parcialidad|mensualidades|abonos?|en (dos|2|tres|3|cuatro|4) (partes|pagos|exhibiciones)|pagos? (parciales|diferidos)|(pagar|pago|pagarlo|dar|doy|deposito|depositar|transferir) (en partes|una parte|la mitad|mitad)|la otra mitad|mitad y mitad|en partes|anticipo|apartar con)\b/;
 export const GROUP =
   /\b((dos|2|tres|3|cuatro|4|cinco|5|varias|varios) (personas|lugares|inscripciones|alumnos|companeros|companeras)|(los|las|el de|la de) (dos|2|tres|3) (personas|lugares)?|somos (dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|para (mi|un|una) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo)|tambien a mi|(otra|otras) personas?|en un solo deposito|por (los|las) (dos|tres|2|3)|(mi|una|un) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo|prima|primo|mama|papa) (tambien )?(quiere|se quiere|desea|va a|quisiera))\b/;
 const ACCOUNT =
@@ -110,12 +110,14 @@ export function paymentKind(t) {
     return 'status';
   if (claimsPaid(t)) return 'paid';
   if (LINK_AGAIN.test(t) && /\bpag\w*/.test(t)) return 'link';
+  // «¿Puedo pagar la mitad ahorita y la otra mitad la otra semana?» pide pagar en partes, aunque diga «la otra semana»
+  // (antes se leía como «pago después» y recibía «sin prisa, cuando estés listo»).
+  if (INSTALLMENTS.test(t)) return 'installments';
   if (HOLD.test(t)) return 'later';
   if (NOT_ARRIVED.test(t) && /\b(link|enlace|liga)\b/.test(t)) return 'link'; // «no me llegó el enlace de pago»
   if (DENIED.test(t) && NOT_ARRIVED.test(t)) return 'missing';
   if (FUTURE.test(t) && PAY_VERB.test(t)) return 'later';
   if (INVOICE.test(t)) return 'invoice';
-  if (INSTALLMENTS.test(t)) return 'installments';
   if (GROUP.test(t)) return 'group';
   if (ACCOUNT.test(t)) return 'account';
   return 'methods';
@@ -291,7 +293,22 @@ export const isAccess = t => ACCESS_NOUN.test(t) && ACCESS_ASK.test(t) && !PROSP
 export const DEADLINE =
   /\b(hasta (que|cuando)|aun (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia alcanzo|aun alcanzo|alcanzo a (entrar|inscribirme|registrarme)|ultimo dia|fecha limite|cuando cierran|cierran (las )?inscripciones)\b/;
 export const NEXT =
-  /\b(otra fecha|otras fechas|siguiente (fecha|apertura|edicion|generacion|grupo)|proxima (fecha|apertura|edicion|generacion)|vuelv\w* a (abrir|dar|impartir)|lo (vuelven|van) a (abrir|dar)|habra otr[oa]|otra generacion|otro grupo|de la siguiente)\b/;
+  /\b(otra fecha|otras fechas|siguiente (fecha|apertura|edicion|generacion|grupo)|proxima (fecha|apertura|edicion|generacion)|vuelv\w* a (abrir|dar|impartir)|lo (vuelven|van) a (abrir|dar)|habra otr[oa]|otra generacion|otro grupo|de la siguiente|(hay|habra|abren|tienen|tendran|van a abrir) (otr[oa]|uno|una)( fecha| curso| grupo)? (para|en|el|la) (el |la )?(proximo|proxima|siguiente|otro|otra) (mes|semana|ano|quincena)|(proximo|siguiente) mes (hay|habra|abren|tienen|lo dan|va a haber))\b/;
+// Lo que pasa DESPUÉS de pagar, preguntado antes de pagar: «cuando pague, ¿me mandan los accesos?», «si me inscribo hoy,
+// ¿cuándo me llega la info para entrar?», «después de pagar, ¿qué sigue?». La constancia, un descuento o el precio no
+// entran: esas son otras preguntas («si lo pago hoy, ¿me llega la constancia?»).
+const AFTER_WHEN =
+  /\b(cuando|una vez que|en cuanto|despues de( que)?|ya que|si) (yo )?(pague|pago|pagar|haga el pago|realice el pago|deposite|depositar|transfiera|transferir|me inscriba|me inscribo|me registre|me registro|inscribirme|registrarme|quede inscrit[oa])\b|\bdespues del pago\b/;
+const AFTER_WHAT =
+  /\b(accesos?|enlace|enlaces|link|links|liga|ligas|info|informacion|datos para entrar|clases?|grupo|entrar|ingresar|conectarme|me (llega|llegan|mandan|envian|pasan|dan|agregan)|que sigue|que procede|como (entro|ingreso|me conecto))\b/;
+export const isAfterPay = t =>
+  AFTER_WHEN.test(t) &&
+  AFTER_WHAT.test(t) &&
+  !claimsPaid(t) &&
+  !/\b(constancia|certificado|diploma|descuento|precio|cuesta|costo)\b/.test(t);
+// «¿Cómo quedamos?», «¿en qué quedamos?», «¿en qué íbamos?»: pide en qué va la plática.
+export const RECAP =
+  /\b(como|en que) (quedamos|ibamos|nos quedamos)\b|\bque (paso|onda) con (lo mio|lo de mi|mi (lugar|inscripcion|curso))\b/;
 export const NOTIFY = /\b(avisame|avisenme|me avisan|me avisas|me pueden avisar|aviseme|me avisen)\b/;
 
 // ---- Objeciones con argumentos reales (docs/PLAN_RESPUESTAS_DE_VENTA.md, «Objeciones»). Nada se inventa: lo que se añade sale

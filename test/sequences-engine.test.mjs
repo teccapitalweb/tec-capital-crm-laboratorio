@@ -1030,3 +1030,48 @@ test('un paso que agotó sus intentos detiene la inscripción en lugar de reprog
   assert.equal(steps(), 1, 'no se programó ningún paso más');
   assert.equal(L.sent.length, 0);
 });
+
+test('{{curso}} sale con el curso que la persona tiene hoy, y quien ya pagó el curso al que se cambió no recibe más', async t => {
+  // GlobalVet, 9 dic 2026: llegó «¿Te quedó alguna duda de {{curso}}?» tal cual, del curso que la persona vio primero,
+  // cuando ya había pagado el que de verdad quería.
+  const L = await lab(t);
+  const title = id => L.db.prepare('SELECT title FROM courses WHERE id=?').get(id).title;
+  const { other, otherEdition } = L.db
+    .prepare(
+      "SELECT c.id other,e.id otherEdition FROM courses c JOIN editions e ON e.course_id=c.id WHERE c.brand_id='globalvet' AND c.id!='aves' ORDER BY c.id LIMIT 1",
+    )
+    .get();
+  const seq = L.sequence('globalvet', {
+    steps: [text(1, 'hours', 'Hola {{nombre}}, ¿te quedó alguna duda de {{curso}}? {{no_existe}}'), text(2, 'hours')],
+  });
+  const a = L.person();
+  L.enroll(a, seq);
+  await L.at(T0 + HOUR);
+  assert.equal(L.messagesOf(a.conv)[0].text, 'Hola Ana, ¿te quedó alguna duda de ' + title('aves') + '?');
+
+  // se cambió de curso en el mismo chat y pagó el nuevo: la secuencia (del curso viejo) se detiene
+  const b = L.person();
+  const r = L.enroll(b, seq);
+  L.db.prepare('UPDATE conversations SET course_id=? WHERE id=?').run(other, b.conv);
+  L.db
+    .prepare(
+      "INSERT INTO orders(id,reference,brand_id,contact_id,opportunity_id,conversation_id,course_id,edition_id,amount_cents,currency,status,source,expires_at,paid_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,100,'MXN','paid','agent',?,?,?,?)",
+    )
+    .run(
+      randomUUID(),
+      'REF-' + randomUUID().slice(0, 8),
+      'globalvet',
+      b.contact,
+      b.opp,
+      b.conv,
+      other,
+      otherEdition,
+      T0,
+      T0,
+      T0,
+      T0,
+    );
+  await L.at(T0 + 2 * HOUR);
+  assert.equal(L.messagesOf(b.conv).length, 0, 'no le llega nada');
+  assert.equal(L.enrollment(r).reason, 'enrolled');
+});
