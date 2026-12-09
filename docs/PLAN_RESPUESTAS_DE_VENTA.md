@@ -183,7 +183,7 @@ Sin probar con la IA real ni en WhatsApp real.
 
 ## El asistente contesta mejor (9 dic 2026)
 
-Rama `feat/asistente-contesta-mejor`, **sin publicar** (espera el «Sí, publicar» del dueño). Sin esquema nuevo ni pantalla.
+**Publicado en `main` el 9 dic 2026** con el «Sí, publícalo» del dueño (commit `0e6a4fe`; comprobado tras el despliegue: Railway en SUCCESS con ese commit, `/api/health` ok, `/crm` 200, `/mcp` 401). Sin esquema nuevo ni pantalla.
 
 Tras otra ronda de pruebas con teléfonos propios el dueño dijo que «ya no le cuadra» lo que contesta el asistente y pidió reevaluarlo en todo. Se le hicieron 26 preguntas por el conector (simulación, sin IA) y se leyeron los chats de la prueba. Las causas eran cinco y se arreglaron juntas:
 
