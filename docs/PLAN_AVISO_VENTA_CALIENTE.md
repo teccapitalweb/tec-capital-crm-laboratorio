@@ -1,6 +1,6 @@
 # Aviso de venta caliente
 
-**Estado:** construido el 9 dic 2026 en la rama `feat/aviso-venta-caliente`, sin publicar. Sin esquema nuevo ni pantalla nueva.
+**Estado:** publicado en `main` el 9 dic 2026 (commit `8966dac`) con el «Sí, publicar» del dueño; falta verlo en WhatsApp real. Sin esquema nuevo ni pantalla nueva.
 
 ## Por qué
 
