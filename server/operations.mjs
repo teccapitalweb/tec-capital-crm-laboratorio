@@ -107,6 +107,40 @@ export function createOperations({
       'INSERT OR IGNORE INTO notifications(id,user_id,brand_id,conversation_id,kind,title,event_key,created_at) VALUES(?,?,?,?,?,?,?,?)',
     ).run(randomUUID(), userId, c.brand_id, c.id || null, kind, title, key, now());
   }
+  // Aviso de venta caliente (docs/PLAN_AVISO_VENTA_CALIENTE.md): cuando el cliente duda («está caro», «no puedo a esa
+  // hora», «lo pienso»), a quién avisar para que entre a cerrar la venta. Sólo en horario de la marca, a personas
+  // disponibles y nunca por un cliente de la jornada simulada. Primero quien atiende el chat; si nadie, las personas de
+  // reparto de la marca (o, si no hay, las que la tienen asignada); si tampoco, administración. HOT_LEAD_ALERTS=0 lo apaga.
+  function hotRecipients(c) {
+    if (process.env.HOT_LEAD_ALERTS === '0' || !c?.id || !c.brand_id) return [];
+    if (db.prepare('SELECT 1 FROM simulator_actors WHERE user_id=? LIMIT 1').get(c.customer_id)) return [];
+    const policy = settings(c.brand_id);
+    if (!isOpen(now(), policy)) return [];
+    const staff = allStaff().filter(u => !u.disabled && u.availability === 'available' && crm.canBrand(u, c.brand_id));
+    const owner = staff.filter(u => u.id === c.assigned_to);
+    if (owner.length) return owner;
+    const routing = staff.filter(u => (policy.member_ids || []).includes(u.id));
+    if (routing.length) return routing;
+    const members = staff.filter(u =>
+      db.prepare('SELECT 1 FROM brand_members WHERE user_id=? AND brand_id=?').get(u.id, c.brand_id),
+    );
+    return members.length ? members : staff.filter(u => u.role === 'admin');
+  }
+  const HOT_TITLES = {
+    price: name => name + ' dice que está caro · entra a cerrar la venta',
+    time: name => name + ' no puede en ese horario · entra a ayudarle',
+    thinking: name => name + ' lo está pensando · entra a cerrar la venta',
+  };
+  // Crea el aviso (una vez por conversación, motivo y día) y devuelve a cuántas personas les llegó.
+  function alertHot(c, reason, customerName) {
+    const to = hotRecipients(c);
+    if (!to.length || !HOT_TITLES[reason]) return 0;
+    const course = db.prepare('SELECT title FROM courses WHERE id=?').get(c.course_id)?.title,
+      title = (HOT_TITLES[reason](customerName || 'Un cliente') + (course ? ' · ' + course : '')).slice(0, 200),
+      day = new Date(now()).toISOString().slice(0, 10);
+    for (const u of to) notify(u.id, c, 'hot', title, 'hot:' + c.id + ':' + reason + ':' + day);
+    return to.length;
+  }
   function change(c) {
     broadcast('crm', null, { brandId: c.brand_id });
     if (c.id) broadcast('conversation', c.id);
@@ -935,6 +969,8 @@ export function createOperations({
     return { id, revision };
   }
   return {
+    hotRecipients,
+    alertHot,
     saveSettings,
     simulateMacro,
     saveMacro,

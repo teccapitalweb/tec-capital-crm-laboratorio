@@ -526,7 +526,9 @@ export const objection = (ctx, { sessions = 0, installments = '' } = {}) =>
   before(ctx) +
   included(ctx, sessions).replace(/^ /, before(ctx) ? '\n' : ' ') +
   (installments ? '\n\n' + installments : '') +
-  '\n\nPor este chat no puedo ofrecerte otro precio, pero una persona del equipo puede revisar las opciones contigo: escribe «asesor» y le aviso.\n\n' +
+  (ctx.alerted
+    ? '\n\nPor este chat no puedo ofrecerte otro precio, pero ya le avisé a una persona del equipo para que revise las opciones contigo; te escribe por aquí en cuanto pueda.\n\n'
+    : '\n\nPor este chat no puedo ofrecerte otro precio, pero una persona del equipo puede revisar las opciones contigo: escribe «asesor» y le aviso.\n\n') +
   PRICE_NOTE;
 // «Lo pienso», «lo consulto», «te aviso»: sin presionar, con lo que sí es cierto hoy según el catálogo (promoción vigente y
 // hasta cuándo, pocos lugares, o el inicio con las inscripciones abiertas) y una invitación a resolver la duda por aquí.
@@ -958,9 +960,13 @@ export const timeObjection = (ctx, recording = '', sessions = 0) =>
   'Te entiendo.' +
   (recording ? '\n\n' + recording : '') +
   (startText(ctx.edition) ? '\n\nPara que lo midas, así va el calendario:\n' + durationBody(ctx, sessions) : '') +
-  '\n\nSi estas fechas no te acomodan, escribe «asesor» y una persona del equipo te dice cuándo es la siguiente apertura de ' +
-  ctx.course.title +
-  '.';
+  (ctx.alerted
+    ? '\n\nYa le avisé a una persona del equipo: si estas fechas no te acomodan, te escribe por aquí para ver contigo la siguiente apertura de ' +
+      ctx.course.title +
+      '.'
+    : '\n\nSi estas fechas no te acomodan, escribe «asesor» y una persona del equipo te dice cuándo es la siguiente apertura de ' +
+      ctx.course.title +
+      '.');
 // Duración con el calendario de la apertura que ya se conoce (sin pedir «dime qué edición»).
 // Los renglones de fin y sesiones (también se añaden a la ficha de fechas cuando preguntan las dos cosas).
 export function durationExtra(ctx, sessions = 0) {

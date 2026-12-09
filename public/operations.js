@@ -289,7 +289,7 @@ window.createOperationsUI = function ({
       items
         .map(
           n =>
-            `<article class="ops-notification ${n.read_at ? '' : 'unread'}"><span class="ops-notification-icon">${icon({ mention: 'at-sign', transfer: 'arrow-right-left', sla: 'clock-alert', assignment: 'user-round-check', catalogue: 'tag', scheduled: 'clock', appointment: 'calendar-clock' }[n.kind] || 'bell')}</span><div><strong>${esc(n.title)}</strong><small>${esc(brand(n.brand_id))} · ${stamp(n.created_at)}</small></div><div class="actions">${n.conversation_id ? btn('notification-open', 'Ver conversación', n.id, `data-chat="${n.conversation_id}"`) : ''}${!n.read_at ? btn('read', 'Leído', n.id) : ''}</div></article>`,
+            `<article class="ops-notification ${n.read_at ? '' : 'unread'}"><span class="ops-notification-icon">${icon({ mention: 'at-sign', transfer: 'arrow-right-left', sla: 'clock-alert', assignment: 'user-round-check', catalogue: 'tag', scheduled: 'clock', appointment: 'calendar-clock', hot: 'flame' }[n.kind] || 'bell')}</span><div><strong>${esc(n.title)}</strong><small>${esc(brand(n.brand_id))} · ${stamp(n.created_at)}</small></div><div class="actions">${n.conversation_id ? btn('notification-open', 'Ver conversación', n.id, `data-chat="${n.conversation_id}"`) : ''}${!n.read_at ? btn('read', 'Leído', n.id) : ''}</div></article>`,
         )
         .join('') || empty('No tienes avisos todavía.')
     );

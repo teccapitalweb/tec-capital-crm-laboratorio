@@ -1051,6 +1051,9 @@ export function createReplies({
       buttons: null,
       order: false,
     };
+    // Aviso de venta caliente (docs/PLAN_AVISO_VENTA_CALIENTE.md): si hay alguien del equipo a quien avisar ahora mismo.
+    const hotWill = () =>
+      c.id !== 'simulacion' && !['suggest', 'off'].includes(s.mode) && (operations.hotRecipients?.(c)?.length || 0) > 0;
     const flowValues = () => ({
       name: copy.firstName(user?.name),
       course: course.title,
@@ -2065,7 +2068,8 @@ export function createReplies({
         : 'Duración con el calendario de la apertura de esta conversación (inicio, fin y sesiones del catálogo).';
     } else if (intent === 'objection' && sales.TIME_OBJECTION.test(said)) {
       const rec = kb.find(k => k.topic === 'recording');
-      out.reply = copy.timeObjection(ctx, rec?.answer || '', sessions);
+      out.hot = 'time';
+      out.reply = copy.timeObjection({ ...ctx, alerted: hotWill() }, rec?.answer || '', sessions);
       out.sources.push(catalogueSource);
       if (rec) out.sources.push({ type: 'knowledge', id: rec.id, revision: rec.revision, question: rec.question });
       out.reason =
@@ -2093,6 +2097,7 @@ export function createReplies({
     } else if (intent === 'later' && sales.THINKING.test(said)) {
       // «Lo pienso», «lo consulto», «te aviso»: sin presionar, con lo que sí es cierto hoy en el catálogo (promoción vigente,
       // pocos lugares o el inicio con las inscripciones abiertas). Nada que no salga del estado real.
+      out.hot = 'thinking';
       out.reply = copy.thinking(ctx, user?.name, { seats: ctx.edition.available_seats });
       out.sources.push(catalogueSource);
       out.reason =
@@ -2156,11 +2161,12 @@ export function createReplies({
         const entry = { ...e, variants: e.variants || [] };
         return matchesDiscountPolicy(entry, 'estudiante') || matchesDiscountPolicy(entry, 'exalumno');
       };
+      out.hot = 'price';
       if (!fromKnowledge(0.6, byProfile)) {
         // Con argumentos reales: lo que incluye ese precio (sesiones, modalidad y fechas del catálogo) y, si la marca la tiene,
         // su respuesta aprobada de pago en partes, tal cual. Nunca otro precio.
         const inst = sales.installments(kb);
-        out.reply = copy.objection(ctx, { sessions, installments: inst?.answer || '' });
+        out.reply = copy.objection({ ...ctx, alerted: hotWill() }, { sessions, installments: inst?.answer || '' });
         out.sources.push(catalogueSource);
         if (inst)
           out.sources.push({ type: 'knowledge', id: inst.id, revision: inst.revision, question: inst.question });
@@ -2908,6 +2914,10 @@ export function createReplies({
       }
     }
     if (handoff) escalate(c, trigger);
+    else if (p.hot && !orderFailed) {
+      const name = db.prepare('SELECT name FROM users WHERE id=?').get(c.customer_id)?.name;
+      operations.alertHot?.(c, p.hot, copy.firstName(name) || name);
+    }
     return { action: handoff ? 'escalated' : 'replied', messageId, reply, reason };
   }
 
