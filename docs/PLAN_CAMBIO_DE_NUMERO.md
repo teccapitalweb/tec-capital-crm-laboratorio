@@ -35,7 +35,7 @@ Los dos preguntan antes de empezar: una difusión real por un número en escucha
 | `POST /api/whatsapp/numbers/:id/open-recent` | `{hours: 1..24, preview?: true}`. Sólo con el número activo. Para cada quien escribió al número en ese plazo (`wa_peer_state`) y no tiene conversación abierta con él: una conversación **en espera de una persona** (`waiting`, asistente apagado) en el curso por omisión del número, con su contacto y una nota de sistema. No envía nada ni publica eventos. Repetirla no duplica (ni siquiera si el equipo ya cerró alguna: marca por número, persona y cambio de modo). La vista previa no escribe. |
 | `POST /api/whatsapp/numbers/:id/register` | `{pin}`. Registra el número en la cuenta de Meta: el corte. El PIN viaja a Meta y **no se guarda, no se registra, no se audita y no aparece en errores** (si Meta lo repitiera, se tapa). Tres intentos por hora por número y cinco por persona; la llamada, fuera de toda transacción. Con el canal simulado responde bien sin llamar a nadie. |
 
-**Pantalla** `public/screens/cambio-numero/` (vista previa, Gestión → Cambio de número, administración): una tarjeta por número con todo lo anterior. Cada acción pide escribir una palabra (ACTIVAR, ESCUCHA, ABRIR, REGISTRAR) y enumera sus consecuencias.
+**Pantalla** `public/screens/cambio-numero/` (visible desde el 9 dic 2026 para registrar el número 2213 de Bioterra; WhatsApp → Cambio de número, sólo administración): una tarjeta por número con todo lo anterior. Cada acción pide escribir una palabra (ACTIVAR, ESCUCHA, ABRIR, REGISTRAR) y enumera sus consecuencias.
 
 ## El día del corte, en lo que toca al CRM (camino A1, diseño §7.7)
 

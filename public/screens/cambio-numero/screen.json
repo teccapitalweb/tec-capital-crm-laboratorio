@@ -1,7 +1,7 @@
 {
   "id": "cambio-numero",
   "title": "Cambio de número",
-  "visibility": "preview",
+  "visibility": "live",
   "nav": {
     "group": "WhatsApp",
     "icon": "repeat",
