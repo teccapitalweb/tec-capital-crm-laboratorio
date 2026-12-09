@@ -31,6 +31,24 @@ entren a supervisar y cerrar la venta.
 
 En modo «Sugerir» o con las respuestas apagadas no se promete el aviso (la persona ya está viendo el chat).
 
+## Segunda parte: a la vista del vendedor (9 dic 2026)
+
+Al verlo en producción, el dueño preguntó si era ideal que el aviso estuviera en Operación → Atención → Mis avisos: no lo
+es (escondido y revuelto con los resúmenes diarios). Con la maqueta aprobada («Sí, constrúyelo»), ahora además:
+
+1. **«Qué toca ahora» (Conversaciones):** motivo nuevo `hot`, chip **«Dudando»**, hasta arriba después de comprobantes y
+   accesos: «Dice que está caro» / «No puede en ese horario» / «Lo está pensando», con borde naranja y «Entrar a cerrar la
+   venta»; la misma razón como franja en el chat. Se quita sola cuando alguien del equipo le escribe, cuando hay un pedido
+   vivo o a las 24 horas. Se lee del último aviso `hot` de la conversación (índice nuevo
+   `notifications_by_conversation`, migración con nombre `que-toca/0001-hot-index`).
+2. **Recuadro emergente:** en cualquier pantalla del CRM, abajo a la derecha, con un sonido corto: «Rosa dice que está
+   caro · curso», con «Abrir chat» y «Luego» (se cierra solo al minuto; como mucho tres a la vez). El reloj del módulo
+   `server/modules/aviso-caliente/` anuncia cada aviso nuevo como `hot_lead.alert` por el WebSocket (sólo al equipo que
+   puede ver la conversación; el navegador sólo lo muestra a la persona a quien va) y lo pinta `public/kit/hot-alert.js`.
+
+La flamita de «Mis avisos» salió como campanita en producción sólo porque esa pestaña estaba abierta desde antes de
+publicar; al recargar sale bien.
+
 ## Dónde vive
 
 - `server/operations.mjs`: `hotRecipients(c)` (a quién, con horario y disponibilidad) y `alertHot(c, motivo, nombre)` (crea
@@ -39,12 +57,14 @@ En modo «Sugerir» o con las respuestas apagadas no se promete el aviso (la per
   una persona, llama `operations.alertHot`.
 - `server/reply-copy.mjs`: `objection` y `timeObjection` con `ctx.alerted`.
 - `public/operations.js`: icono `flame` para el aviso.
+- `server/modules/que-toca/module.mjs` y `public/que-toca.js`: el motivo «Dudando».
+- `server/modules/aviso-caliente/module.mjs`, `public/kit/hot-alert.js` (arranca en `public/kit/boot.js`) y la sección final de `public/tinta-atencion.css`: el recuadro emergente.
 
 ## Pruebas
 
 `test/aviso-venta-caliente.test.mjs`: el aviso llega a administración con el texto y el chat; el cliente lee «ya le
 avisé»; no se duplica el mismo día; «lo pienso» avisa sin cambiar el texto; sin nadie disponible o fuera de horario, el texto
-de siempre y ningún aviso; «Probar respuesta» no avisa.
+de siempre y ningún aviso; «Probar respuesta» no avisa; el aviso llega en vivo una sola vez; «Qué toca ahora» lo pone primero como «Dudando» y lo quita cuando el equipo le escribe. Revisado a mano en un servidor local: recuadro en «Mi día», «Abrir chat», tarjeta y franja, en computadora, celular y modo noche.
 
 ## Límites y siguiente
 

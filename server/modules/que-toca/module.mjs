@@ -10,6 +10,8 @@
 // Motivos, del más urgente al menos (una conversación sale una sola vez, con el primero que le toque):
 //   pay     el pedido tiene un comprobante por revisar
 //   access  pagó, está inscrita y los accesos no han salido (la apertura los tiene encendidos)
+//   hot     dudó hace poco («está caro», «no puedo a esa hora», «lo pienso»: el aviso de venta caliente,
+//           docs/PLAN_AVISO_VENTA_CALIENTE.md), nadie del equipo le ha escrito desde entonces y no hay pedido vivo
 //   wait    el último mensaje es de la persona y lleva más de una hora sin respuesta
 //   price   el asistente le dio el precio en los últimos 3 días y no hay pedido vivo
 //   think   dijo «lo pienso» (objeción o «después») hace 2 días o más, no escribió después y no hay pedido vivo
@@ -19,8 +21,10 @@ export const WAIT_MS = HOUR;
 export const PRICE_WINDOW_MS = 3 * DAY;
 export const THINK_AFTER_MS = 2 * DAY;
 export const THINK_WINDOW_MS = 7 * DAY;
+export const HOT_WINDOW_MS = DAY;
+const HOT_LABELS = { price: 'Dice que está caro', time: 'No puede en ese horario', thinking: 'Lo está pensando' };
 const RECENT_MS = 14 * DAY;
-const ORDER = ['pay', 'access', 'wait', 'price', 'think'];
+const ORDER = ['pay', 'access', 'hot', 'wait', 'price', 'think'];
 const LIVE_ORDER = new Set(['pending', 'review', 'paid']);
 const UUID = /^\/api\/que-toca\/conversations\/([a-f0-9-]{36})$/;
 
@@ -53,6 +57,14 @@ export function reasonOf(c, now = Date.now()) {
       action: 'access',
       actionLabel: 'Mandar accesos',
       since: c.order_at,
+    };
+  if (c.hot_at && now - c.hot_at <= HOT_WINDOW_MS && !liveOrder && !(c.last_agent_at && c.last_agent_at >= c.hot_at))
+    return {
+      kind: 'hot',
+      label: HOT_LABELS[String(c.hot_key || '').split(':')[2]] || 'Está dudando',
+      action: 'reply',
+      actionLabel: 'Entrar a cerrar la venta',
+      since: c.hot_at,
     };
   if (c.last_kind === 'customer' && c.last_at && now - c.last_at >= WAIT_MS)
     return {
@@ -97,6 +109,9 @@ export default {
         (SELECT m.sender_kind FROM messages m WHERE m.conversation_id=c.id ORDER BY m.seq DESC LIMIT 1) last_kind,
         (SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.seq DESC LIMIT 1) last_at,
         (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.sender_kind='customer') last_customer_at,
+        (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.sender_kind='agent') last_agent_at,
+        (SELECT n.created_at FROM notifications n WHERE n.conversation_id=c.id AND n.kind='hot' ORDER BY n.created_at DESC LIMIT 1) hot_at,
+        (SELECT n.event_key FROM notifications n WHERE n.conversation_id=c.id AND n.kind='hot' ORDER BY n.created_at DESC LIMIT 1) hot_key,
         (SELECT o.status FROM orders o WHERE o.conversation_id=c.id ORDER BY o.created_at DESC,o.rowid DESC LIMIT 1) order_status,
         (SELECT o.created_at FROM orders o WHERE o.conversation_id=c.id ORDER BY o.created_at DESC,o.rowid DESC LIMIT 1) order_at,
         (SELECT MAX(r.created_at) FROM reply_log r WHERE r.conversation_id=c.id AND r.intent='price' AND r.action='replied') price_at,

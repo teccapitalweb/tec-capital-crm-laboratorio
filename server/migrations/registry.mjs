@@ -44,6 +44,7 @@ import carousels from './named/carousels/index.mjs';
 import porAprobar from './named/por-aprobar/index.mjs';
 import sendGate from './named/send-gate/index.mjs';
 import membresia from './named/membresia/index.mjs';
+import queToca from './named/que-toca/index.mjs';
 
 // «contacts» va después de «identity» aunque el alfabeto diga otra cosa: su búsqueda usa la clave de teléfono.
 // «messages» va después de «queues»: las dos añaden columnas a messages y una base nueva debe quedar con el mismo orden
@@ -110,4 +111,5 @@ export const NAMED = defineRegistry([
   ...porAprobar,
   ...sendGate,
   ...membresia,
+  ...queToca,
 ]);

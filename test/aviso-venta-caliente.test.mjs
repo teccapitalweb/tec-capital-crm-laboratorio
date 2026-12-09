@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WebSocket } from 'ws';
 import { startServer } from './helpers/server.mjs';
 import { PASSWORD, call, openDb, registerAdmin, until } from './helpers/crm.mjs';
 
@@ -16,7 +17,9 @@ test('aviso de venta caliente al vendedor', async t => {
   const code = randomUUID();
   const server = await startServer({ dir, env: { ADMIN_INVITE_CODE: code, AI_PROVIDER: '' } });
   const db = openDb(dir);
+  const sockets = [];
   t.after(async () => {
+    for (const ws of sockets) ws.terminate();
     db.close();
     await server.stop();
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -40,6 +43,23 @@ test('aviso de venta caliente al vendedor', async t => {
   hours(true);
   const adminId = db.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").get().id;
   const hot = () => db.prepare("SELECT * FROM notifications WHERE kind='hot' ORDER BY created_at").all();
+
+  // el recuadro emergente: el aviso llega en vivo a la sesión abierta del equipo
+  const live = [];
+  const ws = new WebSocket(origin.replace('http', 'ws') + '/realtime', { headers: { Cookie: admin, Origin: origin } });
+  sockets.push(ws);
+  ws.on('message', raw => {
+    try {
+      const event = JSON.parse(String(raw));
+      if (event?.v === 2 && event.type === 'hot_lead.alert') live.push(event);
+    } catch {
+      // un aviso de los de siempre, sin sobre
+    }
+  });
+  await new Promise((done, fail) => {
+    ws.once('open', done);
+    ws.once('error', fail);
+  });
 
   let n = 0;
   const chat = async text => {
@@ -82,6 +102,18 @@ test('aviso de venta caliente al vendedor', async t => {
   // la persona lo ve en sus avisos
   const list = await call(origin, '/api/operations/notifications', { cookie: admin });
   assert.ok(list.items.some(x => x.kind === 'hot' && x.conversation_id === caro.conv.id));
+  // y le llega en vivo, para el recuadro emergente
+  const pop = await until(() => live.find(e => e.conversationId === caro.conv.id), 'el aviso en vivo', {
+    logs: server.logs,
+  });
+  assert.equal(pop.data.userId, adminId);
+  assert.match(pop.data.title, /está caro/);
+  // en «Qué toca ahora» sale hasta arriba como «Dudando»
+  const qt = await call(origin, '/api/que-toca?brand=all&limit=100', { cookie: admin });
+  assert.equal(qt.items[0].id, caro.conv.id);
+  assert.equal(qt.items[0].kind, 'hot');
+  assert.equal(qt.items[0].label, 'Dice que está caro');
+  assert.equal(qt.counts.hot, 1);
 
   // ---- lo repite el mismo día: no se duplica el aviso
   await call(origin, '/api/conversations/' + caro.conv.id + '/messages', {
@@ -97,6 +129,16 @@ test('aviso de venta caliente al vendedor', async t => {
     { logs: server.logs },
   );
   assert.equal(hot().length, 1, 'un solo aviso por chat, motivo y día');
+
+  // cuando alguien del equipo le escribe, la tarjeta se quita (ya se está atendiendo)
+  await call(origin, '/api/conversations/' + caro.conv.id + '/messages', {
+    cookie: admin,
+    body: { text: 'Hola, te ayudo con eso', clientRef: randomUUID() },
+    expected: 201,
+  });
+  const after = await call(origin, '/api/que-toca/conversations/' + caro.conv.id, { cookie: admin });
+  assert.notEqual(after.item?.kind, 'hot');
+  assert.equal(live.filter(e => e.conversationId === caro.conv.id).length, 1, 'un solo aviso en vivo');
 
   // ---- «lo pienso»: aviso, sin cambiar lo que se le dice al cliente
   // (el primer mensaje de un chat recibe la bienvenida; «lo pienso» llega después de ver la información)

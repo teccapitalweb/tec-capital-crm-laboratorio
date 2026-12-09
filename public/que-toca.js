@@ -6,13 +6,21 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
   const $ = s => document.querySelector(s);
   const KINDS = [
     ['all', 'Todo'],
+    ['hot', 'Dudando'],
     ['wait', 'Sin respuesta'],
     ['price', 'Pidió precio'],
     ['think', 'Lo pensó'],
     ['pay', 'Pago'],
     ['access', 'Accesos'],
   ];
-  const ICON = { wait: 'clock-3', price: 'credit-card', think: 'message-square', pay: 'receipt', access: 'key-round' };
+  const ICON = {
+    hot: 'flame',
+    wait: 'clock-3',
+    price: 'credit-card',
+    think: 'message-square',
+    pay: 'receipt',
+    access: 'key-round',
+  };
   let data = null; // última respuesta de /api/que-toca
   let filter = 'all';
   let expanded = false;
@@ -205,6 +213,7 @@ window.createQueTocaUI = function ({ state, api, esc, icon, toast, open }) {
   }
   const hint = it =>
     ({
+      hot: 'Está dudando y el asistente ya le contestó. Es el momento de que una persona entre a resolverle la duda y cerrar la venta.',
       wait: 'Su último mensaje sigue sin respuesta. Siguiente: contestar y, si quiere inscribirse, mandarle el enlace de pago.',
       price: 'Ya vio el precio y no tiene pedido. Siguiente: mandarle el enlace de pago o resolver lo que la frena.',
       think:

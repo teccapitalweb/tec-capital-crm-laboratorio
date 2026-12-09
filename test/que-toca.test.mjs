@@ -165,6 +165,8 @@ test('en el servidor: la lista por urgencia, el alcance por marca y la razón de
   );
   db.prepare('UPDATE messages SET created_at=created_at-? WHERE conversation_id=?').run(3 * D, ana.conv.id);
   db.prepare('UPDATE reply_log SET created_at=created_at-? WHERE conversation_id=?').run(3 * D, ana.conv.id);
+  // el aviso de venta caliente de ese «lo pienso» también tiene 3 días: ya pasó su ventana de 24 h
+  db.prepare('UPDATE notifications SET created_at=created_at-? WHERE conversation_id=?').run(3 * D, ana.conv.id);
   r = await list();
   const anaItem = r.items.find(i => i.customerName === 'Ana Villarreal');
   assert.equal(anaItem.kind, 'think');

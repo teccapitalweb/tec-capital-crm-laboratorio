@@ -10,6 +10,7 @@
  */
 import { createScreens } from './screens.js';
 import { startNavExtras } from './nav-extras.js';
+import { startHotAlert } from './hot-alert.js';
 
 // Todo se resuelve respecto de este archivo: funciona se sirva public/ en la raíz o bajo otra ruta.
 const SCREENS = new URL('../screens/', import.meta.url);
@@ -55,8 +56,11 @@ TC.screens = createScreens({
 // Contador del menú (nav.badge) y enlace directo (/crm#<pantalla>). Un aviso en vivo, además de llegar a la pantalla
 // montada, refresca los contadores.
 TC.nav = startNavExtras({ screens: TC.screens });
+// Recuadro emergente del aviso de venta caliente (hot-alert.js), en cualquier pantalla.
+TC.hotAlert = startHotAlert();
 const notifyScreen = TC.screens.notify;
 TC.screens.notify = event => {
   TC.nav.poke();
+  TC.hotAlert.handle(event);
   notifyScreen(event);
 };
