@@ -762,6 +762,28 @@ test('la palabra clave otra vez, con el recorrido esperando una respuesta, lo em
   assert.equal(JSON.parse(still.waiting).misses, 1);
 });
 
+test('el saludo del recorrido no se repite cuando vuelve a empezar a media plática', async t => {
+  // GlobalVet, 9 dic 2026: la persona escribió otra vez «información del curso…» y le llegó de nuevo «¡Hola…! Gracias por
+  // escribir», a media plática. El saludo sale la primera vez; al volver a empezar se salta (el resto sigue igual).
+  const L = await lab(t);
+  await L.enableAutomation();
+  await L.publishFlow({
+    graph: saleGraph('¡Hola, {{nombre|qué gusto saludarte}}! 👋 Gracias por escribir a {{marca}}.'),
+    start: { type: 'keyword', keywords: ['aves'] },
+  });
+  const ana = await L.customer('Ana Pérez');
+  const first = await ana.say('Quiero info de aves');
+  assert.match(first.reply.text, /^¡Hola, Ana! 👋 Gracias por escribir a /, 'la primera vez sí saluda');
+  await L.wake(ana.conv, 'delay');
+  const before = L.outgoing(ana.conv).length;
+  const again = await ana.say('aves');
+  assert.equal(again.log.intent, 'flow');
+  const sent = L.outgoing(ana.conv).slice(before);
+  assert.ok(sent.length > 0, 'el recorrido sí volvió a empezar');
+  assert.ok(!sent.some(m => /Gracias por escribir/.test(m.text || '')), 'sin el saludo otra vez');
+  // un primer mensaje con algo más que el saludo sale siempre (prueba de arriba: «Gracias por tu interés en…»)
+});
+
 // Paso «Inscribir en secuencia»: valida contra las secuencias de la marca, inscribe dentro de la transacción del
 // recorrido una sola vez por sesión y paso, sigue aunque la persona no pueda entrar y el simulador no inscribe a nadie.
 test('Inscribir en secuencia: valida, inscribe una vez, sigue si no puede entrar y la prueba no inscribe', async t => {

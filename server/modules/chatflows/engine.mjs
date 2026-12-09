@@ -414,11 +414,45 @@ const askCourse = (env, s, titles, again = false) =>
 const SEE_ALL =
   /^(?:(?:ver|mostrar|muestrame|ensename|dame|quiero ver)\s+)?(?:todos(?:\s+los\s+cursos)?|la\s+lista(?:\s+completa)?|lista\s+completa|los\s+demas|otros|otros\s+cursos)$/;
 
+// Un texto que sólo saluda: «¡Hola, Ana! 👋 Gracias por escribir a GlobalVet.», «Buenas tardes, bienvenida». Corto y sin
+// preguntas, datos ni enlaces: si dice algo más, no se trata como saludo.
+export const isGreeting = text => {
+  const t = String(text || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!t || t.length > 160 || /[?¿$]|https?:|\d{3,}/.test(t)) return false;
+  if (!/^\W*(hola|buen[oa]s?( dias| tardes| noches)?|que tal|bienvenid[oa]s?|saludos)\b/.test(t)) return false;
+  const rest = t
+    .replace(
+      /\b(hola|buen[oa]s?|dias|tardes|noches|que tal|bienvenid[oa]s?|saludos|gracias por (escribir(nos)?|contactar(nos)?|tu mensaje)( a [^.!]*)?|que gusto (saludarte|leerte)|un gusto)\b/g,
+      ' ',
+    )
+    .replace(/\{\{[^}]*\}\}/g, ' ')
+    .replace(/[\p{P}\p{S}\s]+/gu, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+  return rest.length <= 3; // el nombre de la persona y poco más
+};
 // Qué hace cada tipo de paso. Devuelve {next: salida} | {wait} | {delay: ms} | {end: resultado, …acciones finales}.
 const EXEC = {
   start: () => ({ next: 'next' }),
   note: () => ({ end: 'completed' }),
   message(node, d, env, s) {
+    // El saludo con que empieza un recorrido no se repite: si el negocio ya le habló en esta atención (el recorrido volvió
+    // a empezar porque la persona escribió otra vez «información del curso», o ya le contestó el asistente), el primer
+    // paso que sólo saluda se salta. Antes llegaba «¡Hola…! Gracias por escribir» otra vez a media plática (GlobalVet,
+    // 9 dic 2026). Un primer mensaje con algo más que el saludo, o un archivo, sale siempre.
+    if (
+      s.steps <= 2 &&
+      d.parts.length &&
+      d.parts.every(p => p.kind === 'text' && isGreeting(renderText(p.text, env, s))) &&
+      env.io.spoke?.()
+    ) {
+      return { next: 'next', detail: 'greeted' };
+    }
     for (const part of d.parts) {
       if (part.kind === 'text') say(env, s, { text: renderText(part.text, env, s) });
       else if (part.kind === 'material') {
