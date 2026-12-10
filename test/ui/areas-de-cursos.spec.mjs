@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test';
 import { adminContext, expectNiebla, settled, watch } from './helpers.mjs';
 
 // «Áreas de cursos» (docs/PLAN_CARRUSEL_POR_AREA.md): el área de cada curso de una marca. Al escribir, «Así le llega»
-// muestra la lista de áreas que recibiría quien escribe «Hola»; se guarda y se quita. Usa la tercera marca de
+// muestra la lista de áreas que recibiría quien escribe «Hola»; se guarda y se quita. También se sube y se quita la
+// imagen de bienvenida. Usa la tercera marca de
 // demostración y la deja SIN áreas al terminar: las demás pruebas comparten la base. En computadora y celular.
 test('ventas: áreas de cursos con su vista previa', async ({ browser }, testInfo) => {
   const teamContext = await adminContext(browser);
@@ -34,6 +35,17 @@ test('ventas: áreas de cursos con su vista previa', async ({ browser }, testInf
   await root.locator('[data-do="ar-save"]').click();
   await expect(root.locator('.k-notice').first()).toContainText('ya pregunta por 2 áreas');
   await expect(root.locator('.ar-brand').nth(2).locator('.k-chip')).toHaveText('2 áreas');
+
+  // imagen de bienvenida: se sube ahí mismo, queda elegida y «Así le llega» la enseña antes del saludo; «Sin imagen» la quita
+  const welcome = root.locator('.ar-welcome');
+  await expect(welcome.locator('.ar-welcome-card.on')).toContainText('Sin imagen');
+  await welcome.locator('[data-do="ar-welcome-upload"]').setInputFiles('public/flyers/globalvet-aves-v1.png');
+  await expect(root.locator('.k-notice').first()).toContainText('ya saluda con esta imagen');
+  await expect(welcome.locator('.ar-welcome-card.on img')).toBeVisible();
+  await expect(root.locator('.ar-welcome-bubble img')).toBeVisible();
+  await welcome.locator('.ar-welcome-card').first().click();
+  await expect(root.locator('.k-notice').first()).toContainText('sale sin imagen');
+  await expect(root.locator('.ar-welcome-bubble')).toHaveCount(0);
 
   // quitar las áreas: vuelve la lista de todos los cursos
   await inputs.nth(0).fill('');

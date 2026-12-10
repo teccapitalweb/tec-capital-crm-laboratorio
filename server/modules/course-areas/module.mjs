@@ -7,13 +7,27 @@
 //                                        ofrece hoy y si su flyer puede ir en el carrusel), las áreas que ya usa y
 //                                        cómo queda el menú
 //   PUT /api/course-areas/:brandId       {areas: {courseId: 'Área' | ''}, expectedVersion} → guarda (sólo administración)
+//   PUT /api/course-areas/:brandId/welcome-image  {fileId | null, expectedVersion} → la imagen de bienvenida que sale
+//                                        justo antes del saludo (una imagen JPG o PNG de la biblioteca de la marca;
+//                                        null la quita). Sólo administración.
 // Tiempo real: 'course_areas.changed' {brandId}.
 import { brandCourses } from '../../course-match.mjs';
-import { areaGroups, areasOf, cardFlyer, cleanArea, nextStart } from '../../lib/course-areas.mjs';
+import {
+  areaGroups,
+  areasOf,
+  cardFlyer,
+  cleanArea,
+  nextStart,
+  welcomeChoices,
+  welcomeFile,
+  welcomeSetting,
+} from '../../lib/course-areas.mjs';
 import { areaQuestion } from '../../reply-copy.mjs';
 import { AREA_MAX } from '../../lib/course-areas.mjs';
 
 const BRAND_ID = /^\/api\/course-areas\/([A-Za-z0-9_-]{1,64})$/;
+const WELCOME = /^\/api\/course-areas\/([A-Za-z0-9_-]{1,64})\/welcome-image$/;
+const fileUrl = id => '/api/library/files/' + id;
 
 export default {
   name: 'course-areas',
@@ -70,9 +84,19 @@ export default {
       const emojis = Boolean(
         (db.prepare('SELECT emojis FROM reply_settings WHERE brand_id=?').get(brand.id) || { emojis: 1 }).emojis,
       );
+      const welcome = welcomeSetting(db, brand.id),
+        welcomeName = welcome.fileId ? welcomeFile(db, brand.id, welcome.fileId)?.filename : null;
       return {
         brandId: brand.id,
         brandName: brand.name,
+        // la imagen de bienvenida (sale como mensaje aparte justo antes del saludo) y las que se pueden elegir
+        welcome: {
+          fileId: welcome.fileId,
+          url: welcome.fileId ? fileUrl(welcome.fileId) : null,
+          filename: welcomeName || null,
+          version: String(welcome.updatedAt),
+        },
+        welcomeChoices: welcomeChoices(db, brand.id).map(f => ({ ...f, url: fileUrl(f.id) })),
         // el saludo tal como lo manda el asistente (sin el nombre de la persona, que sólo se sabe en el chat)
         greeting: areaQuestion(brand.name, {
           ctx: { style: { emojis } },
@@ -147,13 +171,50 @@ export default {
       return card(brand);
     }
 
+    function saveWelcome(user, brandId, input) {
+      host.requireAdmin(user);
+      const brand = scope(user, brandId);
+      if (
+        typeof input?.expectedVersion !== 'string' ||
+        input.expectedVersion !== String(welcomeSetting(db, brandId).updatedAt)
+      )
+        throw fail(409, 'Alguien cambió la imagen de bienvenida mientras tanto. Recarga para ver la versión actual.', {
+          code: 'stale_record',
+        });
+      const wanted = input.fileId === null || input.fileId === '' ? null : input.fileId;
+      if (wanted !== null && typeof wanted !== 'string')
+        throw fail(400, 'Elige una imagen de la biblioteca de la marca o ninguna.', { field: 'fileId' });
+      if (wanted && !welcomeFile(db, brandId, wanted))
+        throw fail(
+          400,
+          'Esa imagen no sirve de bienvenida: tiene que ser JPG o PNG de hasta 5 MB y de la biblioteca de esta marca.',
+          { field: 'fileId' },
+        );
+      const t = Math.max(Date.now(), welcomeSetting(db, brandId).updatedAt + 1);
+      transaction(db, () => {
+        db.prepare(
+          `INSERT INTO course_area_settings(brand_id,welcome_file_id,updated_by,updated_at) VALUES(?,?,?,?)
+           ON CONFLICT(brand_id) DO UPDATE SET welcome_file_id=excluded.welcome_file_id,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
+        ).run(brandId, wanted, user.id, t);
+      });
+      audit(user, wanted ? 'course_areas.welcome_image' : 'course_areas.welcome_image_removed', brandId);
+      emit(brandId);
+      return card(brand);
+    }
+
     return {
       view,
       save,
+      saveWelcome,
       async handle(req, res, path, user, url) {
         void url;
         if (path === '/api/course-areas' && req.method === 'GET') {
           json(res, 200, view(user));
+          return true;
+        }
+        const w = path.match(WELCOME);
+        if (w && req.method === 'PUT') {
+          json(res, 200, { brand: saveWelcome(user, w[1], await body(req)) });
           return true;
         }
         const m = path.match(BRAND_ID);

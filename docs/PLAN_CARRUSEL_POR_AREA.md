@@ -56,3 +56,14 @@ con nombres de cursos cortados, dijo que «se ve muy seco» y aprobó una maquet
   los cursos que caben, como antes) y al final «🎓 Ver los N cursos» · «Todo el catálogo de …». Escribir «los 18
   cursos» también abre todos.
 - La vista previa de Ventas → Áreas de cursos enseña el mismo saludo (sin el nombre, que sólo se sabe en el chat).
+
+## Imagen de bienvenida (10 dic 2026)
+
+El dueño pidió acompañar el saludo con una imagen promocional («tenemos 18 cursos»), generada por él. WhatsApp no deja poner imagen dentro de una lista (el encabezado de una lista sólo admite texto), así que la imagen sale como **mensaje aparte justo antes** del saludo con la lista de áreas.
+
+- **Dónde se elige:** Ventas → Áreas de cursos, tarjeta «Imagen de bienvenida»: «Sin imagen» y una tarjeta por cada imagen JPG o PNG de la biblioteca de la marca; con un toque queda elegida (se guarda al momento) y ahí mismo se puede subir una nueva. «Así le llega» la enseña sobre el saludo. Sólo administración la cambia; el resto del equipo la ve.
+- **Cuándo sale:** sólo en un saludo nuevo con el menú de áreas (no al volver a preguntar el área) y **una vez al día por conversación**: un «Hola» repetido vuelve a dar el menú sin la misma imagen. Sin imagen elegida, nada cambia.
+- **Orden:** la imagen se guarda primero y el CRM ya espera su margen tras un archivo (`WA_MEDIA_GAP_MS`) antes de mandar la lista, así llegan en orden. La imagen va sola, sin texto.
+- **Qué acepta:** JPG o PNG de hasta 5 MB (lo que WhatsApp acepta como imagen) y de la biblioteca de esa marca; si el archivo deja de servir, no sale.
+- **Piezas:** migración con nombre `course-areas/0002-welcome-image` (tabla `course_area_settings`: `brand_id`, `welcome_file_id`, `updated_by`, `updated_at`); `welcomeChoices`, `welcomeFile`, `welcomeSetting` y `welcomeFor` en `server/lib/course-areas.mjs`; `out.welcomeImageFileId` en la rama de áreas de `server/replies.mjs` y el mensaje aparte al guardar la respuesta (referencia `automation:<id>:welcome`); ruta `PUT /api/course-areas/:brandId/welcome-image` (`{fileId | null, expectedVersion}`) y `welcome`/`welcomeChoices` en `GET /api/course-areas`; la tarjeta y la vista previa en `public/screens/areas-de-cursos/`.
+- **Pruebas:** `test/carrusel-por-area.test.mjs` (versión vigente, rechaza un PDF, la imagen sale primero y sola, después la lista; no se repite el mismo día; quitarla) y `test/ui/areas-de-cursos.spec.mjs` (subir, ver la vista previa y quitar; computadora y celular).

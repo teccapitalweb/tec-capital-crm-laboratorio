@@ -215,3 +215,57 @@ export function areaMenuInteractive(groups, body, total, { emojis = true, brandN
     sections: [{ title: section, rows }],
   };
 }
+
+// ---- Imagen de bienvenida (docs/PLAN_CARRUSEL_POR_AREA.md, «Imagen de bienvenida»): una imagen de la biblioteca de la
+// marca que sale como mensaje aparte justo antes del saludo con la lista de áreas (WhatsApp no deja poner imagen dentro
+// de una lista). Sólo JPG o PNG de hasta 5 MB: lo que WhatsApp acepta como imagen.
+export const WELCOME_MIME = ['image/jpeg', 'image/png'];
+export const WELCOME_MAX_BYTES = 5 * 1024 * 1024;
+const usable = f => Boolean(f && WELCOME_MIME.includes(f.mime) && !(f.size > WELCOME_MAX_BYTES));
+
+// Las imágenes de la biblioteca de la marca que sirven de bienvenida (sin el arte de demostración), la más reciente primero.
+export function welcomeChoices(db, brandId) {
+  return db
+    .prepare(
+      "SELECT id,filename,mime,size FROM library_files WHERE brand_id=? AND mime IN ('image/jpeg','image/png') AND builtin_id IS NULL ORDER BY created_at DESC LIMIT 60",
+    )
+    .all(brandId)
+    .filter(usable)
+    .map(f => ({ id: f.id, filename: f.filename }));
+}
+
+// Un archivo de ESTA marca que sirve de bienvenida, o null.
+export function welcomeFile(db, brandId, fileId) {
+  if (!fileId) return null;
+  const f = db
+    .prepare('SELECT id,filename,mime,size FROM library_files WHERE id=? AND brand_id=?')
+    .get(String(fileId), brandId);
+  return usable(f) ? f : null;
+}
+
+// Lo guardado para la marca: {fileId, updatedAt} (fileId null si no hay imagen o el archivo ya no sirve).
+export function welcomeSetting(db, brandId) {
+  let row = null;
+  try {
+    row = db.prepare('SELECT welcome_file_id,updated_at FROM course_area_settings WHERE brand_id=?').get(brandId);
+  } catch {
+    row = null;
+  }
+  return {
+    fileId: row && welcomeFile(db, brandId, row.welcome_file_id) ? row.welcome_file_id : null,
+    updatedAt: row?.updated_at || 0,
+  };
+}
+
+// La imagen que acompaña el saludo de esta conversación: la de la marca, salvo que ya le haya llegado en las últimas 24
+// horas (un «Hola» repetido vuelve a dar el menú, pero no la misma imagen otra vez).
+export function welcomeFor(db, c, now = Date.now()) {
+  const { fileId } = welcomeSetting(db, c.brand_id);
+  if (!fileId) return null;
+  const sent = db
+    .prepare(
+      "SELECT 1 FROM messages WHERE conversation_id=? AND sender_kind='automation' AND created_at>? AND json_extract(flyer_snapshot,'$.libraryFileId')=? LIMIT 1",
+    )
+    .get(c.id, now - 24 * 60 * 60 * 1000, fileId);
+  return sent ? null : fileId;
+}

@@ -166,3 +166,75 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Imagen de bienvenida: tarjetas para elegir (la elegida con borde de tinta) y, en «Así le llega», la imagen sola antes del saludo */
+.ar-main {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.ar-welcome-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ar-welcome-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-2);
+  border: 2px solid transparent;
+  border-radius: var(--radius-4);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.ar-welcome-card.on {
+  border-color: var(--ink);
+}
+.ar-welcome-card:disabled {
+  cursor: default;
+}
+.ar-welcome-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: calc(var(--radius-4) - 4px);
+}
+.ar-welcome-card small {
+  color: var(--text-2);
+  font-size: var(--font-min);
+  overflow-wrap: anywhere;
+}
+.ar-welcome-none {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: calc(var(--radius-4) - 4px);
+  background: var(--line);
+  font-weight: var(--weight-bold);
+}
+.ar-welcome-upload {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-sm);
+  font-weight: var(--weight-bold);
+}
+.ar-welcome-bubble {
+  max-width: 78%;
+  margin: 0;
+  padding: 4px;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--surface);
+}
+.ar-welcome-bubble img {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+}

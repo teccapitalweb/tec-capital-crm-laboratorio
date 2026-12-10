@@ -30,6 +30,7 @@ import {
   nextStart,
   pickArea,
   tappedId,
+  welcomeFor,
 } from './lib/course-areas.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -1615,6 +1616,9 @@ export function createReplies({
             brandName: ctx.brand.name,
             db,
           });
+          // La imagen de bienvenida de la marca (Ventas → Áreas de cursos) sale como mensaje aparte justo antes, sólo en
+          // un saludo nuevo y no más de una vez al día por conversación.
+          if (!greet.again) out.welcomeImageFileId = welcomeFor(db, c);
           out.reason =
             'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta primero el área (' +
             groups.length +
@@ -3183,6 +3187,17 @@ export function createReplies({
           '): aviso por dentro al equipo.';
       }
     }
+    // Imagen de bienvenida del menú por áreas: un mensaje aparte justo antes del saludo (WhatsApp no deja poner imagen
+    // dentro de una lista). Sale primero y el CRM espera su margen antes de mandar la lista, así llegan en orden.
+    if (p.welcomeImageFileId && !handoff) {
+      const imageId = insertMessage(c, null, '', 'automation', ref + ':welcome', null, null, null, {
+        category: 'service',
+      });
+      db.prepare('UPDATE messages SET flyer_snapshot=? WHERE id=?').run(
+        JSON.stringify({ libraryFileId: p.welcomeImageFileId, file: true }),
+        imageId,
+      );
+    }
     const messageId = insertMessage(
       c,
       null,
@@ -3385,6 +3400,7 @@ export function createReplies({
       task: answered && p.task?.kind === 'stuck' ? null : p.task || null, // el aviso por dentro que recibiría el equipo
       buttons: (answered ? p.ifAnswered.buttons : p.buttons) || null,
       paymentImageFileId: p.paymentImageFileId || null, // la imagen «Datos de pago» que acompañaría la respuesta
+      welcomeImageFileId: p.welcomeImageFileId || null, // la imagen de bienvenida que saldría justo antes del saludo
       stage: p.stage,
       sources: [
         ...p.sources.filter(s => !answered || (s.kind !== 'offer_human' && s.kind !== 'stuck')),

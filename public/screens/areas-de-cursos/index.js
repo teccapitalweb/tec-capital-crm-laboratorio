@@ -5,6 +5,8 @@
  * número de WhatsApp que atiende toda la marca recibe «¿Qué área te interesa?» como lista para tocar y, al elegir, los
  * cursos de esa área como carrusel con el flyer de cada uno. A la derecha, «Así le llega» con lo que se va escribiendo.
  * Administración las elige; el resto del equipo las ve. Todo lo valida y lo guarda el servidor (/api/course-areas).
+ * Debajo, la imagen de bienvenida: una imagen de la biblioteca de la marca que sale justo antes del saludo (WhatsApp no
+ * deja poner imagen dentro de una lista), elegida con tarjetas o subida ahí mismo.
  */
 import { attrs, html, render, when } from '../../kit/html.js';
 import { isAbort, isStale, mutation } from '../../kit/api.js';
@@ -30,6 +32,10 @@ export default {
     const guardar = mutation((clientRef, brandId, cuerpo) =>
       api.put('/api/course-areas/' + brandId, { ...cuerpo, clientRef }),
     );
+    const ponerImagen = mutation((clientRef, brandId, cuerpo) =>
+      api.put('/api/course-areas/' + brandId + '/welcome-image', { ...cuerpo, clientRef }),
+    );
+    let subiendo = false;
     ctx.keep.set('borradores', borradores);
 
     const ficha = () => datos.brands.find(b => b.brandId === marca) || datos.brands[0];
@@ -136,6 +142,7 @@ export default {
                   html`<div class="k-notice k-notice--warn" role="note">${b.brandName} todavía no tiene un número de WhatsApp que atienda toda la marca. El menú por áreas sale sólo en ese número.</div>`,
               )}
               <div class="ar-grid">
+                <div class="ar-main">
                 <div class="k-card ar-block">
                   <h3>El área de cada curso</h3>
                   <p class="k-hint">Escribe el área o elige una que ya usaste. Un curso sin área va en «${OTROS}». Hasta ${datos.maxLength} letras.</p>
@@ -162,11 +169,18 @@ export default {
                       </div>`,
                   )}
                 </div>
+                ${bienvenida(b, puede)}
+                </div>
                 <aside class="k-card ar-block ar-preview">
                   <h3>Así le llega</h3>
                   ${when(
                     m.grupos,
                     () => html`
+                      ${when(
+                        b.welcome?.url,
+                        () =>
+                          html`<figure class="ar-welcome-bubble"><img src="${b.welcome.url}" alt="${'Imagen de bienvenida de ' + b.brandName}" loading="lazy" /></figure>`,
+                      )}
                       <div class="ar-bubble">
                         ${when(lista.header, () => html`<b class="ar-header">${lista.header}</b>`)}
                         <span class="ar-greeting">${negritas(b.greeting || '¿Qué área te interesa?')}</span>
@@ -203,6 +217,85 @@ export default {
       );
     }
 
+    // La imagen de bienvenida: «Sin imagen» y una tarjeta por cada imagen JPG o PNG de la marca; administración elige
+    // con un toque (se guarda al momento) o sube una nueva.
+    function bienvenida(b, puede) {
+      const actual = b.welcome?.fileId || '';
+      const tarjeta = (id, contenido, nombre) =>
+        html`<li><button type="button" class="${['ar-welcome-card', id === actual ? 'on' : '']}" data-do="ar-welcome" data-id="${id}" aria-pressed="${id === actual}" aria-label="${nombre}" ${attrs({ disabled: !puede || ponerImagen.pending || subiendo })}>${contenido}</button></li>`;
+      return html`<div class="k-card ar-block ar-welcome">
+        <h3>Imagen de bienvenida</h3>
+        <p class="k-hint">Sale justo antes del saludo con la lista de áreas, una vez al día por conversación. JPG o PNG de hasta 5 MB.</p>
+        <ul class="ar-welcome-cards">
+          ${tarjeta('', html`<span class="ar-welcome-none">Sin imagen</span><small>Sólo el saludo</small>`, 'Sin imagen')}
+          ${(b.welcomeChoices || []).map(f =>
+            tarjeta(
+              f.id,
+              html`<img src="${f.url}" alt="" loading="lazy" /><small>${f.filename}</small>`,
+              'Usar ' + f.filename,
+            ),
+          )}
+        </ul>
+        ${when(
+          puede,
+          () =>
+            html`<label class="k-field ar-welcome-upload">Subir imagen nueva (JPG o PNG)<input type="file" accept="image/jpeg,image/png" data-do="ar-welcome-upload" ${attrs({ disabled: subiendo || ponerImagen.pending })} /></label>
+              ${when(subiendo, () => html`<small class="k-hint">Subiendo la imagen…</small>`)}`,
+        )}
+      </div>`;
+    }
+
+    async function elegirImagen(b, fileId, texto) {
+      try {
+        const r = await ponerImagen.run(b.brandId, { fileId: fileId || null, expectedVersion: b.welcome.version });
+        datos.brands = datos.brands.map(x => (x.brandId === b.brandId ? r.brand : x));
+        aviso = { kind: 'ok', text: texto };
+        ctx.toast(fileId ? 'Imagen de bienvenida lista.' : 'Imagen de bienvenida quitada.');
+      } catch (e) {
+        if (isAbort(e)) return;
+        if (isStale(e)) {
+          aviso = { kind: 'bad', text: 'Alguien cambió la imagen mientras tanto. Se cargó la versión actual.' };
+          await cargar();
+          return;
+        }
+        aviso = { kind: 'bad', text: e.message || 'No se pudo guardar la imagen.' };
+      }
+      pintar();
+    }
+
+    root.addEventListener('change', async event => {
+      const el = event.target.closest('[data-do="ar-welcome-upload"]');
+      const file = el?.files?.[0];
+      if (!file || subiendo) return;
+      const b = ficha();
+      if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        aviso = { kind: 'bad', text: 'Esa imagen no sirve: tiene que ser JPG o PNG de hasta 5 MB.' };
+        return pintar();
+      }
+      subiendo = true;
+      aviso = null;
+      pintar();
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+          reader.readAsDataURL(file);
+        });
+        const subida = await api.post('/api/catalogue/files', {
+          brandId: b.brandId,
+          file: { name: file.name, type: file.type, base64 },
+        });
+        subiendo = false;
+        await elegirImagen(b, subida.id, 'Listo: ' + b.brandName + ' ya saluda con esta imagen.');
+      } catch (e) {
+        subiendo = false;
+        if (isAbort(e)) return;
+        aviso = { kind: 'bad', text: e.message || 'No se pudo subir la imagen.' };
+        pintar();
+      }
+    });
+
     root.addEventListener('click', async event => {
       const el = event.target.closest('[data-do]');
       if (!el || !root.contains(el)) return;
@@ -212,6 +305,18 @@ export default {
         ctx.keep.set('marca', marca);
         aviso = null;
         return pintar();
+      }
+      if (d.do === 'ar-welcome') {
+        if (ponerImagen.pending || subiendo) return;
+        const b = ficha();
+        if ((b.welcome?.fileId || '') === d.id) return;
+        return elegirImagen(
+          b,
+          d.id,
+          d.id
+            ? 'Listo: ' + b.brandName + ' ya saluda con esta imagen.'
+            : 'Listo: el saludo de ' + b.brandName + ' sale sin imagen.',
+        );
       }
       if (d.do === 'ar-reset') {
         delete borradores[ficha().brandId];

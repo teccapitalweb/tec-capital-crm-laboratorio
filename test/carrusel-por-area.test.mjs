@@ -385,7 +385,41 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
     'sin espacios de más',
   );
 
-  // 1) «Hola» recibe las áreas: en el CRM numeradas; en WhatsApp, lista para tocar
+  // Imagen de bienvenida (sólo administración, con la versión vigente, una imagen JPG o PNG de la marca)
+  assert.equal(gv.welcome.fileId, null);
+  assert.ok(
+    gv.welcomeChoices.some(f => f.id === 'file-lab1'),
+    'las imágenes de la marca se pueden elegir',
+  );
+  await call(
+    '/api/course-areas/globalvet/welcome-image',
+    admin.cookie,
+    { fileId: 'file-lab1', expectedVersion: 'otra' },
+    'PUT',
+    409,
+  );
+  db.prepare(
+    "INSERT INTO library_files(id,brand_id,filename,mime,size,storage_name,created_at) VALUES('file-pdf','globalvet','temario.pdf','application/pdf',10,'temario.pdf',?)",
+  ).run(now);
+  await call(
+    '/api/course-areas/globalvet/welcome-image',
+    admin.cookie,
+    { fileId: 'file-pdf', expectedVersion: gv.welcome.version },
+    'PUT',
+    400,
+  );
+  gv = (
+    await call(
+      '/api/course-areas/globalvet/welcome-image',
+      admin.cookie,
+      { fileId: 'file-lab1', expectedVersion: gv.welcome.version },
+      'PUT',
+    )
+  ).brand;
+  assert.equal(gv.welcome.fileId, 'file-lab1');
+  assert.equal(gv.welcome.url, '/api/library/files/file-lab1');
+
+  // 1) «Hola» recibe la imagen de bienvenida y luego las áreas: en el CRM numeradas; en WhatsApp, lista para tocar
   const wa = '5215522220001';
   const a = await say(wa, 'Hola');
   assert.equal(a.log.intent, 'choose_area');
@@ -395,7 +429,10 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
     a.text,
     /1\. Laboratorio \(2 cursos\)\n2\. Aves y granja \(1 curso\)\n3\. Mascotas \(1 curso\)\n4\. Ver todos los cursos \(4\)/,
   );
-  let out = await waitSent(wa, 1);
+  let out = await waitSent(wa, 2);
+  assert.equal(out.length, 2, 'la imagen y la lista');
+  assert.equal(out[0].body.type, 'image', 'la imagen de bienvenida sale primero');
+  assert.equal(out[0].body.image.caption, undefined, 'la imagen va sola, sin texto');
   const menu = out.at(-1).body.interactive;
   assert.equal(menu.type, 'list');
   // cada área dice cuándo inicia su próximo curso si su apertura tiene fecha por venir; si no, los cursos que caben
@@ -424,7 +461,7 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   assert.match(b.log.reason, /como carrusel/);
   assert.match(b.text, /En \*Laboratorio\* tenemos 2 cursos/);
   assert.match(b.text, /1\. Citología veterinaria\n2\. Laboratorio clínico veterinario/);
-  out = await waitSent(wa, 2);
+  out = await waitSent(wa, 3);
   const carousel = out.at(-1).body.interactive;
   assert.equal(carousel.type, 'carousel');
   assert.match(carousel.body.text, /Desliza/);
@@ -457,6 +494,31 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   // escribir el nombre del área sin la lista a la vista no se toma como elegir área
   const typed = await say(wa, 'Laboratorio');
   assert.doesNotMatch(typed.log.reason || '', /^Eligió el área/);
+  // otro «Hola» de quien ya recibió la imagen hoy no la vuelve a recibir
+  const before = outbox(wa).filter(x => x.body.type === 'image').length;
+  await say(wa, 'Hola');
+  await sleep(300);
+  assert.equal(before, 1);
+  assert.equal(outbox(wa).filter(x => x.body.type === 'image').length, 1);
+  // tampoco en un saludo nuevo con el menú de áreas otra vez (quien escribe «HOLA» tras el carrusel)
+  const wi = '5215522220010';
+  await say(wi, 'Hola');
+  await say(wi, 'Laboratorio', { tap: { kind: 'list_reply', id: 'area:1' } });
+  const hiAgain = await say(wi, 'HOLA');
+  assert.equal(hiAgain.log.intent, 'choose_area');
+  await waitSent(wi, 4);
+  await sleep(300);
+  assert.equal(outbox(wi).filter(x => x.body.type === 'image').length, 1, 'la imagen sale una vez al día');
+  // quitar la imagen: el saludo vuelve a salir solo
+  gv = (
+    await call(
+      '/api/course-areas/globalvet/welcome-image',
+      admin.cookie,
+      { fileId: null, expectedVersion: gv.welcome.version },
+      'PUT',
+    )
+  ).brand;
+  assert.equal(gv.welcome.fileId, null);
 
   // «HOLA» después del carrusel y de un mensaje que no se entendió vuelve a dar el menú de áreas con la bienvenida,
   // no pasa a una persona (lo que pasó en WhatsApp real el 10 dic 2026)
