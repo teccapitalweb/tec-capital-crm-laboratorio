@@ -652,10 +652,44 @@ export function createWhatsApp({
     } catch {}
     // Lista interactiva (la Lista de un recorrido, columna `interactive` de chatflows/0002): sale como lista de
     // WhatsApp; el texto del mensaje, con las filas numeradas, queda para el CRM y para lo que no muestra listas.
-    let list = null;
+    let list = null,
+      carousel = null;
     try {
       const x = m.interactive ? JSON.parse(m.interactive) : null;
       if (x?.type === 'list' && Array.isArray(x.sections)) list = x;
+      // Carrusel con los cursos de un área (docs/PLAN_CARRUSEL_POR_AREA.md): cada tarjeta con el flyer de su curso. Si
+      // falta alguna imagen, sale la lista que lo acompaña (plan B); Meta exige imagen en todas las tarjetas.
+      if (x?.type === 'carousel' && Array.isArray(x.cards)) {
+        if (x.list?.type === 'list' && Array.isArray(x.list.sections)) list = x.list;
+        const cards = [];
+        for (const card of x.cards) {
+          const f = db
+              .prepare('SELECT filename,mime,storage_name,builtin_id FROM library_files WHERE id=? AND brand_id=?')
+              .get(String(card.fileId || ''), m.brand_id),
+            asset = f?.builtin_id ? artworkAsset(f.builtin_id) : null,
+            file = f?.storage_name
+              ? { path: resolve(dataDir, 'library', f.storage_name), mime: f.mime, filename: f.filename }
+              : asset
+                ? {
+                    path: resolve(root, 'public', 'flyers', asset.filename),
+                    mime: asset.mime,
+                    filename: asset.filename,
+                  }
+                : null;
+          if (!file || !['image/jpeg', 'image/png'].includes(file.mime)) break;
+          try {
+            const buffer = await readFile(file.path);
+            cards.push({
+              media: { buffer, mime: file.mime, filename: file.filename },
+              text: card.text,
+              button: card.button,
+            });
+          } catch {
+            break;
+          }
+        }
+        if (cards.length === x.cards.length) carousel = { body: x.body, cards };
+      }
     } catch {}
     return {
       id: m.id,
@@ -667,6 +701,7 @@ export function createWhatsApp({
       buttons,
       media,
       ...(list && !media ? { list } : {}),
+      ...(carousel && !media ? { carousel } : {}),
       // Responder citando: el mensaje que la persona ve citado en su teléfono (sólo si el CRM conoce su referencia de Meta).
       ...(m.quoted_ref ? { replyTo: { providerRef: String(m.quoted_ref) } } : {}),
     };

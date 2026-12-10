@@ -45,6 +45,7 @@ import porAprobar from './named/por-aprobar/index.mjs';
 import sendGate from './named/send-gate/index.mjs';
 import membresia from './named/membresia/index.mjs';
 import queToca from './named/que-toca/index.mjs';
+import courseAreas from './named/course-areas/index.mjs';
 
 // «contacts» va después de «identity» aunque el alfabeto diga otra cosa: su búsqueda usa la clave de teléfono.
 // «messages» va después de «queues»: las dos añaden columnas a messages y una base nueva debe quedar con el mismo orden
@@ -73,6 +74,7 @@ import queToca from './named/que-toca/index.mjs';
 // «por-aprobar» va al final: tabla propia (notas «Pedir cambio a Claude» de la bandeja única), después de todas.
 // «send-gate» va al final: tablas propias (la puerta única de envíos), después de todas las publicadas.
 // «membresia» va al final: tabla propia (la ficha de la membresía de cada marca), después de todas las publicadas.
+// «course-areas» va al final: tabla propia (el área de cada curso, para el menú por áreas y el carrusel), después de todas.
 export const NAMED = defineRegistry([
   ...attributes,
   ...broadcasts,
@@ -112,4 +114,5 @@ export const NAMED = defineRegistry([
   ...sendGate,
   ...membresia,
   ...queToca,
+  ...courseAreas,
 ]);

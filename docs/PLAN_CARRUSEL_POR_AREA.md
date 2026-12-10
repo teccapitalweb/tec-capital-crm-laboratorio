@@ -1,0 +1,42 @@
+# Menú por áreas y carrusel de cursos
+
+**Estado:** construido el 10 dic 2026 en la rama `feat/carrusel-por-area`, **sin publicar**. Migración con nombre `course-areas/0001-areas` (aditiva: tabla `course_areas`). Probado con un Meta de mentira; **sin probar contra Meta de verdad** (el carrusel interactivo es nuevo para el CRM).
+
+## Por qué
+
+En la prueba con teléfonos propios del 10 dic 2026, el «Hola» al número de GlobalVet (que atiende toda la marca) recibía la lista de sus 18 cursos de golpe. El dueño preguntó si acompañarla con una imagen o un carrusel; se propuso lo más claro para vender: **primero el área, después sólo los cursos de esa área con su flyer, después la ficha**. Aprobó la maqueta («Sí, maqueta» → «Sí, constrúyelo»).
+
+## Qué hace
+
+1. **Áreas de cursos** (Ventas → Áreas de cursos): una persona de administración escribe el área de cada curso de la marca («Mascotas», «Bovinos y granja»…, hasta 24 letras, el largo de un renglón de lista de WhatsApp). A la derecha, «Así le llega» con la lista de áreas y lo que pasa al tocar cada una (carrusel, lista o ficha directa). El resto del equipo la ve. Avisa si la marca no tiene un número que atienda toda la marca y qué cursos no tienen flyer aprobado.
+2. **El saludo pregunta el área.** En un número que atiende toda la marca y con el curso todavía por elegir, si la marca tiene **dos áreas o más** (y no más de nueve), el asistente contesta «¿Qué área te interesa?» como **lista para tocar** de WhatsApp (un renglón por área con cuántos cursos tiene y «Ver todos» al final). El texto que guarda el CRM lleva las mismas opciones numeradas, así que escribir «2» o «mascotas» también funciona. Los cursos sin área van en «Otros cursos», al final.
+3. **Al tocar un área** llegan sus cursos:
+   - como **carrusel** (de 2 a 10 tarjetas) si cada curso tiene su flyer aprobado y vigente para WhatsApp: cada tarjeta con el flyer, el nombre, la fecha de inicio y el botón «Ver curso»;
+   - como **lista para tocar** si a alguno le falta flyer (Meta exige imagen en todas las tarjetas);
+   - con **un solo curso**, ese curso queda elegido y llega su ficha.
+   «Ver todos» manda la lista completa de siempre, sin volver a saludar.
+4. **«Ver curso»** (o el renglón de un curso) elige ese curso y llega su ficha de siempre (con su flyer, una vez por curso y atención). El botón lleva el id `course:<id>`; el CRM no lo confunde con «ver cursos».
+5. **Plan B.** Si Meta rechaza el carrusel (o no acepta subir una de sus imágenes), sale una vez la lista de esos cursos para tocar. Un fallo de red se reintenta como cualquier mensaje.
+6. **Si no entiende** la respuesta al menú de áreas, vuelve a preguntar el área; a la segunda pasa a una persona, como con la lista de cursos. Mostrar los cursos del área cuenta como avance (la cuenta empieza de nuevo).
+
+Sin áreas, o en el laboratorio (sin número real), **nada cambia**: el saludo sigue siendo la lista de todos los cursos.
+
+## Piezas
+
+- `server/lib/course-areas.mjs`: agrupa (`areaGroups`), lee la elección (`pickArea`, `tappedId`), elige el flyer de cada tarjeta (`cardFlyer`: el aprobado y vigente de la edición, nunca uno de demostración en una marca real) y arma lo que sale (`areaMenuInteractive`, `areaInteractive`). Sólo lee.
+- `server/replies.mjs`: `route()` lee el renglón o botón tocado y la elección de área; `planOrThrow` arma el menú (intención nueva `choose_area`, fuente `area_choices`) y los cursos del área (fuente `area_pick`); `commit` guarda el interactivo en `messages.interactive`.
+- `server/reply-copy.mjs`: `areaQuestion`, `chooseArea`, `areaCourses`, `areaCarousel`, `areaList`.
+- `server/whatsapp.mjs` (`outbound`): lee las imágenes de las tarjetas de la biblioteca; si falta alguna, sale la lista.
+- `server/connectors.mjs` (`send`): sube cada imagen a Meta y manda `interactive.type = "carousel"` con `quick_reply` por tarjeta (`carouselFits` valida los límites de Meta), con la lista como plan B.
+- Módulo `server/modules/course-areas/` (`GET /api/course-areas`, `PUT /api/course-areas/:brandId` con `expectedVersion`; sólo administración guarda) y pantalla `public/screens/areas-de-cursos/`.
+
+## Límites conocidos
+
+- **Sin probar contra Meta de verdad.** La forma del carrusel sale de la documentación de Meta (mensajes interactivos de carrusel de medios); lo que llega cuando la persona toca «Ver curso» se supuso igual a un botón de respuesta (`button_reply` con el id). Si Meta lo rechaza, el plan B manda la lista.
+- El paso «¿Qué curso te interesa?» de los **recorridos** todavía pregunta con la lista de todos los cursos; sólo el saludo del asistente usa las áreas.
+- El conector todavía no lee ni asigna áreas: se eligen en la pantalla.
+- El orden de las áreas es por número de cursos (y después por nombre); no se elige a mano.
+
+## Pruebas
+
+`test/carrusel-por-area.test.mjs` (de punta a punta con un Meta de mentira: menú, carrusel con imágenes subidas, «Ver curso», área de un curso, «Ver todos», no entendió, plan B cuando Meta rechaza y lista cuando falta un flyer) y `test/ui/areas-de-cursos.spec.mjs` (la pantalla en computadora y celular).

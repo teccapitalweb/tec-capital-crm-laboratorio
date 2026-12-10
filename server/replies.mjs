@@ -21,6 +21,14 @@ import { durationPerClass, skillTrace } from './lib/reply-skills.mjs';
 import { fixTypos } from './lib/typos.mjs';
 import { conversationFollowup, followupQuestions, recordingTermEntry } from './lib/conversation-followup.mjs';
 import { endsAsking, membershipMentioned, membershipMoment, membershipOf, membershipReady } from './lib/membership.mjs';
+import {
+  COURSE_ID,
+  areaGroups,
+  areaInteractive,
+  areaMenuInteractive,
+  pickArea,
+  tappedId,
+} from './lib/course-areas.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const incompleteAnswer = answer => /^\s*por completar\b/i.test(answer);
@@ -53,6 +61,7 @@ export const INTENTS = [
   'help',
   'menu',
   'choose_course',
+  'choose_area',
   'access',
   'cert_data',
   'after_pay',
@@ -71,6 +80,7 @@ export const SOFT_INTENTS = [
   'menu',
   'identity',
   'choose_course',
+  'choose_area',
   'recap',
 ];
 // Con el primer mensaje de una conversación estas intenciones se contestan tal cual; las demás de trato reciben la bienvenida.
@@ -655,6 +665,11 @@ export function createReplies({
       intent: r?.intent || null,
       choices:
         r?.intent === 'choose_course' ? JSON.parse(r.sources || '[]').find(s => s.type === 'course_choices') : null,
+      // las áreas que se le mostraron («¿Qué área te interesa?»), en ese orden (docs/PLAN_CARRUSEL_POR_AREA.md)
+      areas:
+        r?.intent === 'choose_area'
+          ? JSON.parse(r.sources || '[]').find(s => s.type === 'area_choices')?.names || null
+          : null,
       offer: Boolean(r && r.sources.includes('"kind":"offer_human"')),
     };
   };
@@ -711,7 +726,24 @@ export function createReplies({
       /\b(?:cambio|cambiar(?:me)?|cambiame) de (.+?) (?:a|al|por) (.+)/.exec(words);
     const destination = change && matchCourse(list, change[1])?.id === c.course_id && matchCourse(list, change[2]);
     const { named, plain } = courseMentions(list, trigger.text);
-    const explicit = destination || correctedCourse(list, trigger.text);
+    // Lo que tocó en WhatsApp (docs/PLAN_CARRUSEL_POR_AREA.md): «Ver curso» de una tarjeta del carrusel o un renglón de
+    // la lista de cursos de un área llevan `course:<id>`; un renglón de la lista de áreas, `area:<n>`.
+    const tapped = tappedId(db, trigger.id);
+    const tappedCourse = list.find(k => k.id === COURSE_ID.exec(tapped || '')?.[1]) || null;
+    if (tappedCourse) base.tapped = true;
+    // Contesta «¿Qué área te interesa?»: un área de varios cursos se le muestra (carrusel o lista); la de un solo curso
+    // lo elige; «Ver todos» pide la lista completa.
+    let areaHit = null;
+    if (shown?.areas && !tappedCourse) {
+      const picked = pickArea(areaGroups(db, list, c.brand_id), shown.areas, trigger.text, tapped);
+      if (picked === 'all') return { ...base, ask: true, all: true };
+      if (picked?.courses.length > 1) return { ...base, ask: true, narrow: picked.courses, area: picked.name };
+      if (picked) {
+        areaHit = picked.courses[0];
+        base.tapped = true;
+      }
+    }
+    const explicit = tappedCourse || areaHit || destination || correctedCourse(list, trigger.text);
     const choices = shown?.choices?.ids.map(id => list.find(k => k.id === id)).filter(Boolean);
     const safeSelection = !/\b(?:no|excepto|menos|descarto)\b/.test(plain);
     const wantsStudent = () =>
@@ -761,15 +793,18 @@ export function createReplies({
     const narrow = hit ? [] : candidates(list, trigger.text, { strict: !pending });
     return { ...base, ask: pending && list.length > 1, narrow: narrow.length ? narrow : null };
   }
+  // Cuántas veces seguidas se le preguntó el curso (o el área). Mostrar los cursos del área que eligió también cuenta,
+  // pero ahí termina la cuenta: elegir un área fue avanzar (docs/PLAN_CARRUSEL_POR_AREA.md).
   const askedStreak = (conversationId, cycleId) => {
     let n = 0;
     for (const r of db
       .prepare(
-        "SELECT intent FROM reply_log WHERE conversation_id=? AND action IN ('replied','suggested') AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) ORDER BY created_at DESC,rowid DESC LIMIT 4",
+        "SELECT intent,sources FROM reply_log WHERE conversation_id=? AND action IN ('replied','suggested') AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) ORDER BY created_at DESC,rowid DESC LIMIT 4",
       )
       .all(conversationId, cycleId ?? null)) {
-      if (r.intent === 'choose_course') n++;
-      else break;
+      if (r.intent !== 'choose_course' && r.intent !== 'choose_area') break;
+      n++;
+      if (String(r.sources || '').includes('"type":"area_pick"')) break;
     }
     return n;
   };
@@ -900,6 +935,12 @@ export function createReplies({
       !forced &&
       !/inscrib|registr|apunt|anot/.test(clean(trigger.text))
     ) {
+      intent = 'greeting';
+      confidence = 0.6;
+    }
+    // Tocó «Ver curso» (o el renglón de un curso): eligió ese curso y recibe su ficha, aunque «Ver curso» se parezca a
+    // «ver cursos».
+    if (routed?.tapped && !forced) {
       intent = 'greeting';
       confidence = 0.6;
     }
@@ -1478,10 +1519,32 @@ export function createReplies({
       out.intent = 'choose_course';
       out.confidence = 1;
       out.noFlow = true;
-      if (asked >= 2) {
+      // Elegir un área o «Ver todos» es contestar: no cuenta para pasar a una persona.
+      if (asked >= 2 && !routed.area && !routed.all) {
         out.handoff = true;
         out.reply = copy.escalate;
         out.reason = 'Se le preguntó dos veces qué curso le interesa y no se reconoció ninguno: pasa a una persona.';
+      } else if (routed.narrow && routed.area) {
+        const titles = routed.narrow.map(k => k.title),
+          group = { name: routed.area, courses: routed.narrow };
+        out.sources.push({ type: 'area_pick', area: routed.area });
+        out.reply = copy.areaCourses(routed.area, titles, ctx);
+        out.interactive = areaInteractive(db, catalogue, c.brand_id, group, {
+          body: copy.areaCarousel(routed.area, titles.length, ctx),
+          listBody: copy.areaList(routed.area, titles.length, ctx),
+          emojis: ctx.style?.emojis !== false,
+        });
+        out.reason =
+          'Eligió el área «' +
+          routed.area +
+          '»: se le muestran sus ' +
+          titles.length +
+          ' cursos' +
+          (out.interactive?.type === 'carousel'
+            ? ' como carrusel con el flyer de cada uno.'
+            : out.interactive
+              ? ' como lista para tocar (a algún curso le falta su flyer aprobado).'
+              : '.');
       } else if (routed.narrow) {
         if (routed.clarify)
           out.sources.push({
@@ -1497,13 +1560,32 @@ export function createReplies({
           ? 'Falta elegir un curso antes de cotizar o inscribir.'
           : 'Nombró algo que comparten ' + routed.narrow.length + ' cursos de la marca: se le pregunta cuál de ésos.';
       } else {
-        out.reply = copy.chooseCourse(
-          ctx.brand.name,
-          routed.list.map(k => k.title),
-          { again: asked > 0, ctx },
-        );
-        out.reason =
-          'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta antes de hablar de precios o fechas.';
+        const groups = routed.all ? null : areaGroups(db, routed.list, c.brand_id);
+        if (groups) {
+          // Con áreas de cursos (docs/PLAN_CARRUSEL_POR_AREA.md): primero el área, como lista para tocar.
+          const areas = groups.map(g => ({ name: g.name, count: g.courses.length }));
+          out.intent = 'choose_area';
+          out.sources.push({ type: 'area_choices', names: groups.map(g => g.name) });
+          out.reply = copy.chooseArea(ctx.brand.name, areas, routed.list.length, { again: asked > 0, ctx });
+          out.interactive = areaMenuInteractive(
+            groups,
+            copy.areaQuestion(ctx.brand.name, { again: asked > 0, ctx }),
+            routed.list.length,
+          );
+          out.reason =
+            'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta primero el área (' +
+            groups.length +
+            ' áreas).';
+        } else {
+          out.reply = copy.chooseCourse(
+            ctx.brand.name,
+            routed.list.map(k => k.title),
+            { again: asked > 0 && !routed.all, greeted: Boolean(routed.all), ctx },
+          );
+          out.reason = routed.all
+            ? 'Pidió ver todos los cursos desde la lista de áreas.'
+            : 'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta antes de hablar de precios o fechas.';
+        }
       }
     } else if (routed?.narrow && !OWN_PATH && !payments?.openOrder(c.id)) {
       out.intent = 'choose_course';
@@ -3045,6 +3127,10 @@ export function createReplies({
     // La imagen «Datos de pago» viaja como archivo de la biblioteca de la marca (igual que un archivo en un recorrido): el
     // chat y WhatsApp real la mandan por su libraryFileId. Nunca se copia un dato de cuenta al texto. Un flyer del curso,
     // si lo hubiera en la misma respuesta, tiene prioridad.
+    // La lista de áreas o el carrusel de un área (docs/PLAN_CARRUSEL_POR_AREA.md): sólo WhatsApp real los muestra; el
+    // texto del mensaje lleva las mismas opciones numeradas para el CRM y para lo que no muestra listas.
+    if (p.interactive && c.wa_number && !handoff)
+      db.prepare('UPDATE messages SET interactive=? WHERE id=?').run(JSON.stringify(p.interactive), messageId);
     if (p.paymentImageFileId && !p.prepared?.flyerSnapshot)
       db.prepare('UPDATE messages SET flyer_snapshot=? WHERE id=?').run(
         JSON.stringify({ libraryFileId: p.paymentImageFileId, file: true }),

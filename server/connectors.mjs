@@ -670,6 +670,20 @@ function listOf(list) {
     action: { button, sections },
   };
 }
+// Un carrusel que Meta acepta: de 2 a 10 tarjetas, cuerpo, y en cada tarjeta una imagen JPEG o PNG y un botón con id y
+// título (todas con el mismo botón). Si no, el mensaje sale como su lista o su texto.
+function carouselFits(c) {
+  if (!c || typeof c !== 'object' || !String(c.body || '').trim() || !Array.isArray(c.cards)) return false;
+  if (c.cards.length < 2 || c.cards.length > 10) return false;
+  return c.cards.every(
+    k =>
+      IMAGE_MIME.has(k?.media?.mime) &&
+      k.media.buffer?.length &&
+      String(k.button?.id || '').trim() &&
+      String(k.button?.title || '').trim() &&
+      String(k.button.title).length <= 20,
+  );
+}
 // peerHash: huella con llave de la instalación (server/lib/peer-key.mjs) para los ids que dependen de una persona. Sin
 // ella (un adaptador suelto en una prueba), la de PEER_HASH_KEY o una llave al azar de este proceso.
 // Grupos de campos ampliados de la salud (X3). Los nombres no están todos confirmados contra la versión de Graph en
@@ -1062,10 +1076,51 @@ export function metaChannel({
           fallback = twoParts();
         } else parts = twoParts();
       } else if (!text) throw fail(422, 'Este mensaje no tiene texto ni un archivo que WhatsApp admita.');
-      else if (listOf(m.list)) parts.push({ type: 'interactive', interactive: listOf(m.list) });
+      else if (carouselFits(m.carousel)) {
+        // Carrusel de cursos de un área (docs/PLAN_CARRUSEL_POR_AREA.md): cada tarjeta con su imagen subida a Meta y un
+        // botón de respuesta rápida. Si Meta lo rechaza, una vez la lista de esos cursos (o el texto numerado).
+        const cards = [],
+          planB = listOf(m.list) ? [{ type: 'interactive', interactive: listOf(m.list) }] : textWithButtons();
+        try {
+          for (const [i, card] of m.carousel.cards.entries())
+            cards.push({
+              card_index: i,
+              type: 'cta_url',
+              header: { type: 'image', image: { id: await uploadMedia(from, card.media) } },
+              body: { text: String(card.text || '').slice(0, 160) },
+              action: {
+                buttons: [
+                  {
+                    type: 'quick_reply',
+                    quick_reply: {
+                      id: String(card.button.id).slice(0, 256),
+                      title: String(card.button.title).slice(0, 20),
+                    },
+                  },
+                ],
+              },
+            });
+          parts = [
+            {
+              type: 'interactive',
+              interactive: {
+                type: 'carousel',
+                body: { text: String(m.carousel.body).slice(0, 1024) },
+                action: { cards },
+              },
+            },
+          ];
+          fallback = planB;
+        } catch (e) {
+          // una imagen que Meta no quiso subir: sale la lista (un fallo de red se reintenta como siempre)
+          if (!headerRefusal(e)) throw e;
+          parts = planB;
+        }
+      } else if (listOf(m.list)) parts.push({ type: 'interactive', interactive: listOf(m.list) });
       else parts = textWithButtons();
       // un archivo suelto o un interactivo con archivo de encabezado: WhatsApp lo entrega más tarde que un texto
       const isMedia = part =>
+        part.interactive?.type === 'carousel' ||
         part.type === 'image' ||
         part.type === 'document' ||
         ['image', 'document'].includes(part.interactive?.header?.type);

@@ -492,6 +492,36 @@ export const whichCourse = (titles, { seeAll = false, ctx = null } = {}) =>
       ? 'Responde con el número o el nombre del curso, o escribe «ver todos» para ver la lista completa.'
       : 'Responde con el número o el nombre del curso.',
   );
+// ---- Menú por áreas (docs/PLAN_CARRUSEL_POR_AREA.md): con las áreas de cursos de la marca, el saludo pregunta el área
+// en lugar de soltar la lista de todos los cursos. `areas`: [{name, count}]. El último renglón es «Ver todos los cursos».
+const plural = n => (n === 1 ? '1 curso' : n + ' cursos');
+export const areaQuestion = (brand, { again = false, greeted = false, ctx = null } = {}) =>
+  again
+    ? 'Para darte la información correcta necesito saber qué área te interesa:'
+    : greeted
+      ? '¿Qué área te interesa?'
+      : (on(ctx) ? '👋 ' : '') + '¡Hola! Soy el asistente de ' + brand + '. ¿Qué área te interesa?';
+export const chooseArea = (brand, areas, total, opts = {}) =>
+  areaQuestion(brand, opts) +
+  '\n\n' +
+  numbered([...areas.map(a => a.name + ' (' + plural(a.count) + ')'), 'Ver todos los cursos (' + total + ')']) +
+  '\n\n' +
+  step(opts.ctx, 'Toca «Ver áreas» o responde con el número o el nombre del área.') +
+  (opts.again ? '\n\nSi prefieres que te atienda una persona, escribe «asesor».' : '');
+// Los cursos del área que eligió: el texto que guarda el CRM (con los cursos numerados, para escribir el número) y lo
+// que acompaña al carrusel o a la lista en WhatsApp.
+export const areaIntro = (area, count, ctx = null) =>
+  (on(ctx) ? '🎓 ' : '') + 'En ' + b(ctx, area) + ' tenemos ' + plural(count) + '.';
+export const areaCourses = (area, titles, ctx = null) =>
+  areaIntro(area, titles.length, ctx) +
+  ' ¿Cuál te interesa?\n\n' +
+  numbered(titles) +
+  '\n\n' +
+  step(ctx, 'Responde con el número o el nombre del curso.');
+export const areaCarousel = (area, count, ctx = null) =>
+  areaIntro(area, count, ctx) + ' Desliza para verlos y toca «Ver curso» en el que te interese.';
+export const areaList = (area, count, ctx = null) =>
+  areaIntro(area, count, ctx) + ' Toca «Ver cursos» y elige el que te interese.';
 export const switchBlocked = (ctx, other) =>
   'Tienes un pedido pendiente de ' +
   ctx.course.title +

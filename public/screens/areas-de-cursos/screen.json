@@ -1,0 +1,9 @@
+{
+  "id": "areas-de-cursos",
+  "title": "Áreas de cursos",
+  "visibility": "live",
+  "nav": { "group": "Ventas", "icon": "layout-grid", "label": "Áreas de cursos", "order": 72 },
+  "roles": ["admin", "agent"],
+  "entry": "index.js",
+  "styles": ["screen.css"]
+}

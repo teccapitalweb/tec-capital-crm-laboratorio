@@ -1,0 +1,153 @@
+// Áreas de cursos (docs/PLAN_CARRUSEL_POR_AREA.md): el área de cada curso de una marca. Con dos áreas o más, quien
+// escribe «Hola» a un número que atiende toda la marca recibe «¿Qué área te interesa?» como lista para tocar y, al
+// elegir, sólo los cursos de esa área como carrusel con su flyer. Sin áreas, todo sigue como antes.
+//
+// Rutas (con sesión del equipo; alcance por marca):
+//   GET /api/course-areas                {canManage, maxLength, brands[]}: cada marca con sus cursos (área, si se
+//                                        ofrece hoy y si su flyer puede ir en el carrusel), las áreas que ya usa y
+//                                        cómo queda el menú
+//   PUT /api/course-areas/:brandId       {areas: {courseId: 'Área' | ''}, expectedVersion} → guarda (sólo administración)
+// Tiempo real: 'course_areas.changed' {brandId}.
+import { brandCourses } from '../../course-match.mjs';
+import { areaGroups, areasOf, cardFlyer, cleanArea } from '../../lib/course-areas.mjs';
+import { AREA_MAX } from '../../lib/course-areas.mjs';
+
+const BRAND_ID = /^\/api\/course-areas\/([A-Za-z0-9_-]{1,64})$/;
+
+export default {
+  name: 'course-areas',
+  create(host) {
+    const { db, fail, json, body, audit, transaction } = host;
+    const { crm, catalogue } = host.services;
+    const isAdmin = user => user?.role === 'admin';
+    const scope = (user, brandId) => {
+      const brand = crm.brandsFor(user).find(b => b.id === brandId);
+      if (!brand) throw fail(404, 'Marca no disponible.', { code: 'not_found' });
+      return brand;
+    };
+    // La versión de lo guardado: cambia con cualquier área que alguien ponga o quite.
+    const versionOf = brandId =>
+      db
+        .prepare('SELECT course_id,area,updated_at FROM course_areas WHERE brand_id=? ORDER BY course_id')
+        .all(brandId)
+        .map(r => r.course_id + '=' + r.area + '@' + r.updated_at)
+        .join('|') || 'vacio';
+    const emit = brandId => {
+      try {
+        host.realtime.emit('course_areas.changed', { brandId, data: { brandId } });
+      } catch {}
+    };
+
+    function card(brand) {
+      const areas = areasOf(db, brand.id),
+        offered = brandCourses(db, catalogue, brand.id),
+        byId = new Map(offered.map(k => [k.id, k]));
+      const courses = db
+        .prepare('SELECT id,title FROM courses WHERE brand_id=? AND active=1 ORDER BY title')
+        .all(brand.id)
+        .map(k => {
+          const o = byId.get(k.id);
+          return {
+            id: k.id,
+            title: k.title,
+            area: areas.get(k.id) || '',
+            offered: Boolean(o),
+            flyer: o ? Boolean(cardFlyer(db, catalogue, brand.id, o)) : false,
+          };
+        });
+      const groups = areaGroups(db, offered, brand.id);
+      let multi = false;
+      try {
+        multi = Boolean(
+          db.prepare('SELECT 1 FROM wa_numbers WHERE brand_id=? AND multi=1 AND enabled=1 LIMIT 1').get(brand.id),
+        );
+      } catch {}
+      return {
+        brandId: brand.id,
+        brandName: brand.name,
+        version: versionOf(brand.id),
+        courses,
+        names: [...new Set(areas.values())].sort((a, b) => a.localeCompare(b, 'es')),
+        multi,
+        menu: groups
+          ? groups.map(g => ({
+              name: g.name,
+              courses: g.courses.map(k => k.title),
+              carousel:
+                g.courses.length >= 2 &&
+                g.courses.length <= 10 &&
+                g.courses.every(k => courses.find(x => x.id === k.id)?.flyer),
+            }))
+          : null,
+      };
+    }
+
+    function view(user) {
+      host.requireStaff(user);
+      return { canManage: isAdmin(user), maxLength: AREA_MAX, brands: crm.brandsFor(user).map(card) };
+    }
+
+    function save(user, brandId, input) {
+      host.requireAdmin(user);
+      const brand = scope(user, brandId);
+      if (typeof input?.expectedVersion !== 'string' || input.expectedVersion !== versionOf(brandId))
+        throw fail(409, 'Alguien cambió las áreas de esta marca mientras tanto. Recarga para ver la versión actual.', {
+          code: 'stale_record',
+        });
+      const areas = input.areas;
+      if (!areas || typeof areas !== 'object' || Array.isArray(areas))
+        throw fail(400, 'Manda el área de cada curso.', { field: 'areas' });
+      const own = new Set(
+        db
+          .prepare('SELECT id FROM courses WHERE brand_id=?')
+          .all(brandId)
+          .map(k => k.id),
+      );
+      const changes = [];
+      for (const [courseId, value] of Object.entries(areas)) {
+        if (!own.has(courseId)) throw fail(404, 'Ese curso no es de esta marca.', { code: 'not_found' });
+        let name;
+        try {
+          name = cleanArea(value);
+        } catch (e) {
+          throw fail(400, e.message, { field: 'area', details: { courseId } });
+        }
+        changes.push([courseId, name]);
+      }
+      const t = Date.now();
+      transaction(db, () => {
+        for (const [courseId, name] of changes) {
+          if (!name) db.prepare('DELETE FROM course_areas WHERE course_id=? AND brand_id=?').run(courseId, brandId);
+          else
+            db.prepare(
+              `INSERT INTO course_areas(course_id,brand_id,area,updated_by,updated_at) VALUES(?,?,?,?,?)
+               ON CONFLICT(course_id) DO UPDATE SET area=excluded.area,updated_by=excluded.updated_by,updated_at=excluded.updated_at
+               WHERE course_areas.area IS NOT excluded.area`,
+            ).run(courseId, brandId, name, user.id, t);
+        }
+      });
+      audit(user, 'course_areas.saved', brandId);
+      emit(brandId);
+      return card(brand);
+    }
+
+    return {
+      view,
+      save,
+      async handle(req, res, path, user, url) {
+        void url;
+        if (path === '/api/course-areas' && req.method === 'GET') {
+          json(res, 200, view(user));
+          return true;
+        }
+        const m = path.match(BRAND_ID);
+        if (m && req.method === 'PUT') {
+          json(res, 200, { brand: save(user, m[1], await body(req)) });
+          return true;
+        }
+        if (path.startsWith('/api/course-areas')) throw fail(405, 'Método no permitido.');
+        return false;
+      },
+    };
+  },
+};

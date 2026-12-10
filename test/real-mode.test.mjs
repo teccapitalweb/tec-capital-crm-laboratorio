@@ -98,6 +98,12 @@ const TEXTS = {
     copy.chooseCourse('Marca Uno', ['A', 'B']) + copy.chooseCourse('Marca Uno', ['A'], { again: true }),
   courseMenu: () => copy.courseMenu(ctx, ['A', 'B']),
   whichCourse: () => copy.whichCourse(['A', 'B']),
+  areaQuestion: () => copy.areaQuestion('Marca Uno') + copy.areaQuestion('Marca Uno', { again: true }),
+  chooseArea: () => copy.chooseArea('Marca Uno', [{ name: 'Mascotas', count: 2 }], 3),
+  areaIntro: () => copy.areaIntro('Mascotas', 2, ctx),
+  areaCourses: () => copy.areaCourses('Mascotas', ['A', 'B'], ctx),
+  areaCarousel: () => copy.areaCarousel('Mascotas', 2, ctx),
+  areaList: () => copy.areaList('Mascotas', 2, ctx),
   switchBlocked: () => copy.switchBlocked(ctx, 'Otro'),
   objection: () =>
     copy.objection(ctx) + '\n' + copy.objection(ctx, { sessions: 8, installments: 'Puedes apartar con la mitad.' }),
