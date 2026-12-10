@@ -83,6 +83,8 @@ A quien ya compró, el tercer botón es «Hablar con asesor» en vez de «Quiero
 
 ## Flyer del curso al informar (22 nov 2026)
 
+**10 dic 2026:** el flyer sale una vez por curso y por atención (ciclo), no una sola vez por plática: quien pregunta por otro curso o vuelve otro día sí lo ve; dentro de la misma atención no se repite (commit `042cb72`).
+
 Como haría una persona del equipo, la **primera** respuesta concreta sobre un curso en la conversación acompaña el texto con **el flyer de ese curso**: precio, temario, fechas y duración, y cuando el asistente recomienda **un solo** curso que es el de la conversación. La bienvenida ya lo hacía; ahora también las respuestas informativas, y siempre una sola vez por conversación (si ya salió un flyer, no se repite). La imagen es siempre del curso que la persona consulta, nunca de otro.
 
 - **Reutiliza la cañería que ya existe:** `catalogue.prepare(c, { kind, flyer: true })` elige el flyer aprobado y vigente de esa edición y canal, guarda su *snapshot* (un cambio de precio o de arte no altera lo ya enviado) y en **modo real** nunca manda un flyer de demostración (si la marca no ha subido el suyo, la respuesta sale sólo en texto).
