@@ -23,9 +23,11 @@ test('ventas: áreas de cursos con su vista previa', async ({ browser }, testInf
   await inputs.nth(0).fill('Piel');
   await inputs.nth(1).fill('Rituales');
   const bubble = root.locator('.ar-bubble');
-  await expect(bubble).toContainText('¿Qué área te interesa?');
+  await expect(bubble).toContainText('Qué gusto saludarte');
+  await expect(bubble).toContainText('Elige tu área');
+  await expect(bubble.locator('.ar-button')).toHaveText('Elegir área');
   await expect(bubble.locator('li')).toHaveCount(3);
-  await expect(bubble.locator('li').last()).toContainText('Ver todos');
+  await expect(bubble.locator('li').last()).toContainText(/Ver (los \d+ cursos|el curso)/);
   await expect(inputs.nth(1)).toBeFocused();
   await settled(page, '.ar');
   await expectNiebla(page, 'areas-de-cursos', testInfo);

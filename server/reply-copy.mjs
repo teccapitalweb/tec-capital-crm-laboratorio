@@ -500,18 +500,45 @@ export const whichCourse = (titles, { seeAll = false, ctx = null } = {}) =>
 // ---- Menú por áreas (docs/PLAN_CARRUSEL_POR_AREA.md): con las áreas de cursos de la marca, el saludo pregunta el área
 // en lugar de soltar la lista de todos los cursos. `areas`: [{name, count}]. El último renglón es «Ver todos los cursos».
 const plural = n => (n === 1 ? '1 curso' : n + ' cursos');
-export const areaQuestion = (brand, { again = false, greeted = false, ctx = null } = {}) =>
+// El saludo del menú por áreas (maqueta aprobada por el dueño el 10 dic 2026): por su nombre si se sabe, quién lo
+// atiende, cuántos cursos hay y cuándo arranca el próximo (del catálogo; si no hay fecha por venir, no se dice).
+const areaGreeting = (brand, { ctx = null, name = '', total = 0, next = null } = {}) => {
+  const f = firstName(name);
+  const when = next?.at ? dayWords(next.at, next.timezone) : '';
+  return (
+    '¡Hola' +
+    (f ? ', ' + f : '') +
+    '!' +
+    (on(ctx) ? ' 👋' : '') +
+    ' Qué gusto saludarte.\n\nSoy el asistente de ' +
+    b(ctx, brand) +
+    ' y te ayudo a encontrar tu curso ideal.' +
+    (total > 1
+      ? ' Tenemos ' +
+        b(ctx, plural(total)) +
+        (when ? ' y el próximo arranca el ' + b(ctx, when) + (on(ctx) ? ' 📅' : '.') : '.')
+      : '')
+  );
+};
+export const areaQuestion = (brand, { again = false, greeted = false, ctx = null, ...rest } = {}) =>
   again
     ? 'Para darte la información correcta necesito saber qué área te interesa:'
     : greeted
       ? '¿Qué área te interesa?'
-      : (on(ctx) ? '👋 ' : '') + '¡Hola! Soy el asistente de ' + brand + '. ¿Qué área te interesa?';
+      : areaGreeting(brand, { ctx, ...rest }) +
+        '\n\n' +
+        (on(ctx) ? '👇 ' : '') +
+        'Toca ' +
+        b(ctx, 'Elegir área') +
+        ' y te enseño sus cursos.';
 export const chooseArea = (brand, areas, total, opts = {}) =>
-  areaQuestion(brand, opts) +
+  (opts.again || opts.greeted
+    ? areaQuestion(brand, opts)
+    : areaGreeting(brand, { total, ...opts }) + '\n\n¿Qué área te interesa?') +
   '\n\n' +
   numbered([...areas.map(a => a.name + ' (' + plural(a.count) + ')'), 'Ver todos los cursos (' + total + ')']) +
   '\n\n' +
-  step(opts.ctx, 'Toca «Ver áreas» o responde con el número o el nombre del área.');
+  step(opts.ctx, 'Toca «Elegir área» o responde con el número o el nombre del área.');
 // Los cursos del área que eligió: el texto que guarda el CRM (con los cursos numerados, para escribir el número) y lo
 // que acompaña al carrusel o a la lista en WhatsApp.
 export const areaIntro = (area, count, ctx = null) =>

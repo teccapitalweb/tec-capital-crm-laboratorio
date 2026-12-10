@@ -27,6 +27,7 @@ import {
   areaGroups,
   areaInteractive,
   areaMenuInteractive,
+  nextStart,
   pickArea,
   tappedId,
 } from './lib/course-areas.mjs';
@@ -1600,16 +1601,20 @@ export function createReplies({
           const areas = groups.map(g => ({ name: g.name, count: g.courses.length }));
           out.intent = 'choose_area';
           out.sources.push({ type: 'area_choices', names: groups.map(g => g.name) });
-          out.reply = copy.chooseArea(ctx.brand.name, areas, routed.list.length, {
+          // El saludo lleva el nombre de la persona, cuántos cursos hay y cuándo arranca el próximo (del catálogo).
+          const greet = {
             again: asked > 0 && !routed.hello,
             ctx,
+            name: user?.name || '',
+            total: routed.list.length,
+            next: nextStart(db, routed.list),
+          };
+          out.reply = copy.chooseArea(ctx.brand.name, areas, routed.list.length, greet);
+          out.interactive = areaMenuInteractive(groups, copy.areaQuestion(ctx.brand.name, greet), routed.list.length, {
+            emojis: ctx.style?.emojis !== false,
+            brandName: ctx.brand.name,
+            db,
           });
-          out.interactive = areaMenuInteractive(
-            groups,
-            copy.areaQuestion(ctx.brand.name, { again: asked > 0 && !routed.hello, ctx }),
-            routed.list.length,
-            { emojis: ctx.style?.emojis !== false, brandName: ctx.brand.name },
-          );
           out.reason =
             'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta primero el área (' +
             groups.length +

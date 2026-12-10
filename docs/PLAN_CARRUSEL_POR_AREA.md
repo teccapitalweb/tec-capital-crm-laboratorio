@@ -41,3 +41,18 @@ Sin áreas, o en el laboratorio (sin número real), **nada cambia**: el saludo s
 ## Pruebas
 
 `test/carrusel-por-area.test.mjs` (de punta a punta con un Meta de mentira: menú, carrusel con imágenes subidas, «Ver curso», área de un curso, «Ver todos», no entendió, plan B cuando Meta rechaza y lista cuando falta un flyer) y `test/ui/areas-de-cursos.spec.mjs` (la pantalla en computadora y celular).
+
+## Saludo más cálido y la lista con fechas (10 dic 2026)
+
+El dueño vio en WhatsApp real el saludo «👋 ¡Hola! Soy el asistente de GlobalVet. ¿Qué área te interesa?» y la lista
+con nombres de cursos cortados, dijo que «se ve muy seco» y aprobó una maqueta. Sin esquema nuevo:
+
+- **Saludo** (`areaGreeting`/`areaQuestion` en `server/reply-copy.mjs`): por su nombre si su perfil lo trae (si no,
+  «¡Hola!»), «Qué gusto saludarte», quién lo atiende, cuántos cursos hay y cuándo arranca el próximo (del catálogo:
+  `nextStart` en `server/lib/course-areas.mjs`, sólo aperturas por venir; si no hay fecha, no se dice) y «👇 Toca
+  *Elegir área* y te enseño sus cursos». El texto que guarda el CRM añade «¿Qué área te interesa?» y las áreas numeradas.
+- **Lista** (`public/kit/shared/area-menu.js`): encabezado «🎓 Cursos de …», pie «Escríbeme tu duda cuando quieras»,
+  botón «Elegir área», sección «Elige tu área», cada área con «N cursos · el próximo inicia el 14 dic» (si no hay fecha,
+  los cursos que caben, como antes) y al final «🎓 Ver los N cursos» · «Todo el catálogo de …». Escribir «los 18
+  cursos» también abre todos.
+- La vista previa de Ventas → Áreas de cursos enseña el mismo saludo (sin el nombre, que sólo se sabe en el chat).

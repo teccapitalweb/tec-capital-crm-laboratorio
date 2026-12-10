@@ -9,7 +9,8 @@
 //   PUT /api/course-areas/:brandId       {areas: {courseId: 'Área' | ''}, expectedVersion} → guarda (sólo administración)
 // Tiempo real: 'course_areas.changed' {brandId}.
 import { brandCourses } from '../../course-match.mjs';
-import { areaGroups, areasOf, cardFlyer, cleanArea } from '../../lib/course-areas.mjs';
+import { areaGroups, areasOf, cardFlyer, cleanArea, nextStart } from '../../lib/course-areas.mjs';
+import { areaQuestion } from '../../reply-copy.mjs';
 import { AREA_MAX } from '../../lib/course-areas.mjs';
 
 const BRAND_ID = /^\/api\/course-areas\/([A-Za-z0-9_-]{1,64})$/;
@@ -47,12 +48,16 @@ export default {
         .all(brand.id)
         .map(k => {
           const o = byId.get(k.id);
+          // el inicio de su apertura (si es por venir): la vista previa dice cuándo inicia el próximo de cada área
+          const next = o ? nextStart(db, [o]) : null;
           return {
             id: k.id,
             title: k.title,
             area: areas.get(k.id) || '',
             offered: Boolean(o),
             flyer: o ? Boolean(cardFlyer(db, catalogue, brand.id, o)) : false,
+            startsAt: next?.at || null,
+            timezone: next?.timezone || null,
           };
         });
       const groups = areaGroups(db, offered, brand.id);
@@ -62,17 +67,24 @@ export default {
           db.prepare('SELECT 1 FROM wa_numbers WHERE brand_id=? AND multi=1 AND enabled=1 LIMIT 1').get(brand.id),
         );
       } catch {}
+      const emojis = Boolean(
+        (db.prepare('SELECT emojis FROM reply_settings WHERE brand_id=?').get(brand.id) || { emojis: 1 }).emojis,
+      );
       return {
         brandId: brand.id,
         brandName: brand.name,
+        // el saludo tal como lo manda el asistente (sin el nombre de la persona, que sólo se sabe en el chat)
+        greeting: areaQuestion(brand.name, {
+          ctx: { style: { emojis } },
+          total: offered.length,
+          next: nextStart(db, offered),
+        }),
         version: versionOf(brand.id),
         courses,
         names: [...new Set(areas.values())].sort((a, b) => a.localeCompare(b, 'es')),
         multi,
         // los emojis de la marca (Operación → Seguimientos): sin ellos, la lista de áreas va sin emoji
-        emojis: Boolean(
-          (db.prepare('SELECT emojis FROM reply_settings WHERE brand_id=?').get(brand.id) || { emojis: 1 }).emojis,
-        ),
+        emojis,
         menu: groups
           ? groups.map(g => ({
               name: g.name,

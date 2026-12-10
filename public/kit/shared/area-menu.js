@@ -11,6 +11,11 @@ export const OTHERS = 'Otros cursos';
 export const TITLE_MAX = 24;
 export const DESCRIPTION_MAX = 72;
 export const HEADER_MAX = 60;
+// Lo fijo de la lista (maqueta aprobada por el dueño el 10 dic 2026): el botón que abre la lista, el título de la sección y
+// el pie del mensaje. WhatsApp: botón hasta 20, sección hasta 24, pie hasta 60.
+export const BUTTON = 'Elegir área';
+export const SECTION = 'Elige tu área';
+export const FOOTER = 'Escríbeme tu duda cuando quieras';
 
 const plain = s =>
   String(s || '')
@@ -59,10 +64,33 @@ const shortTitle = title => {
   return m && m.index > 0 ? t.slice(0, m.index) : t;
 };
 
-/** «8 cursos · Dermatología veterinaria, Esterilización quirúrgica y más», en 72 letras o menos. */
-export function areaDescription(titles) {
+/** «14 dic»: el día del próximo inicio, corto, en la zona de la apertura. null si no hay fecha válida. */
+export function shortDay(at, zone) {
+  if (!Number.isFinite(Number(at)) || !at) return null;
+  try {
+    return new Intl.DateTimeFormat('es-MX', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: zone || 'America/Mexico_City',
+    })
+      .format(Number(at))
+      .replace('.', '');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * «8 cursos · el próximo inicia el 14 dic» cuando se sabe el próximo inicio del área; si no, «8 cursos · Dermatología
+ * veterinaria, Esterilización quirúrgica y más». Siempre en 72 letras o menos.
+ */
+export function areaDescription(titles, next = null) {
   const n = titles.length;
   const head = n === 1 ? '1 curso' : n + ' cursos';
+  if (next) {
+    const withDay = head + ' · ' + (n === 1 ? 'inicia el ' : 'el próximo inicia el ') + next;
+    if (withDay.length <= DESCRIPTION_MAX) return withDay;
+  }
   const picked = [];
   for (const t of titles.map(shortTitle)) {
     const next = [...picked, t].join(', ');
@@ -74,22 +102,28 @@ export function areaDescription(titles) {
 }
 
 /**
- * Los renglones y el encabezado de la lista. `groups` son [{name, titles}] en el orden en que se ofrecen; `total` es el
- * número de cursos de la marca.
+ * Los renglones y el encabezado de la lista. `groups` son [{name, titles, next}] en el orden en que se ofrecen (`next`:
+ * el próximo inicio del área ya dicho corto, «14 dic», o null); `total` es el número de cursos de la marca.
  */
 export function areaMenuRows(groups, total, { emojis = true, brandName = '' } = {}) {
   const rows = groups.map((g, i) => ({
     id: 'area:' + (i + 1),
     title: areaTitle(g.name, emojis),
-    description: areaDescription(g.titles),
+    description: areaDescription(g.titles, g.next || null),
   }));
-  const all = (emojis ? '📋 ' : '') + 'Ver todos';
-  const of = brandName ? 'Los ' + total + ' cursos de ' + brandName : 'Los ' + total + ' cursos';
+  const all = (emojis ? '🎓 ' : '') + (total === 1 ? 'Ver el curso' : 'Ver los ' + total + ' cursos');
+  const of = brandName ? 'Todo el catálogo de ' + brandName : 'Todo el catálogo';
   rows.push({
     id: 'area:all',
-    title: all,
-    description: of.length <= DESCRIPTION_MAX ? of : 'Los ' + total + ' cursos',
+    title: all.length <= TITLE_MAX ? all : 'Ver todos',
+    description: of.length <= DESCRIPTION_MAX ? of : 'Todo el catálogo',
   });
-  const header = brandName ? 'Cursos de ' + brandName : '';
-  return { rows, header: header.length <= HEADER_MAX ? header : '' };
+  const header = brandName ? (emojis ? '🎓 ' : '') + 'Cursos de ' + brandName : '';
+  return {
+    rows,
+    header: header.length <= HEADER_MAX ? header : '',
+    button: BUTTON,
+    section: SECTION,
+    footer: FOOTER,
+  };
 }

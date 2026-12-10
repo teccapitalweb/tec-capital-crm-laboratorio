@@ -101,6 +101,24 @@
 .ar-header {
   font-weight: 700;
 }
+/* el saludo con sus párrafos, el pie chiquito, el botón que abre la lista y el título de la sección */
+.ar-greeting {
+  white-space: pre-line;
+}
+.ar-footer {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
+.ar-button {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-weight: 600;
+}
+.ar-section {
+  color: var(--text-2);
+  font-size: var(--font-sm);
+}
 /* como en WhatsApp: el título del renglón y debajo su descripción */
 .ar-areas li {
   display: grid;

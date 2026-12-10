@@ -5,7 +5,7 @@
 // también funciona, y en el laboratorio (que no muestra listas ni carruseles) se lee igual.
 //
 // Sólo lee. El área de cada curso la elige una persona (Catálogo → Áreas de cursos); sin áreas no cambia nada.
-import { areaMenuRows } from '../../public/kit/shared/area-menu.js';
+import { areaMenuRows, shortDay } from '../../public/kit/shared/area-menu.js';
 import { normalize } from '../ai-provider.mjs';
 import { chosenIndex } from '../course-match.mjs';
 import { isRealBrand } from './real-mode.mjs';
@@ -80,7 +80,7 @@ export function pickArea(groups, shown, text, tapped = null) {
   const n = chosenIndex(text, shown.length + 1);
   if (n) return n === shown.length + 1 ? 'all' : n <= shown.length ? find(shown[n - 1]) : null;
   if (
-    /^(?:ver |mostrar |quiero ver |dame )?(?:todos(?: los cursos)?|la lista(?: completa)?|lista completa|todos los cursos)$/.test(
+    /^(?:ver |mostrar |quiero ver |dame )?(?:todos(?: los cursos)?|la lista(?: completa)?|lista completa|todos los cursos|los \d+ cursos|el curso)$/.test(
       said,
     )
   )
@@ -181,15 +181,37 @@ export function areaInteractive(db, catalogue, brandId, group, { body, listBody,
   };
 }
 
-// La lista de áreas para tocar (columna messages.interactive): un renglón por área con cuántos cursos tiene y, al
-// final, «Ver todos».
-export function areaMenuInteractive(groups, body, total, { emojis = true, brandName = '' } = {}) {
-  // Los renglones (emoji, descripción con los cursos que caben) y el encabezado salen del mismo módulo que usa la
-  // vista previa de la pantalla.
-  const { rows, header } = areaMenuRows(
-    groups.map(g => ({ name: g.name, titles: g.courses.map(k => k.title) })),
+// El próximo inicio entre unos cursos (los que se ofrecen, con su edición): { at, timezone } de la apertura que arranca
+// primero desde ahora, o null si ninguna tiene fecha por venir. Sólo lee el catálogo: nunca se inventa una fecha.
+export function nextStart(db, courses, now = Date.now()) {
+  let best = null;
+  for (const k of courses || []) {
+    if (!k?.editionId) continue;
+    const e = db.prepare('SELECT starts_at,timezone FROM editions WHERE id=?').get(k.editionId);
+    if (!e || !Number.isFinite(e.starts_at) || e.starts_at < now) continue;
+    if (!best || e.starts_at < best.at) best = { at: e.starts_at, timezone: e.timezone };
+  }
+  return best;
+}
+
+// La lista de áreas para tocar (columna messages.interactive): un renglón por área con cuántos cursos tiene y cuándo
+// inicia el próximo y, al final, «Ver los N cursos». Con `db` se busca el próximo inicio de cada área.
+export function areaMenuInteractive(groups, body, total, { emojis = true, brandName = '', db = null } = {}) {
+  // Los renglones (emoji, descripción) y el encabezado salen del mismo módulo que usa la vista previa de la pantalla.
+  const { rows, header, button, section, footer } = areaMenuRows(
+    groups.map(g => {
+      const next = db ? nextStart(db, g.courses) : null;
+      return { name: g.name, titles: g.courses.map(k => k.title), next: next && shortDay(next.at, next.timezone) };
+    }),
     total,
     { emojis, brandName },
   );
-  return { type: 'list', ...(header ? { header } : {}), body, button: 'Ver áreas', sections: [{ rows }] };
+  return {
+    type: 'list',
+    ...(header ? { header } : {}),
+    body,
+    footer,
+    button,
+    sections: [{ title: section, rows }],
+  };
 }

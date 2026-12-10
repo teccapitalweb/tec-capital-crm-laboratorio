@@ -9,9 +9,14 @@
 import { attrs, html, render, when } from '../../kit/html.js';
 import { isAbort, isStale, mutation } from '../../kit/api.js';
 import { empty, failure, loading } from '../../kit/components/feedback.js';
-import { areaMenuRows } from '../../kit/shared/area-menu.js';
+import { areaMenuRows, shortDay } from '../../kit/shared/area-menu.js';
 
 const OTROS = 'Otros cursos';
+// Las negritas de WhatsApp (*así*) como en el teléfono; el resto, texto tal cual.
+const negritas = texto =>
+  String(texto)
+    .split('*')
+    .map((parte, i) => (i % 2 ? html`<b>${parte}</b>` : parte));
 
 export default {
   mount(root, ctx) {
@@ -84,7 +89,14 @@ export default {
       // los mismos renglones que manda el asistente (emoji, cursos que caben en la descripción y encabezado)
       const lista = m?.grupos
         ? areaMenuRows(
-            m.grupos.map(g => ({ name: g.name, titles: g.courses.map(k => k.title) })),
+            m.grupos.map(g => {
+              const first = g.courses.filter(k => k.startsAt).sort((x, y) => x.startsAt - y.startsAt)[0];
+              return {
+                name: g.name,
+                titles: g.courses.map(k => k.title),
+                next: first ? shortDay(first.startsAt, first.timezone) : null,
+              };
+            }),
             total,
             { emojis: b.emojis !== false, brandName: b.brandName },
           )
@@ -157,7 +169,10 @@ export default {
                     () => html`
                       <div class="ar-bubble">
                         ${when(lista.header, () => html`<b class="ar-header">${lista.header}</b>`)}
-                        <span>¿Qué área te interesa?</span>
+                        <span class="ar-greeting">${negritas(b.greeting || '¿Qué área te interesa?')}</span>
+                        ${when(lista.footer, () => html`<small class="ar-footer">${lista.footer}</small>`)}
+                        <span class="ar-button">${lista.button}</span>
+                        <b class="ar-section">${lista.section}</b>
                         <ol class="ar-areas">
                           ${lista.rows.map(r => html`<li><span>${r.title}</span><small>${r.description}</small></li>`)}
                         </ol>

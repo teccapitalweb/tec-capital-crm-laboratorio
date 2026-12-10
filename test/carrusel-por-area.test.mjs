@@ -37,12 +37,26 @@ test('lista de áreas: emoji por nombre, descripción en 72 letras y sin emojis 
     areaDescription(['Estrés en reptiles', 'Medicina clínica en exóticos']),
     '2 cursos · Estrés, Medicina clínica',
   );
-  const off = areaMenuRows([{ name: 'Mascotas', titles: ['A'] }], 1, { emojis: false });
+  // con el próximo inicio del área, la descripción dice cuándo arranca (maqueta del 10 dic 2026)
+  assert.equal(areaDescription(['A', 'B'], '14 dic'), '2 cursos · el próximo inicia el 14 dic');
+  assert.equal(areaDescription(['A'], '14 dic'), '1 curso · inicia el 14 dic');
+  const off = areaMenuRows([{ name: 'Mascotas', titles: ['A'] }], 3, { emojis: false });
   assert.deepEqual(
     off.rows.map(r => r.title),
-    ['Mascotas', 'Ver todos'],
+    ['Mascotas', 'Ver los 3 cursos'],
   );
   assert.equal(off.header, '');
+  assert.deepEqual(
+    [off.button, off.section, off.footer],
+    ['Elegir área', 'Elige tu área', 'Escríbeme tu duda cuando quieras'],
+  );
+  const on = areaMenuRows([{ name: 'Mascotas', titles: ['A'] }], 18, { brandName: 'GlobalVet' });
+  assert.deepEqual(on.rows.at(-1), {
+    id: 'area:all',
+    title: '🎓 Ver los 18 cursos',
+    description: 'Todo el catálogo de GlobalVet',
+  });
+  assert.equal(on.header, '🎓 Cursos de GlobalVet');
 });
 
 test('elegir el área: por renglón tocado, número, nombre o «ver todos»', () => {
@@ -384,16 +398,24 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   let out = await waitSent(wa, 1);
   const menu = out.at(-1).body.interactive;
   assert.equal(menu.type, 'list');
+  // cada área dice cuándo inicia su próximo curso si su apertura tiene fecha por venir; si no, los cursos que caben
+  const rows = menu.action.sections[0].rows;
   assert.deepEqual(
-    menu.action.sections[0].rows.map(r => [r.id, r.title, r.description]),
+    rows.map(r => [r.id, r.title]),
     [
-      ['area:1', '🧪 Laboratorio', '2 cursos · Citología veterinaria, Laboratorio clínico veterinario'],
-      ['area:2', '🐔 Aves y granja', '1 curso · Plan sanitario'],
-      ['area:3', '🐶 Mascotas', '1 curso · Nutrición'],
-      ['area:all', '📋 Ver todos', 'Los 4 cursos de GlobalVet'],
+      ['area:1', '🧪 Laboratorio'],
+      ['area:2', '🐔 Aves y granja'],
+      ['area:3', '🐶 Mascotas'],
+      ['area:all', '🎓 Ver los 4 cursos'],
     ],
   );
-  assert.deepEqual(menu.header, { type: 'text', text: 'Cursos de GlobalVet' });
+  assert.match(rows[0].description, /^2 cursos · (el próximo inicia el \d{1,2} \p{L}{3}|Citología veterinaria, .+)$/u);
+  assert.equal(rows[3].description, 'Todo el catálogo de GlobalVet');
+  assert.equal(menu.action.sections[0].title, 'Elige tu área');
+  assert.equal(menu.action.button, 'Elegir área');
+  assert.deepEqual(menu.footer, { text: 'Escríbeme tu duda cuando quieras' });
+  assert.deepEqual(menu.header, { type: 'text', text: '🎓 Cursos de GlobalVet' });
+  assert.match(menu.body.text, /Qué gusto saludarte[\s\S]+👇 Toca \*Elegir área\* y te enseño sus cursos\.$/);
   assert.doesNotMatch(menu.body.text, /1\. /, 'la lista de WhatsApp no repite las opciones numeradas');
 
   // 2) toca «Laboratorio»: carrusel con un flyer por curso y «Ver curso»
@@ -445,7 +467,7 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   const hi = await say(wh, 'HOLA');
   assert.equal(hi.log.action, 'replied');
   assert.equal(hi.log.intent, 'choose_area');
-  assert.match(hi.text, /¡Hola! Soy el asistente de GlobalVet\. ¿Qué área te interesa\?/);
+  assert.match(hi.text, /^¡Hola(, \p{L}+)?! 👋 Qué gusto saludarte\.\n\nSoy el asistente de \*GlobalVet\*/u);
 
   // 4) un área de un solo curso lo elige directo; escribir el nombre también sirve
   const wb = '5215522220002';
