@@ -45,7 +45,7 @@ Sin áreas, o en el laboratorio (sin número real), **nada cambia**: el saludo s
 ## Saludo más cálido y la lista con fechas (10 dic 2026)
 
 El dueño vio en WhatsApp real el saludo «👋 ¡Hola! Soy el asistente de GlobalVet. ¿Qué área te interesa?» y la lista
-con nombres de cursos cortados, dijo que «se ve muy seco» y aprobó una maqueta. Sin esquema nuevo:
+con nombres de cursos cortados, dijo que «se ve muy seco» y aprobó una maqueta. Sin esquema nuevo; **publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `b99c735`; Railway en SUCCESS, `/api/health` ok con el esquema `41+57.6c776825`, `/crm` 200, `/mcp` 401; falta verlo en WhatsApp real):
 
 - **Saludo** (`areaGreeting`/`areaQuestion` en `server/reply-copy.mjs`): por su nombre si su perfil lo trae (si no,
   «¡Hola!»), «Qué gusto saludarte», quién lo atiende, cuántos cursos hay y cuándo arranca el próximo (del catálogo:
