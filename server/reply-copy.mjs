@@ -484,11 +484,11 @@ export const courseMenu = (ctx, titles) =>
   step(ctx, 'Para cambiar, responde con el número o el nombre del curso.');
 // Nombró algo que comparten varios cursos («el de reptiles»): se le ofrecen sólo ésos. `seeAll`: el paso «¿Qué curso
 // te interesa?» de un recorrido además deja pedir la lista completa con «ver todos».
-export const whichCourse = (titles, { seeAll = false, ctx = null } = {}) =>
+export const whichCourse = (titles, { seeAll = false, ctx = null, missed = null } = {}) =>
+  (missed ? 'La opción ' + missed + ' no está en la lista: son ' + titles.length + ' cursos de ese tema.\n\n' : '') +
   (on(ctx) ? '🎓 ' : '') +
-  'Tenemos ' +
-  titles.length +
-  ' cursos de ese tema. ¿Cuál te interesa?\n\n' +
+  (missed ? '¿Cuál ' : 'Tenemos ' + titles.length + ' cursos de ese tema. ¿Cuál ') +
+  'te interesa?\n\n' +
   numbered(titles) +
   '\n\n' +
   step(
@@ -1090,6 +1090,27 @@ export const nextEdition = ctx =>
   b(ctx, ctx.course.title) +
   '; todavía no hay otra.\n\n' +
   step(ctx, 'Si prefieres esperar a la siguiente, escribe ' + key(ctx, 'Avísame') + ' y te aviso cuando la abramos.');
+// Escribe desde otro país: puede tomarlo (es en línea) y la hora de inicio en su país. `country`: [nombre, zona IANA].
+export const abroad = (ctx, [name, timeZone]) => {
+  const at = ctx.edition?.starts_at;
+  const part = o =>
+    new Intl.DateTimeFormat('es-MX', { timeZone, ...o }).format(new Date(at)).replace(/[\u202f\u00a0]/g, ' ');
+  return (
+    (on(ctx) ? '🌎 ' : '') +
+    'Sí puedes tomarlo desde ' +
+    name +
+    ': es en línea.' +
+    (at
+      ? ' Para ti empieza el ' +
+        part({ weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '') +
+        ' a las ' +
+        b(ctx, part({ hour: 'numeric', minute: '2-digit' })) +
+        ' (hora de ' +
+        name +
+        ').'
+      : '')
+  );
+};
 export const notifyNext = (ctx, name) =>
   'Con gusto' +
   hi(name) +

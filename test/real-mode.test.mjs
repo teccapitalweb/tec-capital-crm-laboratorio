@@ -194,6 +194,7 @@ const TEXTS = {
   deadline: () => copy.deadline(ctx),
   nextEdition: () => copy.nextEdition(ctx),
   notifyNext: () => copy.notifyNext(ctx, 'Ana'),
+  abroad: () => copy.abroad(ctx, ['Colombia', 'America/Bogota']),
   timeObjection: () => copy.timeObjection(ctx, 'Cada sesión se graba.') + copy.timeObjection(ctx),
   durationExtra: () => copy.durationExtra({ ...ctx, edition: { ...ctx.edition, ends_at: Date.UTC(2026, 11, 5) } }, 4),
   durationBody: () => copy.durationBody(ctx, 3),

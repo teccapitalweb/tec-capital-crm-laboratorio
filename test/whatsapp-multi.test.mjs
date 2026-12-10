@@ -600,6 +600,11 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
     assert.match(j.text, /^(🎓 )?Tenemos 2 cursos de ese tema\. ¿Cuál te interesa\?/);
     assert.ok(j.text.includes('1. ' + otro.title) && j.text.includes('2. Urgencias en perros'));
     assert.ok(!j.text.includes(aves.title), 'no repite la lista completa');
+    // «el 3» a una lista de 2: se le dice que esa opción no está y vuelve a ver la misma lista (prueba de GlobalVet, 10 dic 2026)
+    const jx = await say('5215511110010', 'el 3');
+    assert.equal(jx.log.intent, 'choose_course', JSON.stringify([jx.log.reason, jx.text.slice(0, 160)]));
+    assert.match(jx.text, /La opción 3 no está en la lista/, jx.text);
+    assert.ok(jx.text.includes('2. Urgencias en perros'), jx.text);
     const j2 = await say('5215511110010', '2');
     assert.equal(j2.conv.course_id, urg.id, 'el 2 de la lista corta');
     assert.equal(j2.conv.course_pending, 0);

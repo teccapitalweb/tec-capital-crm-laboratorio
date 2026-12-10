@@ -195,6 +195,19 @@ Tras otra ronda de pruebas con teléfonos propios el dueño dijo que «ya no le 
 
 Probado en `test/asistente-contesta-mejor.test.mjs` (falla sin los arreglos) y `test/sequences-engine.test.mjs`. **El saludo repetido** al cambiar de curso salía del recorrido «Entrada por anuncio (todos los cursos)» de GlobalVet, que vuelve a empezar cuando el mensaje trae una de sus palabras clave («información del curso», «quiero inscribirme al curso»). Se arregló después en el motor de recorridos, para todas las marcas (**publicado en `main` el 9 dic 2026**, commit `542942f`, comprobado tras el despliegue): el primer paso de un recorrido que **sólo saluda** («¡Hola, Ana! 👋 Gracias por escribir a…», corto, sin preguntas, datos ni enlaces; `isGreeting` en `server/modules/chatflows/engine.mjs`) se salta si el negocio ya le habló en esta atención (`spoke`, lo mismo que usa «¿Qué curso te interesa?» para no saludar dos veces). La primera vez sí saluda, y un primer mensaje con algo más que el saludo sale siempre. Probado en `test/chatflows.test.mjs` (falla sin el arreglo). No hizo falta cambiar el recorrido de la marca. Sin probar con la IA real ni en WhatsApp real.
 
+## Dos preguntas juntas y otras respuestas flojas (10 dic 2026)
+
+**Sin publicar**, en la rama `fix/respuestas-juntas`. Sin esquema nuevo ni pantalla. Salió de una prueba de unos 40 mensajes como los de clientes, hecha con el simulador del conector contra el CRM de producción (sin mandar nada). El dueño pidió arreglar las seis respuestas flojas («Sí, arréglalas»):
+
+1. **Dos preguntas juntas.** A «quisiera saber el costo y si dan constancia» llegaba el precio, una respuesta de grabaciones que nadie pidió, el cierre a la mitad y el certificado al final, con dos «Sí.» sueltos. Ahora, de las respuestas aprobadas del tema se toma la que se parece a la pregunta (desde 25 %) o, si ninguna, la más general (la de la pregunta más corta), sin su «Sí.» suelto; y el agregado de «dos preguntas» ya no corre cuando la respuesta de varias preguntas ya se armó.
+2. **Datos pegados.** El agregado de una segunda pregunta exige que se parezca a la pregunta aprobada misma, no sólo a una variante («¿qué experiencia tiene?» se llevaba «¿Es nivel básico o avanzado?»). Lo agregado va antes del cierre (`beforeClose`).
+3. **Lo que ya se dio no se pide.** Una respuesta agregada pierde «escribe «temario»» debajo del temario y «escribe «fechas»» debajo de las fechas (`withoutGiven`).
+4. **No poder entrar en vivo es grabación.** «Si no puedo entrar en vivo, ¿cómo le hago?», «si me pierdo una clase», «si falto» se leen como grabación, no como modalidad. «¿Es en vivo?» sigue siendo modalidad.
+5. **Otra fecha y otro país.** «¿Para cuándo hay otro?», «¿hay en enero?» y «¿cuándo es el siguiente curso?» preguntan por otra fecha (`NEXT`); «¿cuándo es la próxima clase?» no. Quien dice de qué país escribe («soy de Colombia», «desde Perú»; 18 países de una sola zona horaria) recibe «Sí puedes tomarlo desde Colombia: es en línea. Para ti empieza el lunes 14 de diciembre a las 8:00 p.m. (hora de Colombia)», calculado con la fecha del catálogo (`countryOf`, `copy.abroad`).
+6. **Un número fuera de la lista.** «El 3» a una lista de 2 cursos recibe «La opción 3 no está en la lista» y la misma lista; antes, «esa pregunta no la tengo a la mano».
+
+Probado en `test/respuestas-juntas.test.mjs` (falla sin los arreglos) y `test/whatsapp-multi.test.mjs` («el 3»). Pendiente del dueño, sin tocar: cuánto tiempo se pueden ver las grabaciones, si se puede pagar en partes y si hay descuento por grupo. En el conocimiento aprobado de GlobalVet siguen cuatro respuestas viejas que hablan de «enlace de pago», tarjeta y «no PayPal», contrarias a las vigentes (depósito, OXXO y PayPal): archivarlas lo decide el dueño.
+
 ## Fuera de este bloque
 
 - **Cambiar de curso en el mismo chat** fuera de un número de WhatsApp de toda la marca («mejor el de geriatría»).

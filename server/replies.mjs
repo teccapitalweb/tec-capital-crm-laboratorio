@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { transaction } from './database.mjs';
-import { normalize, bestMatch, validateDraft, tokens, stem, linkKeys } from './ai-provider.mjs';
+import { normalize, bestMatch, similarity, validateDraft, tokens, stem, linkKeys } from './ai-provider.mjs';
 import { redactContact } from './lib/redact.mjs';
 import { seedBrandKnowledge } from './replies-schema.mjs';
 import { isOpen, openingLabel } from './service-hours.mjs';
@@ -10,7 +10,15 @@ import { replyIsStale } from './lib/reply-rhythm.mjs';
 import { customerMemory } from './memory.mjs';
 import * as copy from './reply-copy.mjs';
 import { forBrand, isRealBrand } from './lib/real-mode.mjs';
-import { brandCourses, correctedCourse, courseMentions, matchCourse, byNumber, candidates } from './course-match.mjs';
+import {
+  brandCourses,
+  correctedCourse,
+  courseMentions,
+  matchCourse,
+  byNumber,
+  candidates,
+  chosenIndex,
+} from './course-match.mjs';
 import * as sales from './lib/sales-replies.mjs';
 import { decideDiscount, discountAudience, matchesDiscountPolicy } from './lib/discount-policy.mjs';
 import { requestsStudentDocument } from './lib/student-document.mjs';
@@ -138,6 +146,55 @@ export const softenYesNo = answer => {
   const t = String(answer || '');
   const m = t.match(/^\s*(?:s[ií]|no)\s*[.,!:]\s+(\S)/i);
   return m ? m[1].toUpperCase() + t.slice(m.index + m[0].length) : t;
+};
+// Lo que cierra un mensaje («👉 Responde…», la pregunta final, la nota del precio de ejemplo): una respuesta que se agrega va
+// ANTES del cierre, no debajo de él (prueba de GlobalVet, 10 dic 2026: el certificado salía después de «Quiero inscribirme»).
+const CLOSER = /^(👉|¿|\(Precio de ejemplo|Si quieres apartar|Responde |Escribe |Cuando quieras)/;
+export const beforeClose = (reply, extra) => {
+  const paras = String(reply).split('\n\n');
+  let i = paras.length;
+  while (i > 1 && paras[i - 1].length < 260 && CLOSER.test(paras[i - 1].trim())) i--;
+  return [...paras.slice(0, i), extra, ...paras.slice(i)].join('\n\n');
+};
+// Una respuesta aprobada que acompaña a otra no pide lo que ya se le dio: «escribe «temario»» debajo del temario, «escribe
+// «fechas»» debajo de las fechas.
+const ASKS_FOR = { syllabus: 'temario', schedule: 'fechas' };
+export const withoutGiven = (answer, given) => {
+  const words = given.map(i => ASKS_FOR[i]).filter(Boolean);
+  if (!words.length) return answer;
+  const re = new RegExp('\\s*[^.!?\\n]*escrib\\w* «(?:' + words.join('|') + ')»[^.!?\\n]*[.!?]?', 'gi');
+  return String(answer).replace(re, '').trim();
+};
+// «Soy de Colombia, ¿a qué hora sería para mí?»: se le dice que sí puede (es en línea) y la hora de inicio en su país, calculada
+// con la fecha del catálogo. Sólo países con una sola zona horaria y nombrados como origen («soy de», «estoy en», «desde»).
+const COUNTRIES = {
+  colombia: ['Colombia', 'America/Bogota'],
+  peru: ['Perú', 'America/Lima'],
+  ecuador: ['Ecuador', 'America/Guayaquil'],
+  chile: ['Chile', 'America/Santiago'],
+  argentina: ['Argentina', 'America/Argentina/Buenos_Aires'],
+  venezuela: ['Venezuela', 'America/Caracas'],
+  bolivia: ['Bolivia', 'America/La_Paz'],
+  paraguay: ['Paraguay', 'America/Asuncion'],
+  uruguay: ['Uruguay', 'America/Montevideo'],
+  guatemala: ['Guatemala', 'America/Guatemala'],
+  honduras: ['Honduras', 'America/Tegucigalpa'],
+  'el salvador': ['El Salvador', 'America/El_Salvador'],
+  nicaragua: ['Nicaragua', 'America/Managua'],
+  'costa rica': ['Costa Rica', 'America/Costa_Rica'],
+  panama: ['Panamá', 'America/Panama'],
+  'republica dominicana': ['República Dominicana', 'America/Santo_Domingo'],
+  'puerto rico': ['Puerto Rico', 'America/Puerto_Rico'],
+  espana: ['España', 'Europe/Madrid'],
+};
+const FROM_COUNTRY = new RegExp(
+  '\\b(?:soy de|estoy en|vivo en|desde|radico en|me encuentro en|aqui en)\\s+(' +
+    Object.keys(COUNTRIES).join('|') +
+    ')\\b',
+);
+export const countryOf = said => {
+  const m = FROM_COUNTRY.exec(normalize(String(said || '')));
+  return m ? COUNTRIES[m[1]] : null;
 };
 // Un primer mensaje con una pregunta concreta merece respuesta, no sólo la bienvenida.
 const looksLikeQuestion = raw => /[?¿]/.test(raw) || normalize(raw).split(' ').filter(Boolean).length >= 6;
@@ -284,6 +341,13 @@ const PATTERNS = [
   [
     'recording',
     /\b(repeticion|se graban?|quedan? grabad[oa]s?|lo veo despues|verlo despues|verla despues|ver despues|grabacion|grabaciones|grabad[oa]s?)\b/,
+    0.8,
+  ],
+  // «Trabajo a esa hora, si no puedo entrar en vivo, ¿cómo le hago?» pregunta qué pasa si no se conecta: lo contesta la grabación,
+  // no la modalidad (prueba de GlobalVet, 10 dic 2026). «¿Es en vivo?» sigue siendo modalidad.
+  [
+    'recording',
+    /\b(si no (puedo|pudiera|podria|alcanzo a) (entrar|conectarme|estar|asistir|llegar)|no (puedo|podre|podria|alcanzo a) (entrar|conectarme|asistir|estar) en vivo|(me )?(pierdo|pierda|perdi) (una|la|alguna|algun|un) (clase|sesion|dia)|si falto)\b/,
     0.8,
   ],
   [
@@ -780,6 +844,14 @@ export function createReplies({
     }
     const explicit = tappedCourse || areaHit || destination || correctedCourse(list, trigger.text);
     const choices = shown?.choices?.ids.map(id => list.find(k => k.id === id)).filter(Boolean);
+    // «el 3» a una lista de 2 cursos: no es una pregunta sin respuesta; se le dice que esa opción no está y se le vuelve a
+    // mostrar la misma lista (prueba de GlobalVet, 10 dic 2026: recibía «Esa pregunta todavía no la tengo a la mano»).
+    if (!explicit && shown?.intent === 'choose_course') {
+      const lines = [...String(shown.text || '').matchAll(/^(\d{1,2})\. (.+)$/gm)];
+      const n = lines.length ? chosenIndex(trigger.text, lines.length) : null;
+      const again = lines.map(l => list.find(k => k.title === l[2].trim())).filter(Boolean);
+      if (n > lines.length && again.length >= 2) return { ...base, ask: true, narrow: again, missed: n };
+    }
     const safeSelection = !/\b(?:no|excepto|menos|descarto)\b/.test(plain);
     const wantsStudent = () =>
       Boolean(
@@ -1327,6 +1399,7 @@ export function createReplies({
       'payment',
     ];
     const paidClaim = sales.claimsPaid(said);
+    let answeredSeveral = false;
     const several = (only = null) => {
       if (!only) {
         if (situational || paidClaim || !INFO.includes(intent) || sales.DEADLINE.test(said)) return false;
@@ -1377,9 +1450,19 @@ export function createReplies({
         } else if (it === 'payment' && sales.paymentKind(said) !== 'methods') {
           continue; // factura, meses, varias personas…: la respuesta general de pago no los contesta
         } else {
-          const entry = kb.find(k => k.topic === it);
+          // Entre las respuestas aprobadas del tema, la que se parece a la pregunta; si ninguna se parece de verdad, la más
+          // general (la de la pregunta más corta), sin su «Sí.» suelto. Antes salía la primera del tema: «¿dan constancia?»
+          // recibía «Sí. Si no puedes conectarte en vivo, ves la grabación…» (prueba de GlobalVet, 10 dic 2026).
+          const own = kb.filter(k => k.topic === it);
+          const close = own.length ? bestMatch(trigger.text, own, 0.25) : null;
+          const entry =
+            close?.entry ||
+            [...own].sort(
+              (a, b) =>
+                tokens(a.question).length - tokens(b.question).length || (a.created_at || 0) - (b.created_at || 0),
+            )[0];
           if (entry) {
-            parts.push(entry.answer);
+            parts.push(withoutGiven(close?.score >= FIT ? entry.answer : softenYesNo(entry.answer), asked));
             sources.push({ type: 'knowledge', id: entry.id, revision: entry.revision, question: entry.question });
           }
         }
@@ -1402,6 +1485,7 @@ export function createReplies({
       out.reply = out.task
         ? parts.join('\n\n')
         : copy.several(parts, { price: asked.includes('price') && !discountGroup, ctx });
+      answeredSeveral = true;
       out.reason =
         'Varias preguntas en un mensaje (' +
         asked.join(', ') +
@@ -1590,7 +1674,7 @@ export function createReplies({
           });
         out.reply = copy.whichCourse(
           routed.narrow.map(k => k.title),
-          { ctx },
+          { ctx, missed: routed.missed },
         );
         out.reason = routed.clarify
           ? 'Falta elegir un curso antes de cotizar o inscribir.'
@@ -2568,6 +2652,7 @@ export function createReplies({
     // contestó; la otra, si una respuesta aprobada la contesta, va debajo. Antes se quedaba sin contestar (GlobalVet, 9 dic 2026).
     if (
       out.reply &&
+      !answeredSeveral &&
       !out.handoff &&
       !out.task &&
       !out.order &&
@@ -2583,13 +2668,18 @@ export function createReplies({
       for (const part of parts.length >= 2 ? parts : []) {
         const own = classify(part).intent;
         if (own === out.intent || (own !== 'unknown' && !TOPIC_INTENTS.includes(own))) continue;
+        // La parte tiene que parecerse a la PREGUNTA aprobada, no sólo a una de sus variantes: «¿qué experiencia tiene?» (del
+        // docente) se llevaba «¿Es nivel básico o avanzado?» por una variante (prueba de GlobalVet, 10 dic 2026).
         const hit = bestMatch(
           part,
-          kb.filter(k => !used.has(k.id)),
+          kb.filter(k => !used.has(k.id) && similarity(part, { question: k.question, topic: k.topic }) >= 0.5),
           0.5,
         );
         if (!hit) continue;
-        out.reply += '\n\n' + (hit.score < FIT ? softenYesNo(hit.entry.answer) : hit.entry.answer);
+        out.reply = beforeClose(
+          out.reply,
+          withoutGiven(hit.score < FIT ? softenYesNo(hit.entry.answer) : hit.entry.answer, [out.intent]),
+        );
         out.sources.push({
           type: 'knowledge',
           id: hit.entry.id,
@@ -2599,6 +2689,22 @@ export function createReplies({
         out.reason += ' También preguntó «' + part + '»: respuesta aprobada «' + hit.entry.question + '».';
         break;
       }
+    }
+    // Dijo de qué país escribe: que sí puede (es en línea) y a qué hora empieza para él, con la fecha del catálogo.
+    const country = countryOf(trigger.text);
+    if (
+      country &&
+      out.reply &&
+      ctx.course &&
+      !out.handoff &&
+      !out.order &&
+      !out.miss &&
+      !out.interactive &&
+      !normalize(out.reply).includes(normalize(country[0]))
+    ) {
+      out.reply = beforeClose(out.reply, copy.abroad(ctx, country));
+      out.reason +=
+        ' Escribe desde ' + country[0] + ': puede tomarlo en línea y se le dice la hora de inicio en su país.';
     }
     if (out.mode === 'templates' && out.needsProvider) {
       out.needsProvider = false;
