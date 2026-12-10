@@ -1,6 +1,6 @@
 # La IA siempre vende
 
-**Estado:** construido el 10 dic 2026 en la rama `feat/carrusel-por-area`, sin publicar. Sin esquema nuevo de tablas;
+**Estado:** **Publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `14ced9e`; comprobado tras el despliegue: Railway en SUCCESS con ese commit, la migración `replies/0005-ia-siempre-vende` aplicada, `/api/health` ok con el esquema `41+57.6c776825`, `/crm` 200, `/mcp` 401). Sin esquema nuevo de tablas;
 una migración con nombre de datos (`replies/0005-ia-siempre-vende`) y ninguna pantalla nueva.
 
 ## La regla del dueño

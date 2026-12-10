@@ -1,8 +1,8 @@
 # Estado actual del CRM
 
-## La IA siempre vende · 10 de diciembre de 2026 · sin publicar
+## La IA siempre vende · 10 de diciembre de 2026 · publicado
 
-Regla del dueño: el asistente nunca le ofrece ni le anuncia al cliente un asesor; sólo pasa a una persona si el cliente lo pide. Lo que necesita a alguien del equipo (validar un pago, accesos, queja, factura, meses, grupos, precio de estudiante, inscripción sin cobro automático, un mensaje que no entendió) le llega al equipo como aviso tipo `task` y la IA sigue atendiendo y vendiendo; inscribirse sin cobro automático y las formas de pago van con la imagen «Datos de pago». Rama `feat/carrusel-por-area`, sin esquema de tablas nuevo (migración de datos `replies/0005-ia-siempre-vende`). **Sin publicar ni probar en WhatsApp real.** Detalle: [PLAN_IA_SIEMPRE_VENDE.md](PLAN_IA_SIEMPRE_VENDE.md).
+Regla del dueño: el asistente nunca le ofrece ni le anuncia al cliente un asesor; sólo pasa a una persona si el cliente lo pide. Lo que necesita a alguien del equipo (validar un pago, accesos, queja, factura, meses, grupos, precio de estudiante, inscripción sin cobro automático, un mensaje que no entendió) le llega al equipo como aviso tipo `task` y la IA sigue atendiendo y vendiendo; inscribirse sin cobro automático y las formas de pago van con la imagen «Datos de pago». **Publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `14ced9e`; comprobado tras el despliegue: Railway en SUCCESS con ese commit, la migración `replies/0005-ia-siempre-vende` aplicada, `/api/health` ok con el esquema `41+57.6c776825`, `/crm` 200, `/mcp` 401); sin esquema de tablas nuevo (migración de datos `replies/0005-ia-siempre-vende`). Servidor 975 de 975 y navegador 141 de 141. **Sin probar en WhatsApp real.** Detalle: [PLAN_IA_SIEMPRE_VENDE.md](PLAN_IA_SIEMPRE_VENDE.md).
 
 ## Menú por áreas y carrusel de cursos · 10 de diciembre de 2026 · publicado
 
