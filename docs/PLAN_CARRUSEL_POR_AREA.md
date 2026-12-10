@@ -59,6 +59,8 @@ con nombres de cursos cortados, dijo que «se ve muy seco» y aprobó una maquet
 
 ## Imagen de bienvenida (10 dic 2026)
 
+**publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `0cff039`; Railway en SUCCESS con ese commit, la migración aplicada, `/api/health` ok con el esquema `41+58.88a2a61e`, `/crm` 200, `/api/course-areas` 401 y la pantalla servida trae la tarjeta; falta que el dueño suba su imagen y verlo en WhatsApp real).
+
 El dueño pidió acompañar el saludo con una imagen promocional («tenemos 18 cursos»), generada por él. WhatsApp no deja poner imagen dentro de una lista (el encabezado de una lista sólo admite texto), así que la imagen sale como **mensaje aparte justo antes** del saludo con la lista de áreas.
 
 - **Dónde se elige:** Ventas → Áreas de cursos, tarjeta «Imagen de bienvenida»: «Sin imagen» y una tarjeta por cada imagen JPG o PNG de la biblioteca de la marca; con un toque queda elegida (se guarda al momento) y ahí mismo se puede subir una nueva. «Así le llega» la enseña sobre el saludo. Sólo administración la cambia; el resto del equipo la ve.
