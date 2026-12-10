@@ -1505,4 +1505,18 @@ test('WhatsApp real: «¿cuál curso?» en un desvío sale sin los botones del p
     () => out(conv).some(m => m.text === 'Inscripción de Reptiles: medicina clínica.'),
     'el botón del paso siguió con el curso nuevo',
   );
+
+  // Prueba con teléfonos propios del 10 dic 2026: vuelve a pedir «el curso de reptiles» y en la lista elige el MISMO curso
+  // que ya tenía la conversación. Antes recibía «Esa pregunta todavía no la tengo a la mano»; ahora, la ficha de ese curso.
+  assert.equal(
+    (await metaText(origin, from, 'wamid.desvio.5', 'Hola, quiero información del curso de reptiles')).status,
+    200,
+  );
+  await until(() => /Tenemos 2 cursos de ese tema/.test(out(conv).at(-1).text), 'el asistente volvió a preguntar cuál');
+  const asked = out(conv).length;
+  assert.equal((await metaText(origin, from, 'wamid.desvio.6', '2')).status, 200);
+  const reply = await until(() => out(conv)[asked], 'el asistente contestó el «2»');
+  assert.doesNotMatch(reply.text, /no la tengo a la mano/);
+  assert.match(reply.text, /medicina clínica/i, 'recibió la ficha del curso que eligió');
+  assert.equal(course(conv), 'rep-clinica');
 });

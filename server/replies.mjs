@@ -754,6 +754,9 @@ export function createReplies({
       if (verdict === 'blocked') return { ...base, blocked: hit };
       return { ...base, course: hit };
     }
+    // Contesta la lista que el asistente acaba de mostrar («2», «el segundo», el nombre) eligiendo el curso que YA es el de la
+    // conversación: no cambia nada, pero sí es una elección y recibe la ficha de ese curso (prueba con teléfonos propios, 10 dic 2026).
+    if (hit && !pending && hit.id === c.course_id && shown?.intent === 'choose_course') return { ...base, same: hit };
     // Nombró algo que comparten varios cursos y ninguno gana: se le preguntará sólo por ésos (sin cambiar nada todavía).
     const narrow = hit ? [] : candidates(list, trigger.text, { strict: !pending });
     return { ...base, ask: pending && list.length > 1, narrow: narrow.length ? narrow : null };
@@ -903,7 +906,7 @@ export function createReplies({
     const count = db
       .prepare("SELECT count(*) n FROM messages WHERE conversation_id=? AND sender_kind='customer'")
       .get(c.id).n;
-    const fresh = count === 1 || Boolean(routed?.course); // primer mensaje, o acaba de elegir curso: lo que no sea una pregunta concreta recibe la ficha de ese curso
+    const fresh = count === 1 || Boolean(routed?.course || routed?.same); // primer mensaje, o acaba de elegir curso (aunque sea el mismo): lo que no sea una pregunta concreta recibe la ficha de ese curso
     // Respuestas cortas que sólo se entienden por lo que el asistente acaba de decir («sí», «va», «no»):
     //  · tras proponer una persona («¿Quieres que te pase con…?»): «sí» pasa a un asesor y «no» muestra las opciones;
     //  · tras invitar a inscribirse: «sí» sigue el camino de la inscripción, el mismo de «Quiero inscribirme» (nunca se confirma sola);
@@ -2534,6 +2537,11 @@ export function createReplies({
         routed.course.title +
         '»: la conversación pasa a ese curso. ' +
         out.reason;
+    } else if (routed?.same) {
+      // Eligió de la lista el curso que ya tenía: tampoco cuenta como mensaje sin respuesta.
+      if (!out.miss) out.sources.push({ type: 'course_switch', courseId: routed.same.id });
+      out.reason =
+        'Eligió de la lista el curso que ya tenía la conversación («' + routed.same.title + '»). ' + out.reason;
     }
     return out;
   }
