@@ -1106,8 +1106,9 @@ export function createReplies({
       out.keepButtons = true;
     };
     // Flyer del curso al informar (docs/PLAN_MENSAJES_AMABLES.md, «Flyer del curso»): la primera respuesta concreta sobre
-    // ESTE curso en la conversación acompaña el texto con su flyer aprobado, como haría una persona. Una sola vez por
-    // conversación (si ya salió uno, no se repite), apagable por marca, y cae a texto si el curso no tiene flyer vigente.
+    // ESTE curso en la conversación acompaña el texto con su flyer aprobado, como haría una persona. Una sola vez por curso
+    // y por atención (ciclo): si ya salió el de este curso en esta atención no se repite, pero quien pregunta por OTRO
+    // curso o vuelve otro día sí ve el flyer (10 dic 2026). Apagable por marca; cae a texto si el curso no tiene flyer vigente.
     let flyerShown = null;
     const withFlyer = () => {
       if (!s.flyer) return false;
@@ -1118,8 +1119,10 @@ export function createReplies({
           c.id !== 'simulacion' &&
           Boolean(
             db
-              .prepare('SELECT 1 FROM messages WHERE conversation_id=? AND flyer_course_id IS NOT NULL LIMIT 1')
-              .get(c.id),
+              .prepare(
+                'SELECT 1 FROM messages WHERE conversation_id=? AND flyer_course_id=? AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) LIMIT 1',
+              )
+              .get(c.id, c.course_id, c.cycle_id ?? null),
           );
       return !flyerShown;
     };

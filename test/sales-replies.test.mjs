@@ -1103,7 +1103,7 @@ test('respuestas de venta de punta a punta', async t => {
   await dani.post('gracias, aquí espero');
   assert.equal(texts(dani.id).length, before, 'con una persona a cargo, el asistente no dice nada');
   // ---- flyer del curso al informar (PLAN_MENSAJES_AMABLES.md, «Flyer del curso»): la primera respuesta concreta sobre el
-  // curso lo acompaña con su flyer, una sola vez por conversación; apagable por marca. `flyer_course_id` sólo se llena
+  // curso lo acompaña con su flyer, una sola vez por curso y atención; apagable por marca. `flyer_course_id` sólo se llena
   // cuando de verdad salió un flyer.
   const flyerOut = id =>
     db
@@ -1116,6 +1116,14 @@ test('respuestas de venta de punta a punta', async t => {
   assert.equal(flyerOut(fly.id), 'aves', 'la primera respuesta de precio acompaña el flyer del curso');
   await fly.say('¿y el temario?');
   assert.equal(flyerOut(fly.id), null, 'la segunda respuesta ya no repite el flyer');
+  // Una vez por curso, no por conversación (prueba con teléfonos propios, 10 dic 2026): si la plática pasa a OTRO curso, la
+  // primera respuesta concreta sobre ése sí lleva su flyer, y tampoco se repite.
+  const nutri = db.prepare("SELECT id FROM editions WHERE course_id='nutricion' AND status='published'").get().id;
+  db.prepare("UPDATE conversations SET course_id='nutricion',edition_id=? WHERE id=?").run(nutri, fly.id);
+  await fly.say('¿cuánto cuesta?');
+  assert.equal(flyerOut(fly.id), 'nutricion', 'el otro curso de la misma plática también enseña su flyer');
+  await fly.say('¿y las fechas?');
+  assert.equal(flyerOut(fly.id), null, 'el flyer del otro curso tampoco se repite');
   await setMode({ flyer: false });
   const flr = await chat(await register('flr', 'Flor Ejemplo'));
   await flr.say('¿cuánto cuesta?');
