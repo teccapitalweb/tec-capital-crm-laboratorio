@@ -152,9 +152,10 @@ test('simulador por API: permisos, catálogo demo, demo rápida con ocho perfile
     (r.stats.stages.inscripcion || 0) >= 1,
     'el cliente listo avanzó a inscripción: ' + JSON.stringify(r.stats.stages),
   );
-  // «precio» termina su guion, pero su pregunta de meses sin intereses (sin respuesta aprobada) dejó la conversación con
-  // una persona (docs/PLAN_RESPUESTAS_DE_VENTA.md): cinco conversaciones esperan a alguien del equipo
-  assert.equal(r.stats.waitingHuman, 5);
+  // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): pagos, quejas y preguntas sin respuesta le llegan al equipo
+  // como aviso por dentro y la conversación sigue con el asistente; sólo pasa a la cola quien pide que lo atiendan (el
+  // molesto a veces lo pide, según la frase que le toque): a lo más dos conversaciones esperan a alguien del equipo
+  assert.ok(r.stats.waitingHuman <= 2, 'en la cola sólo quien pidió una persona: ' + r.stats.waitingHuman);
   assert.equal(r.stats.finished, 5);
   assert.equal(r.stats.withoutHuman, 5);
   const d = db();

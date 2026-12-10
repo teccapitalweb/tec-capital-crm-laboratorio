@@ -79,9 +79,10 @@ const TEXTS = {
   several: () => copy.several(['a', 'b'], { price: true }) + '\n' + copy.several(['a']),
   enrollWithOrder: () => copy.enrollWithOrder(ctx, 'Ana'),
   orderReminder: () => copy.orderReminder(),
-  enrollWithAdvisor: () => copy.enrollWithAdvisor(ctx, 'Ana'),
+  enrollWithAdvisor: () =>
+    copy.enrollWithAdvisor(ctx, 'Ana') + '\n' + copy.enrollWithAdvisor(ctx, 'Ana', { image: true }),
   paymentMethods: () => copy.paymentMethods(ctx) + '\n' + copy.paymentMethods({ ...ctx, style: { emojis: false } }),
-  paymentWithAdvisor: () => copy.paymentWithAdvisor,
+  paymentWithAdvisor: () => copy.paymentWithAdvisor() + '\n' + copy.paymentWithAdvisor({ image: true }),
   thanks: () => copy.thanks('Ana'),
   thanksAgain: () => copy.thanksAgain,
   affirm: () => copy.affirm(ctx),
@@ -114,6 +115,8 @@ const TEXTS = {
     '\n' +
     copy.thinking({ ...ctx, promotion: null, edition: { ...ctx.edition, starts_at: null } }, 'Ana'),
   fallback: () => copy.fallback(ctx),
+  stuck: () => copy.stuck(ctx),
+  oneMoment: () => copy.oneMoment,
   offerHuman: () => copy.offerHuman,
   escalate: () => copy.escalate,
   human: () => copy.human('Ana'),
@@ -163,7 +166,9 @@ const TEXTS = {
     copy.payLater('Ana') +
     copy.payLater('Ana', { canOrder: false }),
   paymentAdvisor: () =>
-    ['invoice', 'installments', 'group', 'account', 'discount'].map(k => copy.paymentAdvisor(k)).join('\n'),
+    ['invoice', 'installments', 'group', 'account', 'discount'].map(k => copy.paymentAdvisor(k)).join('\n') +
+    '\n' +
+    copy.paymentAdvisor('account', { image: true }),
   noPromotion: () =>
     copy.noPromotion({ ...ctx, promotion: null }) +
     copy.noPromotion({ ...ctx, promotion: null }, { enrolled: true, coupons: true }),

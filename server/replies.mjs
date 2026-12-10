@@ -92,9 +92,9 @@ const YES =
   /^(si+|sip|simon|claro|claro que si|por supuesto|desde luego|si claro|por favor|porfa|porfavor|si por favor|si porfa|quiero|si quiero|lo quiero|si lo quiero|me interesa|si me interesa|adelante|dale|va|sale|sale va|orale|bueno|andale|juega|si gracias|hagamoslo|de acuerdo|esta bien|ok|okey|okay|oki|vale)$/;
 const STRONG_YES =
   /^(si+|sip|simon|claro que si|por supuesto|si claro|si por favor|si porfa|quiero|si quiero|lo quiero|si lo quiero|me interesa|si me interesa|adelante|dale|hagamoslo|si gracias)$/;
+// La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): ningún botón ofrece un asesor; quien lo quiera lo escribe.
 const OPTIONS = ['Precio', 'Temario', 'Fechas'],
-  WITH_HUMAN = ['Precio', 'Fechas', 'Hablar con asesor'],
-  OFFER_BUTTONS = ['Sí, con un asesor', 'Ver opciones'];
+  SELL = ['Precio', 'Fechas', 'Quiero inscribirme'];
 // Texto para las reglas: minúsculas, sin acentos ni signos, y con las faltas de dedo de las palabras clave corregidas
 // («inscibirme», «holaaa»; server/lib/typos.mjs).
 const clean = raw => fixTypos(normalize(raw).replace(/\s+/g, ' ').trim());
@@ -226,7 +226,7 @@ const PATTERNS = [
         t,
       ),
   ],
-  // «Está caro», «no me alcanza»: no es una pregunta de pago ni de precio; se contesta con el precio vigente y la opción de hablar con una persona.
+  // «Está caro», «no me alcanza»: no es una pregunta de pago ni de precio; se contesta con el precio vigente, lo que incluye y la invitación a inscribirse (docs/PLAN_IA_SIEMPRE_VENDE.md).
   [
     'objection',
     /\b(caro|cara|carisimo|carisima|costoso|costosa|no me alcanza|no tengo (dinero|presupuesto|para pagar(lo)?)|no puedo pagar(lo)?|fuera de mi presupuesto|es mucho dinero|mas barato|mas economico|rebaja)\b/,
@@ -899,12 +899,13 @@ export function createReplies({
         mode: settings(c.brand_id).mode,
         intent: 'unknown',
         confidence: 0,
-        reply: copy.escalate,
+        reply: copy.oneMoment,
         sources: [],
         stage: null,
-        handoff: true,
+        handoff: false,
+        task: { kind: 'stuck' },
         prepared: null,
-        reason: 'No se pudo armar la respuesta automática: pasa a una persona.',
+        reason: 'No se pudo armar la respuesta automática: se pide un momento y se avisa por dentro al equipo.',
         needsProvider: false,
         knowledge: [],
         buttons: null,
@@ -1177,7 +1178,7 @@ export function createReplies({
     // Máximo tres; el canal los limita a tres y, fuera de la ventana de 24 h, el conector cae a texto. A quien ya compró no se
     // le ofrece inscribirse, sino hablar con una persona.
     const withSteps = (...opts) => {
-      out.buttons = [...opts, bought ? 'Hablar con asesor' : 'Quiero inscribirme'];
+      out.buttons = [...opts, bought ? 'Mis accesos' : 'Quiero inscribirme'];
       out.keepButtons = true;
     };
     // Flyer del curso al informar (docs/PLAN_MENSAJES_AMABLES.md, «Flyer del curso»): la primera respuesta concreta sobre
@@ -1213,7 +1214,7 @@ export function createReplies({
     const kb = entries.filter(e => !incompleteAnswer(e.answer));
     const discount = discountGroup && decideDiscount(entries, discountGroup, c.course_id);
     const policy = discount?.entry;
-    const askDiscount = 'Te paso con el equipo para que te confirme si aplica una tarifa especial en este curso.';
+    const askDiscount = 'Déjame confirmar si aplica una tarifa especial en este curso y te escribo por aquí.';
     const policySource = policy && {
       type: 'knowledge',
       id: policy.id,
@@ -1366,7 +1367,7 @@ export function createReplies({
           parts.push(copy.validity(ctx, issuerOf(c.brand_id))); // nunca «Sí» a una validez oficial que no consta
         } else if (it === 'duration' && classAnswer) {
           parts.push(classAnswer.reply);
-          if (!classAnswer.handoff) sources.push(classSource);
+          if (!classAnswer.task) sources.push(classSource);
         } else if (it === 'duration' && durationKnown) {
           if (endsToo) continue; // va dentro de la ficha de fechas, sin repetir el inicio
           parts.push(copy.durationBody(ctx, sessions));
@@ -1390,13 +1391,13 @@ export function createReplies({
       if (asked.includes('price')) out.stage = 'interesado';
       if (discount && asked.includes('price')) {
         out.skillDecision = discount.trace;
-        out.handoff = !policy;
+        if (!policy) out.task = { kind: 'confirm', what: 'si aplica una tarifa especial' };
       }
-      if (classAnswer && !out.handoff) {
-        if (!out.skillDecision || classAnswer.handoff) out.skillDecision = classAnswer.trace;
-        out.handoff = classAnswer.handoff;
+      if (classAnswer && !out.task) {
+        if (!out.skillDecision || classAnswer.task) out.skillDecision = classAnswer.trace;
+        if (classAnswer.task) out.task = classAnswer.task;
       }
-      out.reply = out.handoff
+      out.reply = out.task
         ? parts.join('\n\n')
         : copy.several(parts, { price: asked.includes('price') && !discountGroup, ctx });
       out.reason =
@@ -1545,20 +1546,19 @@ export function createReplies({
       out.intent = 'choose_course';
       out.confidence = 1;
       out.noFlow = true;
-      out.handoff = true;
-      out.reply = copy.escalate;
-      out.reason = 'La selección requiere revisar otra conversación abierta o cambió la disponibilidad de los cursos.';
+      out.task = { kind: 'confirm', what: 'el curso que eligió' };
+      out.reply = copy.oneMoment;
+      out.reason =
+        'La selección requiere revisar otra conversación abierta o cambió la disponibilidad de los cursos: aviso por dentro al equipo.';
     } else if (routed?.ask && !OWN_PATH) {
       const asked = askedStreak(c.id, c.cycle_id);
       out.intent = 'choose_course';
       out.confidence = 1;
       out.noFlow = true;
-      // Elegir un área o «Ver todos» es contestar: no cuenta para pasar a una persona.
-      if (asked >= 2 && !routed.area && !routed.all && !routed.hello) {
-        out.handoff = true;
-        out.reply = copy.escalate;
-        out.reason = 'Se le preguntó dos veces qué curso le interesa y no se reconoció ninguno: pasa a una persona.';
-      } else if (routed.narrow && routed.area) {
+      // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): se le vuelve a preguntar, nunca se pasa a una persona. Tras dos
+      // intentos sin reconocer el curso, al equipo le llega un aviso por dentro. Elegir un área o «Ver todos» es contestar.
+      if (asked >= 2 && !routed.area && !routed.all && !routed.hello) out.task = { kind: 'stuck' };
+      if (routed.narrow && routed.area) {
         const titles = routed.narrow.map(k => k.title),
           group = { name: routed.area, courses: routed.narrow };
         out.sources.push({ type: 'area_pick', area: routed.area });
@@ -1639,15 +1639,16 @@ export function createReplies({
       out.confidence = 1;
       out.noFlow = true;
       out.reply = copy.switchBlocked(ctx, routed.blocked.title);
-      out.reason = 'Pidió otro curso teniendo un pedido vigente: no se cambia solo.';
+      out.task = { kind: 'confirm', what: 'su cambio a ' + routed.blocked.title };
+      out.reason = 'Pidió otro curso teniendo un pedido vigente: no se cambia solo; aviso por dentro al equipo.';
     } else if (!OWN_PATH && !ctx.reason && needsStudentRequote(c, trigger, routed)) {
       out.intent = 'price';
       out.confidence = 1;
-      out.handoff = true;
+      out.task = { kind: 'confirm', what: 'su precio de estudiante' };
       out.reply =
         'Anoté tu interés en ' +
         course.title +
-        '. Un asesor revisará tu solicitud de descuento de estudiante y te confirmará el precio para este curso antes de enviarte el enlace de pago.';
+        '. Déjame confirmar tu precio de estudiante para este curso y te escribo por aquí antes de enviarte cómo pagar.';
       out.reason = 'Confirmar el precio de estudiante para ' + course.title + ' antes de generar el enlace.';
       out.sources.push({ type: 'student_rate_change', studentRateCourse: course.id });
       out.skillDecision = skillTrace('tarifa_por_perfil', 'derivar', 'cambio_de_curso');
@@ -1685,16 +1686,17 @@ export function createReplies({
         out.sources.push({ type: 'order', id: s.targetId });
         out.reason = 'Estado del excedente registrado por contabilidad.';
       } else {
-        out.reply = 'Voy a pasar tu consulta al equipo para que revise ese movimiento con contabilidad.';
-        out.handoff = true;
+        out.reply = 'Déjame revisar ese movimiento con contabilidad y te escribo por aquí.';
+        out.task = { kind: 'confirm', what: 'un movimiento de pago' };
         out.reason = 'Falta un excedente conciliado que corresponda a esta consulta.';
       }
     } else if (intent === 'human' || intent === 'refund') {
       out.reply = intent === 'refund' ? copy.refund(user?.name) : copy.human(user?.name);
-      out.handoff = true;
+      if (intent === 'refund') out.task = { kind: 'complaint' };
+      else out.handoff = true;
       out.reason =
         intent === 'refund'
-          ? 'Queja o reembolso: siempre lo atiende una persona.'
+          ? 'Queja o reembolso: la IA contesta y al equipo le llega un aviso por dentro.'
           : 'El cliente pidió hablar con una persona.';
     } else if (
       !forced &&
@@ -1731,10 +1733,10 @@ export function createReplies({
     ) {
       out.intent = 'recording';
       out.reply =
-        'Voy a pedirle al equipo que te confirme si puedes reponer la clase de ' +
+        'Déjame confirmar si puedes reponer la clase de ' +
         course.title +
-        ' en otra fecha y qué opciones tienes si faltas.';
-      out.handoff = true;
+        ' en otra fecha y qué opciones tienes si faltas; te escribo por aquí.';
+      out.task = { kind: 'confirm', what: 'si puede reponer una clase' };
       out.noFlow = true;
       out.reason = 'La disponibilidad de una grabación no garantiza otra sesión en vivo.';
     } else if (followup === 'recording_term') {
@@ -1744,13 +1746,13 @@ export function createReplies({
         out.sources.push({ type: 'knowledge', id: policy.id, revision: policy.revision, question: policy.question });
         out.reason = 'Plazo de acceso a la grabación según la política aprobada.';
       } else {
-        out.reply = 'Voy a pedirle al equipo que te confirme por cuánto tiempo puedes ver la grabación de este curso.';
-        out.handoff = true;
+        out.reply = 'Déjame confirmar por cuánto tiempo puedes ver la grabación de este curso y te escribo por aquí.';
+        out.task = { kind: 'confirm', what: 'por cuánto tiempo puede ver la grabación' };
         out.reason = 'Falta una política aprobada e inequívoca sobre el plazo de la grabación.';
       }
     } else if (followup === 'recording_link') {
-      out.reply = 'Le paso tu mensaje al equipo para que revise el enlace de la grabación de tu curso.';
-      out.handoff = true;
+      out.reply = 'Déjame revisar el enlace de la grabación de tu curso y te escribo por aquí.';
+      out.task = { kind: 'access' };
       out.reason = 'Falta el enlace de la grabación.';
     } else if (intent === 'access') {
       // Posventa: con una inscripción activa y los accesos de la apertura listos, se reenvían; si no, una persona.
@@ -1768,23 +1770,23 @@ export function createReplies({
             : st?.reason === 'changed'
               ? copy.accessChanged
               : copy.accessPending;
-        out.handoff = true;
+        out.task = { kind: 'access' };
         out.reason = problem
-          ? 'Inscrito con una falla en el acceso: la revisa una persona.'
-          : 'Inscrito sin accesos listos para reenviar: se los manda una persona.';
+          ? 'Inscrito con una falla en el acceso: aviso por dentro al equipo.'
+          : 'Inscrito sin accesos listos para reenviar: aviso por dentro al equipo para que se los mande.';
       } else {
         const o = payments?.openOrder(c.id);
         if (o) {
           out.reply = copy.accessAfterPayment(o.reference, o.status);
-          out.handoff = o.status === 'review';
+          if (o.status === 'review') out.task = { kind: 'pay' };
           out.reason =
             'Pregunta por sus accesos con el pedido ' +
             o.reference +
             ' sin pago confirmado: los accesos llegan al confirmarse el pago.';
         } else {
           out.reply = copy.accessUnknown;
-          out.handoff = true;
-          out.reason = 'Pregunta por sus accesos y no hay una inscripción en este chat: lo revisa una persona.';
+          out.task = { kind: 'access' };
+          out.reason = 'Pregunta por sus accesos y no hay una inscripción en este chat: aviso por dentro al equipo.';
         }
       }
     } else if (intent === 'cert_data') {
@@ -1822,8 +1824,8 @@ export function createReplies({
       // lo arma una persona del equipo. Va antes que «ya está inscrita» para que el aviso llegue al equipo.
       out.reply = copy.paymentAdvisor('group');
       out.stage = intent === 'enroll' ? 'inscripcion' : null;
-      out.handoff = true;
-      out.reason = 'Quiere inscribir o pagar por varias personas: lo atiende una persona del equipo.';
+      out.task = { kind: 'group' };
+      out.reason = 'Quiere inscribir o pagar por varias personas: aviso por dentro al equipo para armar sus lugares.';
       out.sources.push(catalogueSource);
     } else if (intent === 'enroll' && sales.OTHER_COURSE.test(said)) {
       // «Quiero inscribirme a otro curso también»: no es este curso; los cursos de la marca y una persona para inscribirse.
@@ -1854,12 +1856,12 @@ export function createReplies({
       // Oportunidad ganada sin inscripción viva, o una inscripción dada de baja: no se dice «activa» ni se intenta un
       // pedido que fallaría; lo revisa una persona.
       out.reply = copy.enrollmentCheck(ctx);
-      out.handoff = true;
+      out.task = { kind: 'confirm', what: 'el estado de su inscripción' };
       out.sources.push(catalogueSource);
       out.reason =
         'Pide inscribirse con la oportunidad ganada o una inscripción dada de baja, sin inscripción activa: lo revisa una persona.';
     } else if (payKind === 'paid') {
-      // Quien avisa que YA pagó no pregunta cómo pagar: se le agradece, se le dice el estado de su pedido y pasa a una persona, que es quien valida.
+      // Quien avisa que YA pagó no pregunta cómo pagar: se le agradece, se le dice el estado de su pedido y al equipo le llega la tarea de validarlo por dentro.
       // Nunca se confirma un pago desde aquí.
       const open = payments?.openOrder(c.id);
       const order = open || (c.id !== 'simulacion' && lastOrder(c));
@@ -1868,7 +1870,7 @@ export function createReplies({
           db.prepare("SELECT 1 FROM enrollments WHERE order_id=? AND status='enrolled'").get(order.id),
         );
         out.reply = copy.payStatus(active ? 'paid' : 'cancelled', { reference: order.reference, course: course.title });
-        out.handoff = !active;
+        if (!active) out.task = { kind: 'access' };
         out.reason = 'Se consultaron el pago registrado y la inscripción de este pedido.';
       } else {
         out.reply = copy.paidAck({ reference: open?.reference || null, status: open?.status || null });
@@ -1877,14 +1879,15 @@ export function createReplies({
             'Gracias por avisar del abono. ' +
             (open?.status === 'review'
               ? 'Tu comprobante ya está en revisión.'
-              : 'Envíanos el comprobante por este chat.') +
-            ' Contabilidad revisará lo recibido y te confirmará si queda saldo pendiente.';
-        out.handoff = true;
-        out.reason = 'Menciona un pago realizado: lo valida una persona.';
+              : 'Mándame tu comprobante por este chat.') +
+            ' Reviso lo recibido y te confirmo por aquí si queda saldo pendiente.';
+        out.task = { kind: 'pay' };
+        out.reason =
+          'Menciona un pago realizado: la IA lo acusa y al equipo le llega un aviso por dentro para validarlo.';
       }
       out.skillDecision = skillTrace(
         'revision_de_pago',
-        out.handoff ? 'derivar' : 'responder',
+        out.handoff || out.task ? 'derivar' : 'responder',
         order?.status || 'sin_pedido',
       );
     } else if (payKind === 'status') {
@@ -1907,16 +1910,16 @@ export function createReplies({
         course: v?.courseTitle || course.title,
         edition: v?.editionName || '',
       });
-      out.handoff =
-        state === 'none' || state === 'review' || state === 'cancelled' || (state === 'pending' && paidClaim);
+      if (state === 'none' || state === 'review' || state === 'cancelled' || (state === 'pending' && paidClaim))
+        out.task = { kind: state === 'cancelled' ? 'access' : 'pay' };
       out.reason =
         'Pregunta por el estado de su pago: ' +
         (state === 'none' ? 'no hay pedido en este chat' : 'el pedido ' + o.reference + ' está «' + o.status + '»') +
-        (out.handoff ? '; lo revisa una persona.' : '.') +
+        (out.task ? '; aviso por dentro al equipo.' : '.') +
         ' Nunca se confirma un pago desde el asistente.';
     } else if (ctx.reason) {
       out.reply = copy.unavailable(ctx.reason);
-      out.handoff = true;
+      out.task = { kind: 'confirm', what: 'otra fecha u otro curso' };
       out.reason = 'La edición no está disponible según el catálogo.';
       out.sources.push(catalogueSource);
     } else if ((offered && several(offered)) || several()) {
@@ -1929,7 +1932,7 @@ export function createReplies({
         out.sources.push(policySource);
         out.reason = 'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso.';
       } else {
-        out.handoff = true;
+        out.task = { kind: 'confirm', what: 'si aplica una tarifa especial' };
         out.reply = askDiscount;
         out.reason = 'Tarifa por perfil sin una política aprobada inequívoca y sin importes.';
       }
@@ -1937,14 +1940,14 @@ export function createReplies({
       // Inscribir a varias personas: cada quien necesita su lugar; lo arma una persona del equipo.
       out.reply = copy.paymentAdvisor('group');
       out.stage = 'inscripcion';
-      out.handoff = true;
-      out.reason = 'Quiere inscribir a varias personas: lo atiende una persona del equipo.';
+      out.task = { kind: 'group' };
+      out.reason = 'Quiere inscribir a varias personas: aviso por dentro al equipo para armar sus lugares.';
       out.sources.push(catalogueSource);
     } else if (intent === 'enroll') {
       const open = payments?.openOrder(c.id);
       if (open && payments.orderQuoteProblem(c, open)) {
-        out.handoff = true;
-        out.reply = 'Un asesor revisará el importe acordado antes de enviarte el cobro.';
+        out.task = { kind: 'confirm', what: 'el importe acordado' };
+        out.reply = 'Déjame revisar el importe acordado antes de enviarte el cobro; te escribo por aquí.';
         out.reason = 'El pedido vigente no respeta la tarifa acordada en el chat.';
       } else if (open) {
         out.reply = copy.orderReminder(open.reference) + payments.linkMessage(open);
@@ -1959,10 +1962,16 @@ export function createReplies({
           'Solicitud de inscripción con venta activa: se genera un pedido con enlace de pago simulado; un comprobante siempre lo valida una persona.';
         out.sources.push(catalogueSource);
       } else {
-        out.reply = copy.enrollWithAdvisor(ctx, user?.name);
+        out.paymentImageFileId = paymentImageOf(c.brand_id);
+        out.reply = copy.enrollWithAdvisor(ctx, user?.name, { image: Boolean(out.paymentImageFileId) });
         out.stage = 'inscripcion';
-        out.handoff = true;
-        out.reason = 'Solicitud de inscripción: avanza la etapa y pasa a una persona; nunca se confirma sola.';
+        out.task = { kind: 'order' };
+        out.reason =
+          'Solicitud de inscripción sin cobro automático: ' +
+          (out.paymentImageFileId
+            ? 'se le mandan los datos para pagar (imagen) y'
+            : 'se le dice que llegan los datos para pagar y') +
+          ' al equipo le llega un aviso por dentro; nunca se confirma sola.';
         out.sources.push(catalogueSource);
       }
     } else if (intent === 'payment') {
@@ -1972,12 +1981,12 @@ export function createReplies({
         const open = payments?.openOrder(c.id);
         if (followup === 'payment' && bought) {
           out.reply =
-            'Voy a pedirle al equipo que revise el estado de tu inscripción antes de enviarte un enlace de pago.';
-          out.handoff = true;
+            'Déjame revisar el estado de tu inscripción antes de enviarte un enlace de pago; te escribo por aquí.';
+          out.task = { kind: 'confirm', what: 'el estado de su inscripción' };
           out.reason = 'Pidió un enlace de pago con inscripción activa o pago en revisión o confirmado.';
         } else if (open && payments.orderQuoteProblem(c, open)) {
-          out.handoff = true;
-          out.reply = 'Un asesor revisará el importe acordado antes de enviarte el cobro.';
+          out.task = { kind: 'confirm', what: 'el importe acordado' };
+          out.reply = 'Déjame revisar el importe acordado antes de enviarte el cobro; te escribo por aquí.';
           out.reason = 'El pedido vigente no respeta la tarifa acordada en el chat.';
         } else {
           out.reply = open ? copy.orderReminder(open.reference) + payments.linkMessage(open) : copy.payUntil({ ctx });
@@ -1988,11 +1997,12 @@ export function createReplies({
       } else if (payKind === 'broken' || payKind === 'missing') {
         // «el link para pagar no abre», «nunca me llegó el comprobante»: una persona lo revisa (sin decir que se revisa un pago)
         out.reply = payKind === 'broken' ? copy.payLinkProblem(user?.name) : copy.notArrived(user?.name);
-        out.handoff = true;
+        out.task =
+          payKind === 'broken' ? { kind: 'confirm', what: 'su enlace de pago, que no le abre' } : { kind: 'access' };
         out.reason =
           payKind === 'broken'
-            ? 'El enlace de pago no le funciona: lo revisa una persona.'
-            : 'Algo no le llegó: lo revisa una persona.';
+            ? 'El enlace de pago no le funciona: aviso por dentro al equipo.'
+            : 'Algo no le llegó: aviso por dentro al equipo.';
       } else if (payKind === 'later') {
         const o = payments?.openOrder(c.id);
         out.reply = copy.payLater(user?.name, {
@@ -2045,8 +2055,22 @@ export function createReplies({
           out.reply =
             (classifyAll(trigger.text).includes('price') ? copy.priceBody(ctx) + '\n\n' : '') +
             (methods ? methods.answer + '\n\n' : '') +
-            copy.paymentAdvisor(payKind);
-          out.handoff = true;
+            copy.paymentAdvisor(payKind, { image: payKind === 'account' && Boolean(paymentImageOf(c.brand_id)) });
+          // Los datos para depositar: si la marca tiene su imagen «Datos de pago», se manda y ya; si no, el equipo los manda.
+          if (payKind === 'account' && paymentImageOf(c.brand_id)) out.paymentImageFileId = paymentImageOf(c.brand_id);
+          else
+            out.task =
+              payKind === 'group'
+                ? { kind: 'group' }
+                : {
+                    kind: 'confirm',
+                    what:
+                      {
+                        invoice: 'lo de su factura',
+                        installments: 'si puede pagar en partes o a meses',
+                        account: 'los datos para pagar',
+                      }[payKind] || 'una duda de pago',
+                  };
           out.reason =
             ({
               invoice: 'Pide factura',
@@ -2054,24 +2078,26 @@ export function createReplies({
               group: 'Quiere pagar por varias personas',
               account: 'Pide los datos de la cuenta',
             }[payKind] || 'Consulta de pago') +
-            ' y no hay una respuesta aprobada que lo conteste: lo atiende una persona (no se inventa).';
+            (out.task
+              ? ' y no hay una respuesta aprobada que lo conteste: la IA dice que lo confirma y al equipo le llega un aviso por dentro (no se inventa).'
+              : ': se le manda la imagen «Datos de pago» de la marca.');
         }
       } else {
         if (!fromKnowledge(0.6)) {
           if (opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled)
             out.reply = copy.paymentMethods(ctx);
           else {
-            out.reply = copy.paymentWithAdvisor;
-            out.handoff = true;
+            out.reply = copy.paymentWithAdvisor({ image: Boolean(paymentImageOf(c.brand_id)) });
+            if (!paymentImageOf(c.brand_id)) out.task = { kind: 'confirm', what: 'los datos para pagar' };
           }
         }
         // «¿Cómo pago?» / «¿dónde deposito?»: si la marca subió su imagen «Datos de pago» (Modo real), acompaña la respuesta
-        // (venga del conocimiento aprobado o del texto fijo). No cuando pasa a una persona: ahí el texto dice que ella los da.
-        if (!out.handoff) out.paymentImageFileId = paymentImageOf(c.brand_id);
+        // (venga del conocimiento aprobado o del texto fijo).
+        out.paymentImageFileId = paymentImageOf(c.brand_id);
         out.reason =
           (out.reason ? out.reason + ' ' : '') +
-          (out.handoff
-            ? 'Consulta de pago sin respuesta aprobada ni venta activa: la atiende una persona.'
+          (out.task
+            ? 'Consulta de pago sin respuesta aprobada, venta activa ni imagen «Datos de pago»: aviso por dentro al equipo.'
             : 'Información general de pago.');
       }
     } else if (
@@ -2084,8 +2110,9 @@ export function createReplies({
       out.stage = 'interesado';
       if (sales.GROUP.test(said) || /\bsomos\b/.test(said)) {
         out.reply = copy.paymentAdvisor('discount');
-        out.handoff = true;
-        out.reason = 'Pide descuento para un grupo y el catálogo no tiene promoción vigente: lo atiende una persona.';
+        out.task = { kind: 'confirm', what: 'si hay precio para grupo' };
+        out.reason =
+          'Pide descuento para un grupo y el catálogo no tiene promoción vigente: la IA dice que lo revisa y avisa por dentro al equipo.';
       } else {
         out.prepared = catalogue.prepare(c, { kind: 'price' });
         // sin «escribe Quiero inscribirme» a quien ya pagó; y si la marca tiene cupones que el cliente puede escribir en la
@@ -2120,11 +2147,11 @@ export function createReplies({
       sales.NOTIFY.test(said) &&
       /\b(siguiente|proxima|otra|vuelv\w*|abrir|abran)\b/.test(said)
     ) {
-      // «Avísame de la siguiente»: el asistente no puede prometer avisar solo; se lo pide al equipo.
+      // «Avísame de la siguiente»: se le anota y al equipo le llega la tarea de avisarle (el asistente no abre fechas solo).
       out.reply = copy.notifyNext(ctx, user?.name);
-      out.handoff = true;
+      out.task = { kind: 'notify' };
       out.sources.push(catalogueSource);
-      out.reason = 'Pide que le avisen de la siguiente fecha: se le pasa al equipo.';
+      out.reason = 'Pide que le avisen de la siguiente fecha: se le anota y al equipo le llega la tarea por dentro.';
     } else if (
       intent === 'schedule' &&
       sales.DEADLINE.test(said) &&
@@ -2194,10 +2221,10 @@ export function createReplies({
       }
     } else if (intent === 'duration' && classDuration) {
       out.reply = classDuration.reply;
-      out.handoff = classDuration.handoff;
+      if (classDuration.task) out.task = classDuration.task;
       out.skillDecision = classDuration.trace;
-      if (!out.handoff) out.sources.push(classSource);
-      if (!out.handoff && durationKnown) {
+      if (!out.task) out.sources.push(classSource);
+      if (!out.task && durationKnown) {
         out.prepared = catalogue.prepare(c, { kind: 'schedule', flyer: withFlyer() });
         withSteps('Precio', 'Temario');
         if (classDuration.entry) {
@@ -2205,8 +2232,8 @@ export function createReplies({
           out.sources.push(catalogueSource);
         }
       }
-      out.reason = out.handoff
-        ? 'Falta una duración inequívoca por clase.'
+      out.reason = out.task
+        ? 'Falta una duración inequívoca por clase: aviso por dentro al equipo.'
         : classDuration.entry
           ? 'Duración por clase del conocimiento aprobado.'
           : 'Duración de cada clase según las sesiones de la edición.';
@@ -2316,7 +2343,7 @@ export function createReplies({
       out.reason =
         'Busca trabajo o colaborar, no un curso: se le dice con amabilidad que este chat es de inscripciones.';
     } else if (intent === 'help') {
-      options(copy.help(ctx), WITH_HUMAN);
+      options(copy.help(ctx), SELL);
       out.reason =
         'Llamó la atención o dijo que no entendió: se le ofrecen las opciones; no cuenta como pregunta sin respuesta.';
     } else if (intent === 'menu') {
@@ -2334,8 +2361,8 @@ export function createReplies({
       out.noFlow = true;
       out.reason = 'Puede estar preguntando quién responde o solicitando atención humana. Se confirma antes del pase.';
     } else if (intent === 'identity') {
-      options(copy.identity(ctx), WITH_HUMAN);
-      out.reason = 'Preguntó con quién habla: se le dice que es el asistente automático y cómo pedir una persona.';
+      options(copy.identity(ctx), SELL);
+      out.reason = 'Preguntó con quién habla: se le dice que es el asistente automático y en qué le ayuda.';
     } else if (intent === 'seats') {
       // Sin lugares disponibles anotados pero con el tamaño del grupo: «el grupo es de 40 lugares, cupo limitado».
       const e = ctx.edition;
@@ -2376,7 +2403,7 @@ export function createReplies({
         out.reason =
           'Le parece caro: precio vigente del catálogo y lo que incluye (sesiones, modalidad y fechas)' +
           (inst ? ', con la respuesta aprobada de pago en partes «' + inst.question + '»' : '') +
-          ' y la opción de hablar con una persona; no se ofrecen descuentos.';
+          ' y la invitación a inscribirse; no se ofrecen descuentos.';
       }
     } else if (fromKnowledge(0.5, null, { deferWeak: true })) {
       // «¿A qué hora son las clases? ¿Y si no puedo entrar a una?»: la situación la contesta el conocimiento, pero la otra
@@ -2450,7 +2477,7 @@ export function createReplies({
       }
       out.reply = copy.fallback(ctx);
       if (!flow) {
-        out.buttons = WITH_HUMAN;
+        out.buttons = SELL;
         out.keepButtons = true;
       }
       out.reason =
@@ -2501,7 +2528,7 @@ export function createReplies({
       //  3) si después de eso tampoco hay respuesta, entonces sí se pasa. Si la IA contesta bien, nada de esto se aplica (commit()).
       // Con una respuesta aprobada de respaldo (weak) no es una pregunta sin respuesta.
       const streak = unknownStreak(c.id) + 1,
-        level = weak ? null : streak > s.max_unknown ? 'escalate' : streak === s.max_unknown ? 'offer' : 'options';
+        level = weak ? null : streak >= s.max_unknown ? 'offer' : 'options';
       out.miss = level;
       out.ifAnswered = level
         ? {
@@ -2510,30 +2537,22 @@ export function createReplies({
             flow: fresh ? out.flow || null : null,
           }
         : null;
+      // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): al llegar al máximo de la marca no se ofrece ni se pasa a una
+      // persona; se le pide decirlo con otras palabras, con opciones para tocar, y al equipo le llega un aviso por dentro.
       if (level === 'offer') {
-        out.reply = copy.offerHuman;
+        out.reply = copy.stuck(ctx);
         out.prepared = null;
-        out.buttons = OFFER_BUTTONS;
+        out.buttons = SELL;
         out.keepButtons = true;
         out.flow = null;
-        out.sources = [{ type: 'template', kind: 'offer_human' }];
+        out.task = { kind: 'stuck' };
+        out.sources = [{ type: 'template', kind: 'stuck' }];
         out.reason +=
           ' Van ' +
           streak +
           ' respuestas seguidas sin contestar (máximo de la marca: ' +
           s.max_unknown +
-          '): antes de pasar a una persona se le pregunta si la quiere.';
-      } else if (level === 'escalate') {
-        out.handoff = true;
-        out.reply = copy.escalate;
-        out.prepared = null;
-        out.buttons = null;
-        out.keepButtons = false;
-        out.flow = null;
-        out.reason +=
-          ' Se superó el máximo de respuestas sin contestar (' +
-          s.max_unknown +
-          ') después de ofrecerle una persona: se escala.';
+          '): se le pide decirlo con otras palabras y al equipo le llega un aviso por dentro.';
       }
     }
     // Dos preguntas en un mensaje y una no es del catálogo («¿qué incluye el curso? ¿dan material?»): la del catálogo ya se
@@ -2541,6 +2560,7 @@ export function createReplies({
     if (
       out.reply &&
       !out.handoff &&
+      !out.task &&
       !out.order &&
       !out.needsProvider &&
       !out.miss &&
@@ -2591,7 +2611,7 @@ export function createReplies({
     )
       out.needsReader = true;
     const flowStep = o => {
-      if (!flow || o.miss === 'offer' || o.noFlow) return; // la propuesta de pasar con una persona lleva sus propios botones y no mueve el recorrido
+      if (!flow || o.miss === 'offer' || o.noFlow) return; // «dímelo con otras palabras» lleva sus propios botones y no mueve el recorrido
       if (o.handoff || forced === 'enroll' || forced === 'human' || intent === 'opt_out') {
         o.flow = { end: true };
         o.buttons = null;
@@ -2605,7 +2625,7 @@ export function createReplies({
       else if (o.flow && !pressed) o.reason += ' Flujo de bienvenida de la marca.';
       else if (!o.flow && !pressed && flows.running(c.id)) o.flow = { miss: true }; // escribió otra cosa: contesta el motor; el menú vale una vez más
     };
-    // Lo que acompaña a la respuesta si la IA sí contesta: sin propuesta de asesor, sin pase a una persona y sin botones de «no la tengo».
+    // Lo que acompaña a la respuesta si la IA sí contesta: sin «dímelo con otras palabras», sin aviso al equipo y sin botones de «no la tengo».
     if (out.miss) {
       if (out.needsProvider) {
         const a = { ...out.ifAnswered, handoff: false, order: false, reason: '' };
@@ -2630,6 +2650,7 @@ export function createReplies({
       out.reply &&
       !endsAsking(out.reply) &&
       !out.handoff &&
+      !out.task &&
       !out.miss &&
       !out.order &&
       !out.needsProvider &&
@@ -3030,13 +3051,15 @@ export function createReplies({
     if (db.prepare('SELECT id FROM messages WHERE client_ref=?').get(ref))
       return { action: 'skipped', reason: 'Ya existía una respuesta para este mensaje.' };
     // El curso elegido o cambiado se guarda antes de responder: el mensaje, la etapa y un pedido ya pertenecen al curso nuevo.
-    // Si ya no se puede (otra conversación abierta de ese curso, o el curso dejó de estar disponible), la persona no se queda sin respuesta: pasa a un asesor.
+    // Si ya no se puede (otra conversación abierta de ese curso, o el curso dejó de estar disponible), la persona no se queda sin respuesta:
+    // se le pide un momento y al equipo le llega un aviso por dentro (nunca «te paso con un asesor»).
     if (p.move && !crm.moveConversation(c, p.move.courseId, p.move.editionId, { placeholder: p.move.placeholder })) {
       p = {
         ...p,
         move: null,
-        handoff: true,
-        reply: copy.escalate,
+        handoff: false,
+        task: { kind: 'confirm', what: 'el curso que eligió' },
+        reply: copy.oneMoment,
         prepared: null,
         buttons: null,
         keepButtons: false,
@@ -3046,7 +3069,7 @@ export function createReplies({
         ifAnswered: null,
         skillDecision: null,
         sources: [],
-        reason: p.reason + ' No se pudo pasar la conversación a ese curso: pasa a una persona.',
+        reason: p.reason + ' No se pudo pasar la conversación a ese curso: aviso por dentro al equipo.',
       };
       draft = null;
     }
@@ -3056,6 +3079,7 @@ export function createReplies({
       model = p.reading?.model || null, // la IA leyó el mensaje (reread); si además redacta, manda el modelo del borrador
       reason = p.reason,
       handoff = p.handoff,
+      task = p.task || null,
       buttons = p.buttons,
       keepButtons = p.keepButtons,
       move = p.flow;
@@ -3068,10 +3092,11 @@ export function createReplies({
         reply = v.text;
         if (p.ifAnswered) {
           handoff = false;
+          if (task?.kind === 'stuck') task = null;
           buttons = p.ifAnswered.buttons;
           keepButtons = p.ifAnswered.keepButtons;
           move = p.ifAnswered.flow;
-          sources = sources.filter(s => s.kind !== 'offer_human');
+          sources = sources.filter(s => s.kind !== 'stuck');
         }
         // Lo que se aprende lleva la pregunta bien escrita (la que leyó la IA), no la versión con faltas de dedo.
         if (provider.name === 'claude')
@@ -3143,12 +3168,14 @@ export function createReplies({
         db.exec('RELEASE reply_order');
         orderFailed = true;
         reply = forBrand(db, c.brand_id, copy.orderFailed);
-        handoff = true;
+        task = { kind: 'order' };
         buttons = null;
         keepButtons = false;
         move = null;
         reason +=
-          ' No se pudo crear el pedido (' + String(error?.message || '').slice(0, 120) + '): pasa a una persona.';
+          ' No se pudo crear el pedido (' +
+          String(error?.message || '').slice(0, 120) +
+          '): aviso por dentro al equipo.';
       }
     }
     const messageId = insertMessage(
@@ -3190,9 +3217,12 @@ export function createReplies({
       }
     }
     if (handoff) escalate(c, trigger);
-    else if (p.hot && !orderFailed) {
-      const name = db.prepare('SELECT name FROM users WHERE id=?').get(c.customer_id)?.name;
-      operations.alertHot?.(c, p.hot, copy.firstName(name) || name);
+    else if ((p.hot && !orderFailed) || task) {
+      const name = db.prepare('SELECT name FROM users WHERE id=?').get(c.customer_id)?.name,
+        first = copy.firstName(name) || name;
+      if (p.hot && !orderFailed) operations.alertHot?.(c, p.hot, first);
+      // La IA sigue atendiendo; al equipo le llega la tarea por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md).
+      if (task) operations.alertTask?.(c, task, first);
     }
     return { action: handoff ? 'escalated' : 'replied', messageId, reply, reason };
   }
@@ -3347,11 +3377,12 @@ export function createReplies({
       reply,
       providerSkipped: (wantsProvider || Boolean(p.needsReader)) && useProvider === false, // también si la IA habría LEÍDO el mensaje
       handoff: answered ? false : p.handoff,
+      task: answered && p.task?.kind === 'stuck' ? null : p.task || null, // el aviso por dentro que recibiría el equipo
       buttons: (answered ? p.ifAnswered.buttons : p.buttons) || null,
       paymentImageFileId: p.paymentImageFileId || null, // la imagen «Datos de pago» que acompañaría la respuesta
       stage: p.stage,
       sources: [
-        ...p.sources.filter(s => !answered || s.kind !== 'offer_human'),
+        ...p.sources.filter(s => !answered || (s.kind !== 'offer_human' && s.kind !== 'stuck')),
         ...(v?.ok ? v.usedIds : []).map(id => ({ type: 'knowledge', id })),
       ],
       reason: draft
@@ -3395,7 +3426,7 @@ export function createReplies({
         `SELECT r.brand_id,r.conversation_id,r.created_at,r.sources,r.skill_decision,m.text
          FROM reply_log r JOIN messages m ON m.id=r.trigger_message_id
          WHERE r.brand_id IN (${ids.map(() => '?').join(',')}) AND r.created_at>=?
-           AND (r.intent='unknown' OR (r.action='escalated' AND json_extract(r.skill_decision,'$.skill')='tarifa_por_perfil'
+           AND (r.intent='unknown' OR (json_extract(r.skill_decision,'$.outcome')='derivar' AND json_extract(r.skill_decision,'$.skill')='tarifa_por_perfil'
               AND json_extract(r.skill_decision,'$.reason') IN ('falta_politica','politicas_distintas','contenido_sin_validar')))
          ORDER BY r.created_at DESC LIMIT 600`,
       )

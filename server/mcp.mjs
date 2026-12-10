@@ -1181,7 +1181,7 @@ export function createMcp({
         cursoId,
         respuesta: result.reply,
         intencion: result.intent,
-        derivaAlEquipo: result.handoff,
+        derivaAlEquipo: Boolean(result.handoff || result.task), // pase pedido por el cliente o aviso por dentro al equipo
         proveedorOmitido: result.providerSkipped,
       };
     },

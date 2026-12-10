@@ -1151,7 +1151,10 @@ test('«¿Qué curso te interesa?» con un pedido vigente: no cambia de curso y 
   assert.match(L.outgoing(ana.conv).at(-1).text, /¿Sobre qué curso te gustaría información\?/);
   await ana.say('el de nutrición');
   const texts = L.outgoing(ana.conv).map(m => m.text);
-  assert.match(texts.at(-2), /^Tienes un pedido pendiente de .*Para cambiarte a .*escribe «asesor»/);
+  assert.match(
+    texts.at(-2),
+    /^Tienes un pedido pendiente de .*Para cambiarte a .*déjame revisarlo y te escribo por aquí/,
+  );
   assert.equal(texts.at(-1), 'Seguimos con tu pedido.');
   assert.equal(L.conversation(ana.conv).course_id, 'aves', 'el curso no cambió');
   assert.equal(L.session(ana.conv).outcome, 'completed');

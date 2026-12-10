@@ -427,14 +427,14 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
   assert.match(order.text, /Pedido TC-/);
   const blocked = await say('5215511110001', 'mejor el curso de aves');
   assert.equal(blocked.conv.course_id, otro.id);
-  assert.match(blocked.text, /Tienes un pedido pendiente de .* escribe «asesor»/);
+  assert.match(blocked.text, /Tienes un pedido pendiente de .* déjame revisarlo y te escribo por aquí/);
   // un número después de ese aviso no elige nada (no se le mostró ninguna lista)
   const stray = await say('5215511110001', String(pos(aves)));
   assert.equal(stray.conv.course_id, otro.id);
-  // avisar de un pago nombrando otro curso sigue pasando a una persona, como siempre
+  // avisar de un pago nombrando otro curso: la IA lo acusa y al equipo le llega la tarea por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const paid = await say('5215511110001', 'ya pagué, el de aves');
   assert.equal(paid.log.intent, 'payment');
-  assert.equal(paid.log.action, 'escalated');
+  assert.equal(paid.log.action, 'replied');
   assert.equal(paid.conv.course_id, otro.id);
 
   // 4) llega por un anuncio que nombra el curso: empieza en ese curso, sin preguntar
@@ -509,7 +509,8 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
   assert.deepEqual(interests(c2.conv.id), ['aves']);
   st = await call('/api/whatsapp', admin.cookie);
   assert.equal(st.ads.find(x => x.adId === '120210000000777').hits, 2);
-  // 5) sin curso todavía: pedir una persona sigue su camino; dos intentos fallidos y a la tercera pasa a una persona
+  // 5) sin curso todavía: pedir una persona sigue su camino; los intentos fallidos vuelven a preguntar (nunca pasa a una
+  // persona) y al equipo le llega un aviso por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const e = await say('5215511110005', 'quiero hablar con un asesor');
   assert.equal(e.log.intent, 'human');
   assert.equal(e.log.action, 'escalated');
@@ -517,10 +518,11 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
   assert.equal(f.log.intent, 'choose_course');
   const f2 = await say('5215511110006', 'el que sea');
   assert.equal(f2.log.action, 'replied');
-  assert.match(f2.text, /escribe «asesor»/);
+  assert.doesNotMatch(f2.text, /asesor|una persona/);
   const f3 = await say('5215511110006', 'no sé cuál');
-  assert.equal(f3.log.action, 'escalated');
-  assert.deepEqual([f3.conv.bot_enabled, f3.conv.status], [0, 'waiting']);
+  assert.equal(f3.log.action, 'replied');
+  assert.match(f3.text, /necesito saber qué curso te interesa/);
+  assert.deepEqual([f3.conv.bot_enabled, f3.conv.status], [1, 'open']);
   // elegir por nombre en el primer mensaje
   const g = await say('5215511110007', 'Hola, me interesa el curso de aves');
   assert.equal(g.conv.course_id, 'aves');

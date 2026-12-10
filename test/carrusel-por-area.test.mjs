@@ -212,9 +212,6 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
     .prepare("SELECT id,title FROM courses WHERE brand_id='globalvet' AND active=1 ORDER BY title")
     .all();
   assert.ok(courses.length >= 2, 'la marca de prueba tiene varios cursos');
-  const aves = courses.find(k => k.id === 'aves'),
-    otro = courses.find(k => k.id !== 'aves'),
-    pos = k => courses.indexOf(k) + 1;
   // una persona escribe por WhatsApp (webhook firmado, como lo manda Meta); devuelve la decisión del asistente, su respuesta y la conversación
   let wid = 0;
   const say = async (wa, text, { referral, to = NUMBER, tap = null } = {}) => {
@@ -468,14 +465,17 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   const f = await say(wc, line.split('.')[0]);
   assert.equal(f.conv.course_id, 'lab2');
 
-  // 6) algo que no es un área: vuelve a preguntar el área; la segunda vez pasa a una persona
+  // 6) algo que no es un área: vuelve a preguntar el área; la segunda vez también (nunca pasa a una persona) y al
+  // equipo le llega un aviso por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const wd = '5215522220004';
   await say(wd, 'Hola');
   const g = await say(wd, 'no sé');
   assert.equal(g.log.intent, 'choose_area');
   assert.match(g.text, /necesito saber qué área te interesa/);
   const h = await say(wd, 'mmm');
-  assert.equal(h.log.action, 'escalated');
+  assert.equal(h.log.action, 'replied');
+  assert.equal(h.log.intent, 'choose_area');
+  assert.doesNotMatch(h.text, /asesor|una persona/);
   // equivocarse una vez y después elegir bien el área no pasa a una persona
   const wg = '5215522220007';
   await say(wg, 'Hola');

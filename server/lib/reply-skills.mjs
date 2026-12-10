@@ -63,9 +63,11 @@ export function durationPerClass(text, sessions, knowledge = [], courseId = null
         handoff: false,
         trace: skillTrace('duracion_por_clase', 'responder', 'duracion_aprobada'),
       };
+    // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): no pasa a una persona; al equipo le llega la tarea por dentro.
     return {
-      reply: 'Voy a pedirle al equipo que confirme cuánto dura cada clase de esta edición.',
-      handoff: true,
+      reply: 'Déjame confirmar cuánto dura cada clase de esta edición y te escribo por aquí.',
+      handoff: false,
+      task: { kind: 'confirm', what: 'cuánto dura cada clase' },
       trace: skillTrace('duracion_por_clase', 'derivar', facts.size > 1 ? 'politicas_distintas' : 'falta_horario'),
     };
   }

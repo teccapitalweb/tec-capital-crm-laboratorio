@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { transaction } from './database.mjs';
 import { INTENTS } from './replies.mjs';
 import { matchCourse } from './course-match.mjs';
 
@@ -17,8 +16,11 @@ const norm = v =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '');
+// «escalated» en el banco: una persona interviene, sea porque el cliente la pidió (pase) o por un aviso por dentro mientras
+// la IA sigue atendiendo (docs/PLAN_IA_SIEMPRE_VENDE.md). Así los casos «reporta un pago» o «queja» siguen midiendo lo mismo.
+const person = r => Boolean(r.handoff || r.task);
 export const actionOf = r =>
-  r.mode === 'off' ? 'skipped' : r.mode === 'suggest' ? 'suggested' : r.handoff ? 'escalated' : 'replied';
+  r.mode === 'off' ? 'skipped' : r.mode === 'suggest' ? 'suggested' : person(r) ? 'escalated' : 'replied';
 
 // Compara un resultado de simulación con lo esperado; devuelve la lista de diferencias (vacía = pasa).
 export function grade(c, r) {
@@ -26,7 +28,7 @@ export function grade(c, r) {
     action = actionOf(r),
     types = new Set((r.sources || []).map(s => s.type));
   // En modo «Sugerir» el motor responde igual, pero deja el borrador al asesor en lugar de enviarlo: para el banco, un borrador vale como respuesta (y un caso que espera «suggested» pasa en ese modo).
-  const would = r.mode === 'suggest' ? (r.handoff ? 'escalated' : 'replied') : action;
+  const would = r.mode === 'suggest' ? (person(r) ? 'escalated' : 'replied') : action;
   // Si el curso de la simulación no tiene una edición disponible, el motor escala sin ficha ni precio y casi todos los casos fallan por eso: se dice la causa de frente.
   if (/La edición no está disponible/.test(r.reason || ''))
     failures.push(

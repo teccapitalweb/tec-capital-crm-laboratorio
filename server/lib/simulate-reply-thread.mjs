@@ -207,7 +207,9 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
         intencion = p.intent;
         // El simulador no consulta a la IA: se dice cuando en el chat real la IA leería antes el mensaje.
         motivo = p.reason + (p.needsReader ? ' En el chat real, antes de esta respuesta la IA leería el mensaje.' : '');
-        derivaAlEquipo = Boolean(p.handoff);
+        // El equipo interviene si el cliente pidió una persona o por un aviso por dentro mientras la IA sigue atendiendo
+        // (docs/PLAN_IA_SIEMPRE_VENDE.md).
+        derivaAlEquipo = Boolean(p.handoff || p.task);
         solicitariaPedido = Boolean(p.order);
         if (p.needsProvider) estado = 'requiere_ia';
         else {
@@ -232,7 +234,7 @@ export function simulateReplyThread({ db, catalogue, plan, flows, quoteProblem }
             JSON.stringify(p.skillDecision || null),
           );
           if (p.flow) flows?.apply(id, p.flow);
-          if (p.handoff) {
+          if (p.handoff || p.task) {
             estado = 'esperando_asesor';
             esperaTarifa = Boolean(conversationQuote(db, current.get(id))?.needsTotal);
           } else if (p.order) estado = 'pedido_simulado';

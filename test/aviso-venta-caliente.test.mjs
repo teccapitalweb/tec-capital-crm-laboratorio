@@ -88,10 +88,11 @@ test('aviso de venta caliente al vendedor', async t => {
     return { conv, reply: reply.text, cookie };
   };
 
-  // ---- «está caro» en horario y con alguien disponible: aviso al equipo y el cliente sabe que ya se avisó
+  // ---- «está caro» en horario y con alguien disponible: aviso al equipo por dentro; al cliente la IA le sigue vendiendo
+  // sin decirle que viene una persona (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const caro = await chat('Está muy caro, ¿no tienen descuento?');
-  assert.match(caro.reply, /ya le avisé a una persona del equipo/, caro.reply);
-  assert.doesNotMatch(caro.reply, /escribe «asesor»/, caro.reply);
+  assert.match(caro.reply, /Si quieres asegurar tu lugar a este precio/, caro.reply);
+  assert.doesNotMatch(caro.reply, /asesor|una persona|le avisé/, caro.reply);
   const first = hot();
   assert.equal(first.length, 1);
   assert.equal(first[0].user_id, adminId);
@@ -161,14 +162,14 @@ test('aviso de venta caliente al vendedor', async t => {
     "INSERT INTO preferences(user_id,availability) VALUES(?,'away') ON CONFLICT(user_id) DO UPDATE SET availability='away'",
   ).run(adminId);
   const away = await chat('Está muy caro');
-  assert.match(away.reply, /escribe «asesor» y le aviso/, away.reply);
+  assert.match(away.reply, /Si quieres asegurar tu lugar a este precio/, away.reply);
   assert.ok(!hot().some(x => x.conversation_id === away.conv.id));
   db.prepare("UPDATE preferences SET availability='available' WHERE user_id=?").run(adminId);
 
   // ---- fuera de horario: como antes
   hours(false);
   const night = await chat('Está muy caro');
-  assert.match(night.reply, /escribe «asesor» y le aviso/, night.reply);
+  assert.match(night.reply, /Si quieres asegurar tu lugar a este precio/, night.reply);
   assert.ok(!hot().some(x => x.conversation_id === night.conv.id));
   hours(true);
 

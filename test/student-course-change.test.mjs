@@ -93,15 +93,21 @@ test('WhatsApp con pagos automáticos: el cambio de curso requiere una nueva cot
     const base = '/api/conversations/' + cid;
     const response = await say(from, change);
     assert.equal(response.conversation_id, cid);
-    assert.equal(response.action, 'escalated');
+    // la IA sigue atendiendo y al equipo le llega la tarea de confirmar el precio por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
+    assert.equal(response.action, 'replied');
     assert.match(response.reply_text, /Dermatología veterinaria/);
-    assert.match(response.reply_text, /asesor.*confirmará el precio/);
+    assert.match(response.reply_text, /Déjame confirmar tu precio de estudiante/);
+    assert.doesNotMatch(response.reply_text, /asesor/);
     assert.doesNotMatch(response.reply_text, /\$|\?pay=|mándanos tu credencial/i);
     assert.match(response.reason, /Confirmar el precio de estudiante para Dermatología/);
     const state = db.prepare('SELECT course_id,status,bot_enabled FROM conversations WHERE id=?').get(cid);
     assert.equal(state.course_id, 'derma');
-    assert.equal(state.status, 'waiting');
-    assert.equal(state.bot_enabled, 0);
+    assert.equal(state.status, 'open');
+    assert.equal(state.bot_enabled, 1);
+    assert.ok(
+      db.prepare("SELECT 1 FROM notifications WHERE conversation_id=? AND kind='task'").get(cid),
+      'aviso por dentro para confirmar el precio',
+    );
     const followup = 'wamid.' + randomUUID();
     await metaText(lab.origin(), from, followup, '¿Y en cuánto me quedaría? Ya quiero pagar.');
     await until(() => lab.inboxRow(followup)?.state === 'done', 'seguimiento recibido mientras espera al asesor');

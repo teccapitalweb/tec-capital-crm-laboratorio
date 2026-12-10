@@ -134,7 +134,8 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   const sim = async text => (await call('/api/replies/test', admin.cookie, { brandId: 'globalvet', text })).result;
   const route = r => {
     const types = [...new Set(r.sources.map(s => s.type))];
-    return r.handoff && ['human', 'refund', 'payment', 'access'].includes(r.intent)
+    // «per»: algo que hace una persona, sea porque la pidió (pase) o por un aviso por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
+    return (r.handoff || r.task) && ['human', 'refund', 'payment', 'access'].includes(r.intent)
       ? 'per'
       : r.provider.used
         ? 'ia'
@@ -163,11 +164,11 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
     'INSERT INTO knowledge_entries(id,brand_id,topic,question,answer,status,created_at,updated_at) VALUES(?,?,?,?,?,?,1,1)',
   );
   seedPolicy.run('tarifa-estudiante', 'globalvet', 'general', question, policyText, 'draft');
-  assert.equal((await sim(question)).handoff, true, 'un borrador no autoriza la tarifa');
+  assert.ok((await sim(question)).task, 'un borrador no autoriza la tarifa: lo confirma el equipo por dentro');
   const partial = await sim('¿Cuál es el costo para estudiantes y cuándo inicia?');
-  assert.equal(partial.handoff, true);
+  assert.ok(partial.task && !partial.handoff);
   assert.ok(partial.sources.some(s => s.type === 'catalogue'));
-  assert.match(partial.reply, /equipo/);
+  assert.match(partial.reply, /Déjame confirmar si aplica una tarifa especial/);
   assert.doesNotMatch(partial.reply, /apartar tu lugar/);
   assert.deepEqual(partial.context.skillDecision, {
     skill: 'tarifa_por_perfil',
@@ -211,12 +212,12 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.ok(mixedDiscount.sources.some(s => s.type === 'catalogue'));
   const classQuestion = await sim('¿Cuánto dura cada clase?');
   assert.equal(classQuestion.context.skillDecision.skill, 'duracion_por_clase');
-  assert.equal(classQuestion.handoff, classQuestion.context.skillDecision.outcome === 'derivar');
-  assert.equal((await sim('¿Hay descuento de ex alumno?')).handoff, true);
+  assert.equal(Boolean(classQuestion.task), classQuestion.context.skillDecision.outcome === 'derivar');
+  assert.ok((await sim('¿Hay descuento de ex alumno?')).task);
   assert.ok(!(await sim('¿Sirve para estudiantes?')).reply.includes(policyText));
   assert.ok(!(await sim('No soy estudiante, ¿cuánto cuesta el curso?')).reply.includes(policyText));
   seedPolicy.run('otra-politica', 'globalvet', 'general', question, 'No aplica descuento.', 'approved');
-  assert.equal((await sim(question)).handoff, true, 'dos políticas distintas requieren revisión');
+  assert.ok((await sim(question)).task, 'dos políticas distintas requieren revisión del equipo');
   db.prepare("UPDATE knowledge_entries SET status='archived' WHERE id='otra-politica'").run();
   // dos respuestas que antes eran falsas, vistas completas
   const pay = await sim('cuanto tiempo tengo para pagar');
@@ -225,15 +226,16 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.doesNotMatch(who.reason, /Para quién es el curso/);
   const notes = await sim('¿dan apuntes de las clases?');
   assert.equal(notes.stage, null, '«apuntes» no avanza a inscripción');
-  // quien avisa que YA pagó no recibe las formas de pago: se le agradece y pasa a una persona; quien pregunta cómo pagar sí las recibe
+  // quien avisa que YA pagó no recibe las formas de pago: se le agradece y al equipo le llega la tarea de validarlo por dentro
+  // (nunca se confirma un pago desde el asistente); quien pregunta cómo pagar sí las recibe
   const paid = await sim('ya pague ahora que hago');
   assert.equal(paid.intent, 'payment');
-  assert.equal(paid.handoff, true);
-  assert.match(paid.reply, /revisará tu pago/);
-  assert.match(paid.reply, /no confirmamos pagos de forma automática/);
+  assert.equal(paid.task?.kind, 'pay');
+  assert.equal(paid.handoff, false);
+  assert.match(paid.reply, /Lo estoy validando y en cuanto se confirme tu pago/);
   assert.doesNotMatch(paid.reply, /Puedes pagar con|formas de pago/i);
   const deposit = await sim('Ya aboné la mitad');
-  assert.equal(deposit.handoff, true);
+  assert.equal(deposit.task?.kind, 'pay');
   assert.match(deposit.reply, /abono.*saldo pendiente/);
   assert.doesNotMatch((await sim('todavía no aboné')).reply, /Gracias por avisar del abono/);
   const how = await sim('disculpa y cuantos metodos de pago tienen');
@@ -284,8 +286,8 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.equal(person.handoff, true);
   assert.doesNotMatch(person.reason, /Varias preguntas/);
   const paid2 = await sim('ya pagué, y cuándo empieza?');
-  assert.equal(paid2.handoff, true);
-  assert.match(paid2.reply, /revisará tu pago/);
+  assert.equal(paid2.task?.kind, 'pay');
+  assert.match(paid2.reply, /Lo estoy validando/);
   assert.doesNotMatch(paid2.reason, /Varias preguntas/);
 
   // en el chat: lo que redactó la IA se marca aparte de lo que salió por reglas
@@ -347,7 +349,8 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   assert.deepEqual(await seen(admin), [0, 0, 1], 'el equipo ve cuál respuesta redactó la IA');
   assert.deepEqual(await seen(ana), [0, 0, 1], 'y el cliente también');
 
-  // con un pedido vigente, «ya pagué» dice el estado del pedido, no confirma nada y deja el chat con una persona
+  // con un pedido vigente, «ya pagué» dice el estado del pedido, no confirma nada y al equipo le llega la tarea de validarlo
+  // por dentro; la IA sigue atendiendo el chat (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const ps = (await call('/api/payments/settings', admin.cookie)).settings.find(x => x.brand_id === 'globalvet');
   await call('/api/payments/brands/globalvet', admin.cookie, { enabled: true, expectedRevision: ps.revision }, 'PATCH');
   await say('Quiero inscribirme');
@@ -367,11 +370,16 @@ test('reglas de intención: cada frase del banco va a la ruta correcta y las res
   );
   assert.deepEqual(
     { ...db.prepare('SELECT status,bot_enabled FROM conversations WHERE id=?').get(conv) },
-    { status: 'waiting', bot_enabled: 0 },
+    { status: 'open', bot_enabled: 1 },
+  );
+  assert.ok(
+    db
+      .prepare("SELECT 1 FROM notifications WHERE conversation_id=? AND kind='task' AND title LIKE '%ya pagó%'")
+      .get(conv),
+    'aviso por dentro para validar el pago',
   );
   const current = db.prepare('SELECT id FROM orders WHERE conversation_id=?').get(conv);
   await call('/api/payments/orders/' + current.id + '/pay', ana.cookie, { method: 'card' });
-  await call('/api/conversations/' + conv + '/action', admin.cookie, { action: 'automate' });
   await say('Ya pagué');
   const afterPayment = db
     .prepare('SELECT reply_text,skill_decision FROM reply_log WHERE conversation_id=? ORDER BY rowid DESC LIMIT 1')

@@ -251,7 +251,7 @@ test('la IA lee lo que nadie entendió: el motor contesta con el catálogo o el 
   assert.equal(drafts, 0, 'inscribirse no pide redacción: ' + enroll.log.reason);
   assert.match(
     enroll.sent,
-    /completar tu inscripción/,
+    /Anoté tu interés en .+ te mando los datos para pagar/,
     'la misma respuesta que a «Quiero inscribirme»: ' + enroll.sent,
   );
   assert.doesNotMatch(enroll.sent, /no logré darte una buena respuesta|no la tengo a la mano/);

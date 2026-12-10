@@ -72,9 +72,9 @@ test('respuestas flojas de la prueba de GlobalVet', async t => {
   const only = await sim('¿Qué pasa si no puedo entrar a una clase?');
   assert.ok(!only.sources.some(s => s.type === 'catalogue'), 'la situación sola sigue igual');
 
-  // ---- tarjeta o depósito, y en partes: las formas de pago se contestan; lo de partes lo ve una persona
+  // ---- tarjeta o depósito, y en partes: las formas de pago se contestan; lo de partes lo confirma el equipo por dentro
   const pay = await sim('¿Aceptan tarjeta o solo depósito? ¿Puedo pagar en 2 partes?');
-  assert.equal(pay.handoff, true);
+  assert.ok(pay.task && !pay.handoff);
   assert.match(pay.reply, /depósito, transferencia y OXXO/, pay.reply);
   const parts = await sim('¿Puedo pagar en 2 partes?');
   assert.doesNotMatch(parts.reply, /OXXO/, 'sin preguntar las formas de pago no se agregan');

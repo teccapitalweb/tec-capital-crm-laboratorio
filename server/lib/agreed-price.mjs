@@ -116,7 +116,7 @@ export function* conversationQuotes(db, c) {
        UNION ALL
        SELECT m.seq,m.sender_kind,NULL,r.sources FROM reply_log r JOIN messages m ON m.id=r.reply_message_id
        WHERE r.conversation_id=? AND m.conversation_id=r.conversation_id AND m.seq>?
-         AND m.sender_kind='automation' AND r.action='escalated'
+         AND m.sender_kind='automation' AND r.action IN ('replied','escalated')
          AND (r.sources LIKE '%student_document%' OR r.sources LIKE '%student_rate_change%')
        ORDER BY seq`,
     )

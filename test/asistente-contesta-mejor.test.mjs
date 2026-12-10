@@ -71,7 +71,7 @@ test('el asistente contesta mejor las frases de la prueba de GlobalVet', async t
   ]) {
     const r = await sim(text);
     assert.equal(r.intent, 'after_pay', text + ' → ' + r.intent);
-    assert.match(r.reply, /valida tu pago/, r.reply);
+    assert.match(r.reply, /En cuanto se confirma tu pago/, r.reply);
     assert.doesNotMatch(r.reply, /depósito o transferencia/, 'no le contesta cómo pagar');
   }
   assert.equal(
@@ -84,7 +84,7 @@ test('el asistente contesta mejor las frases de la prueba de GlobalVet', async t
   // ---- pagar en partes «la otra semana» no es «pago después»
   const half = await sim('¿puedo pagar la mitad ahorita y la otra mitad la otra semana?');
   assert.doesNotMatch(half.reply, /sin prisa/i, half.reply);
-  assert.equal(half.handoff, true, 'pagar en partes lo ve una persona');
+  assert.ok(half.task && !half.handoff, 'pagar en partes lo confirma el equipo por dentro');
   assert.match((await sim('Te pago la otra semana')).reply, /prisa|listo|cuando/i, '«pago después» sigue igual');
 
   // ---- «no tengo dinero, ¿el próximo mes hay otro?» pregunta por otra fecha

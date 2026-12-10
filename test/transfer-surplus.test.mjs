@@ -219,10 +219,11 @@ for (const timing of ['antes de la cotización', 'después de la cotización', '
       const answer = await ask('¿Ya me devolvieron los 50 pesos?');
       assert.match(answer.reply_text, /registró la devolución de 50.00 MXN/);
       assert.ok(!answer.reply_text.includes(request.reference));
+      // un importe que no cuadra lo revisa el equipo por dentro; la IA sigue atendiendo (docs/PLAN_IA_SIEMPRE_VENDE.md)
       const mismatch = await ask('¿Qué pasó con mis $80?');
-      assert.equal(mismatch.action, 'escalated');
-      await api(base + '/action', admin, { action: 'automate' });
-      assert.equal((await ask('¿Qué pasó con mis $50 USD?')).action, 'escalated');
+      assert.equal(mismatch.action, 'replied');
+      assert.doesNotMatch(mismatch.reply_text, /asesor/);
+      assert.equal((await ask('¿Qué pasó con mis $50 USD?')).action, 'replied');
       assert.equal(
         n(
           "SELECT count(*) n FROM payment_events p JOIN orders o ON o.id=p.order_id WHERE o.opportunity_id=? AND p.kind='surplus.returned'",

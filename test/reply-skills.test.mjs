@@ -26,7 +26,9 @@ test('distingue minutos de la clase, duración del programa y disponibilidad de 
   assert.match(durationPerClass(q, [{ duration_min: 60 }]).reply, /60 minutos/);
   assert.match(durationPerClass(q, [{ duration_min: 45 }, { duration_min: 90 }]).reply, /entre 45 y 90/);
   assert.equal(durationPerClass(q, []).trace.reason, 'falta_horario');
-  assert.equal(durationPerClass(q, [{ duration_min: null }]).handoff, true);
+  // sin dato: no pasa a una persona, el equipo lo confirma por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
+  assert.equal(durationPerClass(q, [{ duration_min: null }]).handoff, false);
+  assert.equal(durationPerClass(q, [{ duration_min: null }]).task.kind, 'confirm');
   const general = {
     id: 'general',
     topic: 'duration',
@@ -38,7 +40,7 @@ test('distingue minutos de la clase, duración del programa y disponibilidad de 
   const local = { ...general, id: 'local', course_id: 'aves', answer: 'Dura una hora.' };
   assert.equal(durationPerClass(q, [], [general, local], 'aves').entry.id, 'local');
   assert.equal(durationPerClass(q, [{ duration_min: 45 }], [local], 'aves').trace.reason, 'sesiones_de_la_edicion');
-  assert.equal(durationPerClass(q, [], [general, { ...local, course_id: null }]).handoff, true);
+  assert.equal(durationPerClass(q, [], [general, { ...local, course_id: null }]).task.kind, 'confirm');
   for (const other of ['cuanto dura el curso', 'cuanto dura el acceso a las clases', 'cuantas clases tiene el curso'])
     assert.equal(durationPerClass(other, []), null);
 });

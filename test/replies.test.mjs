@@ -326,47 +326,52 @@ test('motor de respuestas v2: conocimiento, niveles por marca, bitácora, sugere
       })
     ).result;
     assert.equal(refund.intent, 'refund');
-    assert.equal(refund.handoff, true);
+    // la IA contesta con empatía y al equipo le llega la queja por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
+    assert.equal(refund.handoff, false);
+    assert.equal(refund.task?.kind, 'complaint');
     await call('/api/replies/test', agent.cookie, { brandId: 'odonteck', text: 'hola' }, 'POST', 404);
     assert.equal(q('SELECT count(*) n FROM reply_log').n, before);
     assert.equal(q("SELECT count(*) n FROM messages WHERE conversation_id='simulacion'").n, 0);
   });
 
-  await t.test('nivel plantillas: responde, registra fuentes y escala tras el máximo sin reconocer', async () => {
-    const conv = (await call('/api/conversations', clients[0].cookie, { courseId: 'aves', channel: 'whatsapp' }))
-      .conversation;
-    await say(clients[0], conv, 'Hola, me interesa');
-    await waitReply(clients[0], conv, 1);
-    await say(clients[0], conv, '¿Si falto a una clase queda grabado?');
-    const r2 = await waitReply(clients[0], conv, 2);
-    assert.match(r2[1].text, /graba/);
-    const log = (await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log;
-    assert.deepEqual(log.map(l => l.intent).reverse(), ['greeting', 'recording']);
-    assert.ok(log[0].sources.some(s => s.type === 'knowledge'));
-    assert.equal(log[0].action, 'replied');
-    assert.ok(log[0].reply_message_id);
-    await call('/api/conversations/' + conv.id + '/replies', clients[0].cookie, undefined, 'GET', 403);
-    await call('/api/conversations/' + conv.id + '/replies', other.cookie, undefined, 'GET', 404);
-    await say(clients[0], conv, 'xyzzy plugh');
-    const r3 = await waitReply(clients[0], conv, 3);
-    assert.match(r3[2].text, /precio, el temario o las fechas/);
-    // segunda sin respuesta: en lugar de pasar a una persona, se le PREGUNTA si la quiere; la conversación sigue con el asistente
-    await say(clients[0], conv, 'qwerty asdf');
-    const r4 = await waitReply(clients[0], conv, 4);
-    assert.match(r4[3].text, /¿Quieres que te pase con una persona del equipo/);
-    const mid = (await call('/api/conversations/' + conv.id, clients[0].cookie)).conversation;
-    assert.equal(mid.bot_enabled, 1);
-    assert.equal(mid.status, 'open');
-    assert.equal((await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log[0].action, 'replied');
-    // tercera sin respuesta después de la propuesta: ahora sí pasa a una persona
-    await say(clients[0], conv, 'zxcvb mnbvc');
-    const r5 = await waitReply(clients[0], conv, 5);
-    assert.match(r5[4].text, /le paso tu conversación a una persona del equipo/);
-    const after = (await call('/api/conversations/' + conv.id, clients[0].cookie)).conversation;
-    assert.equal(after.bot_enabled, 0);
-    assert.equal(after.status, 'waiting');
-    assert.equal((await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log[0].action, 'escalated');
-  });
+  await t.test(
+    'nivel plantillas: responde, registra fuentes y avisa por dentro tras el máximo sin reconocer',
+    async () => {
+      const conv = (await call('/api/conversations', clients[0].cookie, { courseId: 'aves', channel: 'whatsapp' }))
+        .conversation;
+      await say(clients[0], conv, 'Hola, me interesa');
+      await waitReply(clients[0], conv, 1);
+      await say(clients[0], conv, '¿Si falto a una clase queda grabado?');
+      const r2 = await waitReply(clients[0], conv, 2);
+      assert.match(r2[1].text, /graba/);
+      const log = (await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log;
+      assert.deepEqual(log.map(l => l.intent).reverse(), ['greeting', 'recording']);
+      assert.ok(log[0].sources.some(s => s.type === 'knowledge'));
+      assert.equal(log[0].action, 'replied');
+      assert.ok(log[0].reply_message_id);
+      await call('/api/conversations/' + conv.id + '/replies', clients[0].cookie, undefined, 'GET', 403);
+      await call('/api/conversations/' + conv.id + '/replies', other.cookie, undefined, 'GET', 404);
+      await say(clients[0], conv, 'xyzzy plugh');
+      const r3 = await waitReply(clients[0], conv, 3);
+      assert.match(r3[2].text, /precio, el temario o las fechas/);
+      // segunda sin respuesta: la IA pide decirlo con otras palabras; nunca ofrece ni pasa a una persona (docs/PLAN_IA_SIEMPRE_VENDE.md)
+      await say(clients[0], conv, 'qwerty asdf');
+      const r4 = await waitReply(clients[0], conv, 4);
+      assert.match(r4[3].text, /¿Me lo dices con otras palabras\?/);
+      const mid = (await call('/api/conversations/' + conv.id, clients[0].cookie)).conversation;
+      assert.equal(mid.bot_enabled, 1);
+      assert.equal(mid.status, 'open');
+      assert.equal((await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log[0].action, 'replied');
+      // tercera sin respuesta: la IA sigue atendiendo (el equipo ya tiene su aviso por dentro)
+      await say(clients[0], conv, 'zxcvb mnbvc');
+      const r5 = await waitReply(clients[0], conv, 5);
+      assert.doesNotMatch(r5[4].text, /asesor|una persona/);
+      const after = (await call('/api/conversations/' + conv.id, clients[0].cookie)).conversation;
+      assert.equal(after.bot_enabled, 1);
+      assert.equal(after.status, 'open');
+      assert.equal((await call('/api/conversations/' + conv.id + '/replies', agent.cookie)).log[0].action, 'replied');
+    },
+  );
 
   await t.test('nivel sugerir: no envía, deja la sugerencia y se consume cuando responde una persona', async () => {
     const s = (await call('/api/replies/settings', admin.cookie)).settings.find(x => x.brand_id === 'globalvet');

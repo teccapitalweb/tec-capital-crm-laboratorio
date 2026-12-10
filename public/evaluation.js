@@ -39,7 +39,7 @@ window.createEvaluationUI = function ({ state, api, esc, icon, showModal, toast,
   const ACTION = {
       replied: 'responde',
       suggested: 'sugiere al asesor',
-      escalated: 'escala a persona',
+      escalated: 'interviene una persona',
       skipped: 'no responde',
     },
     SOURCE = { catalogue: 'catálogo', knowledge: 'conocimiento', template: 'plantilla', none: 'ninguna' };

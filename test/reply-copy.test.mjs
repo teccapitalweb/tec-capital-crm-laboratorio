@@ -109,7 +109,11 @@ test('textos del asistente: datos del catálogo, lo desconocido se dice claro y 
   assert.equal(copy.enrollWithOrder(full, 'Ana Pérez'), '¡Qué gusto, Ana! 🎉 Ya tengo listo tu pedido:\n\n{{pedido}}');
   assert.match(
     copy.enrollWithAdvisor(plain(full), ''),
-    /^¡Qué gusto! Anoté tu interés en .+ Un asesor te escribe por aquí/,
+    /^¡Qué gusto! Anoté tu interés en .+ En un momento te mando los datos para pagar por aquí/,
+  );
+  assert.match(
+    copy.enrollWithAdvisor(plain(full), '', { image: true }),
+    /Te mando los datos para pagar en la imagen\. Cuando pagues, mándame tu comprobante/,
   );
   const link = copy.orderLink({
     reference: 'TC-AB12CD',
@@ -153,18 +157,18 @@ test('textos del asistente: datos del catálogo, lo desconocido se dice claro y 
     copy.thanks('Ana', plain(full)),
     '¡Con gusto, Ana! Aquí sigo por si quieres ver el precio, las fechas o inscribirte.',
   );
-  assert.match(
-    copy.fallback(full),
-    /precio, el temario o las fechas de Nutrición en perros y gatos\.\n\nSi prefieres que te responda una persona, escribe «asesor»/,
-  );
+  assert.match(copy.fallback(full), /precio, el temario o las fechas de Nutrición en perros y gatos\.$/);
+  assert.match(copy.stuck(full), /^🤔 Perdona, no te entendí bien\. ¿Me lo dices con otras palabras\?/);
+  // sólo cuando el cliente la pide se habla de una persona (docs/PLAN_IA_SIEMPRE_VENDE.md)
   assert.match(copy.human('Ana'), /^¡Claro, Ana! Ya le avisé al equipo/);
-  assert.match(copy.refund(''), /^Lamento mucho la molestia\. Ya pasé tu caso/);
+  assert.match(copy.refund(''), /^Lamento mucho la molestia\. Ya estoy revisando tu caso/);
   assert.match(copy.unavailable('Sin cupo disponible'), /no está disponible \(sin cupo disponible\)\./);
   // ninguno promete lo que el sistema no hace ni deja huecos de datos
   for (const ctx of [full, bare, promo])
     for (const t of all(ctx)) {
       assert.doesNotMatch(t, /undefined|null|NaN|\{\{(?!pedido)/, t);
       assert.doesNotMatch(t, /aparté tu lugar|lugar asegurado|pago recibido|garantiz/i, t);
+      assert.doesNotMatch(t, /asesor|una persona|le avisé/i, 'la IA siempre vende: ' + t);
       assert.ok(t.length < 900, t);
     }
 });
@@ -197,7 +201,7 @@ test('estilo de los mensajes: con emojis por omisión, texto plano al apagarlo, 
     /gatos\.\n\n¿Quieres conocer el temario, el precio o cómo inscribirte\?\n\n\*Nutrición en perros y gatos · Edición general\*\n📅 /,
   );
   assert.match(copy.price(full), /enlace de pago\.\n\n\(Precio de ejemplo/);
-  assert.match(copy.fallback(full), /a la mano\.\n\nLo que sí puedo contarte[^\n]+\.\n\nSi prefieres/);
+  assert.match(copy.fallback(full), /a la mano\.\n\nLo que sí puedo contarte[^\n]+\.$/);
   assert.match(
     copy.thinking(full, 'Ana'),
     /tómate tu tiempo! 🙂\n\nSólo para que lo tengas en cuenta: [^\n]+\.\n\nSi te queda alguna duda[^\n]+\.\n\n👉 Cuando quieras seguir, escribe \*Quiero inscribirme\*\.$/,
@@ -231,6 +235,7 @@ test('estilo de los mensajes: con emojis por omisión, texto plano al apagarlo, 
     copy.human('Ana'),
     copy.escalate,
     copy.offerHuman,
+    copy.oneMoment,
     copy.unavailable('Sin cupo'),
     copy.payLinkProblem('Ana'),
   ])

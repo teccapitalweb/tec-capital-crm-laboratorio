@@ -306,10 +306,11 @@ test('flujo de bienvenida de punta a punta: saludo con menú, botones que navega
   assert.equal(free.log.intent, 'certificate');
   assert.equal(free.buttons, null);
   assert.equal(run(maria.conv), 'mas');
-  // tras escribir otra cosa el menú sigue valiendo: «Inscribirme» termina el recorrido (sin venta activa pasa a una persona) y la respuesta ya no ofrece el menú
+  // tras escribir otra cosa el menú sigue valiendo: «Inscribirme» termina el recorrido (sin venta activa, la IA lo anota y
+  // al equipo le llega la tarea por dentro) y la respuesta ya no ofrece el menú
   const enroll = await maria.say('Inscribirme');
   assert.equal(enroll.log.intent, 'enroll');
-  assert.equal(enroll.log.action, 'escalated');
+  assert.equal(enroll.log.action, 'replied');
   assert.equal(enroll.buttons, null);
   assert.equal(run(maria.conv), null);
   // dos mensajes seguidos que no son un botón terminan el recorrido: un «sí» suelto ya no se confunde con un botón
@@ -336,20 +337,20 @@ test('flujo de bienvenida de punta a punta: saludo con menú, botones que navega
   assert.equal(human.log.intent, 'human');
   assert.equal(human.log.action, 'escalated');
   assert.equal(run(luis.conv), null);
-  // si lo primero que escribe no se entiende y la marca propone una persona a la primera: la propuesta lleva sus dos botones (no el menú) y no
-  // mueve el recorrido; si tampoco se entiende lo siguiente, pasa a una persona SIN menú
+  // si lo primero que escribe no se entiende y la marca tiene el tope de «sin respuesta» en 1: la IA pide que lo diga con
+  // otras palabras y ofrece lo que sí puede contar (precio, fechas, inscribirse); nunca pasa a una persona ni la ofrece
+  // (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const rs = (await call('/api/replies/settings', admin.cookie)).settings.find(x => x.brand_id === 'globalvet');
   await call('/api/replies/brands/globalvet', admin.cookie, { maxUnknown: 1, expectedRevision: rs.revision }, 'PATCH');
   const lost = await person('Teo'),
     odd = await lost.say('Necesito que me expliquen lo del convenio con mi cooperativa');
   assert.equal(odd.log.action, 'replied');
-  assert.deepEqual(odd.buttons, ['Sí, con un asesor', 'Ver opciones']);
-  assert.match(odd.text, /persona del equipo/);
-  assert.equal(run(lost.conv), null);
+  assert.deepEqual(odd.buttons, ['Precio', 'Fechas', 'Quiero inscribirme']);
+  assert.match(odd.text, /no te entendí bien/);
+  assert.doesNotMatch(odd.text, /asesor|persona del equipo/);
   const odd2 = await lost.say('Es que la cooperativa tiene un convenio distinto con ustedes');
-  assert.equal(odd2.log.action, 'escalated');
-  assert.equal(odd2.buttons, null);
-  assert.equal(run(lost.conv), null);
+  assert.equal(odd2.log.action, 'replied');
+  assert.doesNotMatch(odd2.text, /asesor|persona del equipo/);
   await call(
     '/api/replies/brands/globalvet',
     admin.cookie,

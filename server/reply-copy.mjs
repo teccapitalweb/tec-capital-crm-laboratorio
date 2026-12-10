@@ -359,20 +359,27 @@ export function several(parts, { price = false, ctx = null } = {}) {
 export const enrollWithOrder = (ctx, name) =>
   '¡Qué gusto' + hi(name) + '!' + (on(ctx) ? ' 🎉' : '') + ' Ya tengo listo tu pedido:\n\n{{pedido}}';
 export const orderReminder = () => 'Tu pedido sigue vigente. Aquí lo tienes de nuevo:\n\n';
-export const enrollWithAdvisor = (ctx, name) =>
+// Inscribirse sin cobro automático (docs/PLAN_IA_SIEMPRE_VENDE.md): con la imagen «Datos de pago» de la marca se le mandan los
+// datos y se le pide el comprobante; sin ella, se le dice que en un momento le llegan (al equipo le llega la tarea por dentro).
+export const enrollWithAdvisor = (ctx, name, { image = false } = {}) =>
   '¡Qué gusto' +
   hi(name) +
   '!' +
   (on(ctx) ? ' 🙌' : '') +
   ' Anoté tu interés en ' +
   title(ctx) +
-  '. Un asesor te escribe por aquí para completar tu inscripción.\n(Chat de prueba: no se realizan cobros reales.)';
+  (image
+    ? '. Te mando los datos para pagar en la imagen. Cuando pagues, mándame tu comprobante por aquí y te confirmo tu lugar.'
+    : '. En un momento te mando los datos para pagar por aquí; cuando pagues, mándame tu comprobante y te confirmo tu lugar.') +
+  '\n(Chat de prueba: no se realizan cobros reales.)';
 
 const PAYMENT_METHODS =
   'Puedes pagar con tarjeta u OXXO desde el enlace que te mando al inscribirte, o por transferencia enviando tu comprobante por este chat. Si quieres empezar, escribe «Quiero inscribirme».';
 export const paymentMethods = ctx => (on(ctx) ? '💳 ' : '') + PAYMENT_METHODS;
-export const paymentWithAdvisor =
-  'Con gusto te paso las formas de pago: ya le avisé a un asesor para que te escriba por aquí.';
+export const paymentWithAdvisor = ({ image = false } = {}) =>
+  image
+    ? 'Aquí te mando los datos para pagar. Cuando pagues, mándame tu comprobante por aquí y te confirmo tu lugar.'
+    : 'Con gusto te paso las formas de pago: en un momento te las mando por aquí.';
 
 export const thanks = (name, ctx = null) =>
   '¡Con gusto' +
@@ -408,7 +415,7 @@ export const identity = ctx =>
   (on(ctx) ? '🤖 ' : '') +
   'Soy el asistente automático de ' +
   ctx.brand.name +
-  ': respondo al momento sobre el precio, el temario y las fechas, y te ayudo a inscribirte.\n\nSi prefieres que te atienda una persona del equipo, escribe «asesor».';
+  ': respondo al momento sobre el precio, el temario y las fechas, y te ayudo a inscribirte.\n\n¿Qué te gustaría saber?';
 // Cupo: sólo lo que dice el catálogo. Con muchos lugares no se da la cifra; con pocos sí, sin decir que queda apartado.
 export function seats(ctx) {
   const n = ctx.edition.available_seats;
@@ -416,13 +423,14 @@ export function seats(ctx) {
     return (
       'Las inscripciones de ' +
       title(ctx) +
-      ' están abiertas. No tengo a la mano el número exacto de lugares; si quieres que te lo confirme una persona, escribe «asesor».'
+      ' están abiertas. No tengo a la mano el número exacto de lugares, pero puedes asegurar el tuyo desde ahora.\n\n' +
+      enrollCta(ctx)
     );
   if (n <= 0)
     return (
       'Por ahora no quedan lugares en ' +
       title(ctx) +
-      '. Si quieres que una persona te proponga otra fecha, escribe «asesor».'
+      '. ¿Te cuento de otro curso o prefieres que te avise de la siguiente fecha?'
     );
   return (
     (on(ctx) ? '✅ ' : '') +
@@ -441,9 +449,7 @@ export const courses = (ctx, titles) =>
       titles.map(t => item(ctx, '🎓', t)).join('\n') +
       '\n\nEste chat es sobre ' +
       b(ctx, ctx.course.title) +
-      '. Si te interesa otro, escribe ' +
-      key(ctx, 'asesor') +
-      ' y una persona te da los detalles.'
+      '. Si te interesa otro, dime cuál y te cuento.'
     : 'Por ahora ' +
       b(ctx, ctx.course.title) +
       ' es el curso que tenemos abierto en ' +
@@ -465,8 +471,7 @@ export const chooseCourse = (brand, titles, { again = false, greeted = false, ct
   '\n\n' +
   numbered(titles) +
   '\n\n' +
-  step(ctx, 'Responde con el número o el nombre del curso.') +
-  (again ? '\n\nSi prefieres que te atienda una persona, escribe «asesor».' : '');
+  step(ctx, 'Responde con el número o el nombre del curso.');
 export const courseMenu = (ctx, titles) =>
   (on(ctx) ? '📋 ' : '') +
   'Estos son los cursos de ' +
@@ -506,8 +511,7 @@ export const chooseArea = (brand, areas, total, opts = {}) =>
   '\n\n' +
   numbered([...areas.map(a => a.name + ' (' + plural(a.count) + ')'), 'Ver todos los cursos (' + total + ')']) +
   '\n\n' +
-  step(opts.ctx, 'Toca «Ver áreas» o responde con el número o el nombre del área.') +
-  (opts.again ? '\n\nSi prefieres que te atienda una persona, escribe «asesor».' : '');
+  step(opts.ctx, 'Toca «Ver áreas» o responde con el número o el nombre del área.');
 // Los cursos del área que eligió: el texto que guarda el CRM (con los cursos numerados, para escribir el número) y lo
 // que acompaña al carrusel o a la lista en WhatsApp.
 export const areaIntro = (area, count, ctx = null) =>
@@ -527,7 +531,7 @@ export const switchBlocked = (ctx, other) =>
   ctx.course.title +
   '. Para cambiarte a ' +
   other +
-  ', escribe «asesor» y una persona te ayuda.';
+  ', déjame revisarlo y te escribo por aquí.';
 // El último día del curso: el de la última sesión programada (Coordinación) y, si no hay sesiones, el fin de la apertura.
 // La apertura puede cerrar días después de la última clase: decir «del 14 al 19» cuando la última es el 17 confunde.
 export function lastDay(ctx) {
@@ -564,9 +568,10 @@ export const objection = (ctx, { sessions = 0, installments = '' } = {}) =>
   before(ctx) +
   included(ctx, sessions).replace(/^ /, before(ctx) ? '\n' : ' ') +
   (installments ? '\n\n' + installments : '') +
-  (ctx.alerted
-    ? '\n\nPor este chat no puedo ofrecerte otro precio, pero ya le avisé a una persona del equipo para que revise las opciones contigo; te escribe por aquí en cuanto pueda.\n\n'
-    : '\n\nPor este chat no puedo ofrecerte otro precio, pero una persona del equipo puede revisar las opciones contigo: escribe «asesor» y le aviso.\n\n') +
+  // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): defiende el valor y cierra; el aviso al vendedor va por dentro.
+  '\n\n' +
+  step(ctx, 'Si quieres asegurar tu lugar a este precio, escribe ' + key(ctx, 'Quiero inscribirme') + '.') +
+  '\n\n' +
   PRICE_NOTE;
 // «Lo pienso», «lo consulto», «te aviso»: sin presionar, con lo que sí es cierto hoy según el catálogo (promoción vigente y
 // hasta cuándo, pocos lugares, o el inicio con las inscripciones abiertas) y una invitación a resolver la duda por aquí.
@@ -626,12 +631,21 @@ export function thinking(ctx, name, { seats = null } = {}) {
   );
 }
 
-// ---- Cuando no hay respuesta: primero opciones, después se PREGUNTA si quiere una persona, y sólo al final se pasa.
+// ---- Cuando no hay respuesta (docs/PLAN_IA_SIEMPRE_VENDE.md): opciones para tocar y, si sigue sin entenderse, se pide
+// decirlo con otras palabras. Nunca se ofrece ni se anuncia una persona: eso sólo cuando el cliente lo pide.
 export const fallback = ctx =>
   (on(ctx) ? '🤔 ' : '') +
   'Esa pregunta todavía no la tengo a la mano.\n\nLo que sí puedo contarte ahora mismo es el precio, el temario o las fechas de ' +
   ctx.course.title +
-  '.\n\nSi prefieres que te responda una persona, escribe «asesor».';
+  '.';
+export const stuck = ctx =>
+  (on(ctx) ? '🤔 ' : '') +
+  'Perdona, no te entendí bien. ¿Me lo dices con otras palabras?\n\nMientras, esto es lo que te puedo contar ahora mismo de ' +
+  b(ctx, ctx.course.title) +
+  ': el precio, el temario o las fechas.';
+// Algo falló al armar la respuesta o al guardar el curso elegido: se pide un momento (al equipo le llega un aviso por dentro).
+export const oneMoment = 'Dame un momento: reviso tu mensaje y te escribo por aquí.';
+// Sólo para los recorridos que tienen un paso «pasar a una persona» configurado por la marca y para quien pide una persona.
 export const offerHuman =
   'Perdona, no logré darte una buena respuesta. ¿Quieres que te pase con una persona del equipo para que te atienda directamente?';
 export const escalate =
@@ -657,14 +671,14 @@ export const audioUnclear = name =>
 export const refund = name =>
   'Lamento mucho la molestia' +
   hi(name) +
-  '. Ya pasé tu caso a una persona del equipo para que lo revise y te responda por aquí.';
+  '. Ya estoy revisando tu caso para darte una solución; te escribo por aquí en cuanto la tenga.';
 export const unavailable = reason =>
   'Por ahora esta edición no está disponible (' +
   String(reason || '')
     .charAt(0)
     .toLowerCase() +
   String(reason || '').slice(1) +
-  '). Ya le avisé a un asesor para que te proponga otra opción.';
+  '). Déjame revisar otra opción para ti y te escribo por aquí.';
 
 // Mensaje del pedido con su enlace de pago y confirmación del pago (los usa server/payments.mjs cuando no hay plantilla aprobada).
 export function orderLink({ reference, course, edition, amount, note = '', coupon = '', link, until }) {
@@ -717,7 +731,7 @@ export function realOrderLink(
       : 'Deposita o transfiere con los datos de pago de la marca y escribe tu nombre en el concepto.') +
     '\n' +
     e('📎') +
-    'Mándanos aquí la foto de tu comprobante y una persona lo valida.' +
+    'Mándanos aquí la foto de tu comprobante y lo validamos.' +
     '\n\n' +
     e('👉') +
     'Detalle de tu pedido: ' +
@@ -754,12 +768,12 @@ export function paymentConfirmed({ name, reference, course, edition, perSession 
 // oraciones de aviso. Sólo hace falta una entrada cuando el texto de laboratorio promete algo que en una marca real no existe
 // (tarjeta u OXXO simulados, «Paga aquí» con un botón de pago de prueba); los avisos sueltos se quitan solos.
 export const REAL_PAYMENT_METHODS =
-  'Al inscribirte te mando tu pedido con las formas de pago.\n\nPara completar tu inscripción, mándame en un solo mensaje:\n✅ Tu comprobante de pago\n✅ Tu nombre completo, como quieres que aparezca en tu certificado\n✅ Tu correo electrónico\n✅ Tu número de WhatsApp\n\nAl transferir, escribe tu nombre en el concepto. Una persona del equipo valida tu pago y te confirma por aquí.\n\nSi quieres empezar, escribe «Quiero inscribirme».';
+  'Al inscribirte te mando tu pedido con las formas de pago.\n\nPara completar tu inscripción, mándame en un solo mensaje:\n✅ Tu comprobante de pago\n✅ Tu nombre completo, como quieres que aparezca en tu certificado\n✅ Tu correo electrónico\n✅ Tu número de WhatsApp\n\nAl transferir, escribe tu nombre en el concepto. Validamos tu pago y te confirmamos por aquí.\n\nSi quieres empezar, escribe «Quiero inscribirme».';
 export const LAB_SWAPS = Object.freeze([
   [PAYMENT_METHODS, REAL_PAYMENT_METHODS],
   [
     '\nSi prefieres transferencia, envía tu comprobante por este chat y una persona lo valida.\n\nPago de prueba: no se cobra nada real.',
-    '\nCuando hayas pagado, envía tu comprobante por este chat y una persona del equipo lo valida.',
+    '\nCuando hayas pagado, envía tu comprobante por este chat y lo validamos.',
   ],
   ['\n\nPaga aquí: ', '\n\nCómo pagar: '],
   ['Paga aquí (simulado): ', 'Cómo pagar: '],
@@ -769,10 +783,11 @@ export const LAB_SWAPS = Object.freeze([
 // salen del catálogo o del pedido real, nada confirma un pago, nada aparta un lugar y lo que no consta lo dice una
 // persona. Ninguno de estos textos lleva aviso de prueba propio (el que acompaña a un precio es PRICE_NOTE).
 const refOf = reference => (reference ? ' ' + reference : '');
-// «Ya pagué», «ya hice la transferencia»: acuse, estado real del pedido y pase a una persona, que es quien valida.
+// «Ya pagué», «ya hice la transferencia»: acuse y estado real del pedido; al equipo le llega la tarea de validarlo por dentro
+// (docs/PLAN_IA_SIEMPRE_VENDE.md). Nunca se confirma un pago desde aquí.
 export function paidAck({ reference = null, status = null } = {}) {
   return (
-    'Gracias por avisar. Una persona del equipo revisará tu pago y te confirmará por aquí; no confirmamos pagos de forma automática.' +
+    '¡Gracias por avisar! Lo estoy validando y en cuanto se confirme tu pago te mando tus accesos por aquí.' +
     (status === 'review'
       ? ' Tu pedido' + refOf(reference) + ' ya está en revisión.'
       : (status === 'pending' ? ' Tu pedido' + refOf(reference) + ' todavía aparece sin pago confirmado.' : '') +
@@ -794,21 +809,21 @@ export function payStatus(state, { reference = null, course = '', edition = '' }
     return (
       'Tu pedido' +
       refOf(reference) +
-      ' aparece pagado, pero tu inscripción no está activa. Ya le avisé al equipo para que lo revise contigo por aquí.'
+      ' aparece pagado, pero tu inscripción no está activa. Déjame revisarlo y te escribo por aquí.'
     );
   if (state === 'review')
     return (
       'Tu comprobante del pedido' +
       refOf(reference) +
-      ' está en revisión. Ya le avisé al equipo para que lo revise y te confirme por aquí; no confirmamos pagos de forma automática.'
+      ' está en validación. En cuanto se confirme tu pago te mando tus accesos por aquí.'
     );
   if (state === 'pending')
     return (
       'Todavía no veo un comprobante en tu pedido' +
       refOf(reference) +
-      '. Si ya pagaste, mándame por aquí la foto o captura del comprobante y una persona del equipo lo revisa.'
+      '. Si ya pagaste, mándame por aquí la foto o captura del comprobante y lo valido.'
     );
-  return 'No encuentro un pedido en este chat, así que le pasé tu mensaje a una persona del equipo para que revise tu pago. Te escribe por aquí.';
+  return 'No encuentro un pedido en este chat. Déjame revisarlo y te escribo por aquí; si tienes tu comprobante, mándamelo.';
 }
 // «Mañana pago», «en la quincena»: sin presionar y con el siguiente paso. No aparta el lugar: se asegura al confirmar el pago.
 export function payLater(name, { reference = null, until = null, hold = false, canOrder = true, ctx = null } = {}) {
@@ -822,7 +837,7 @@ export function payLater(name, { reference = null, until = null, hold = false, c
         refOf(reference) +
         (until ? ' sigue vigente hasta el ' + until + '.' : ' sigue vigente.') +
         asked +
-        ' Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.'
+        ' Cuando pagues, mándame tu comprobante por aquí y lo validamos.'
     : '¡Claro' +
         hi(name) +
         ', sin prisa!' +
@@ -832,17 +847,22 @@ export function payLater(name, { reference = null, until = null, hold = false, c
           ? ' Cuando estés listo, escribe «Quiero inscribirme» y te mando ' + payWhat(ctx) + '.'
           : ' Cuando estés listo, escríbeme por aquí y seguimos.');
 }
-// Factura, meses o pagos en partes, varias personas, datos de la cuenta: si no hay una respuesta aprobada, lo dice una persona.
+// Factura, meses o pagos en partes, varias personas, datos de la cuenta, sin una respuesta aprobada: la IA dice que lo confirma
+// y al equipo le llega la tarea por dentro; nunca «te paso con un asesor» (docs/PLAN_IA_SIEMPRE_VENDE.md). `image`: la marca
+// tiene su imagen «Datos de pago» y va adjunta.
 const ADVISOR = {
-  invoice: 'Lo de la factura te lo confirma una persona del equipo para no darte un dato equivocado.',
+  invoice: 'Déjame confirmar lo de la factura para no darte un dato equivocado; te escribo por aquí.',
   installments:
-    'Las opciones para pagar en partes o a meses te las confirma una persona del equipo para no darte un dato equivocado.',
+    'Déjame confirmar las opciones para pagar en partes o a meses para no darte un dato equivocado; te escribo por aquí.',
   group:
-    'Con gusto. Para inscribir o pagar por varias personas te ayuda una persona del equipo, así cada quien queda con su lugar.',
-  account: 'Los datos para depositar o transferir te los comparte una persona del equipo.',
-  discount: 'Si hay alguna opción para grupos o un precio especial, te lo confirma una persona del equipo.',
+    '¡Qué bien que se inscriban juntos! Para que cada quien quede con su lugar, déjame preparar la inscripción de todos y te escribo por aquí. Mientras, dime cuántas personas son.',
+  account: 'Déjame confirmarte los datos para depositar o transferir y te los mando por aquí.',
+  discount: 'Déjame revisar si hay una opción para grupos o un precio especial y te escribo por aquí.',
 };
-export const paymentAdvisor = kind => (ADVISOR[kind] || ADVISOR.invoice) + ' Ya le avisé y te escribe por aquí.';
+export const paymentAdvisor = (kind, { image = false } = {}) =>
+  kind === 'account' && image
+    ? 'Te mando los datos para pagar en la imagen. Cuando pagues, mándame tu comprobante por aquí.'
+    : ADVISOR[kind] || ADVISOR.invoice;
 // «¿Hay descuento?» sin promoción vigente: se dice claro, con el precio del catálogo.
 // `coupons`: la marca tiene cupones que la persona puede escribir en su página de pago (no se niega que haya descuento).
 // `enrolled`: ya pagó; no se le invita a inscribirse otra vez.
@@ -853,19 +873,14 @@ export const noPromotion = (ctx, { enrolled = false, coupons = false } = {}) =>
     : '\n\nPor ahora no hay una promoción vigente para esta apertura.') +
   '\n\n' +
   (enrolled ? '' : enrollCta(ctx) + '\n\n') +
-  'Si quieres que una persona del equipo revise tu caso, escribe ' +
-  key(ctx, 'asesor') +
-  '.\n\n' +
   PRICE_NOTE;
-// Pide inscribirse con la oportunidad ganada sin inscripción viva, o con una inscripción dada de baja: lo ve una persona.
-export const enrollmentCheck = ctx =>
-  'Le pedí a una persona del equipo que revise tu inscripción a ' + title(ctx) + '; te escribe por aquí.';
+// Pide inscribirse con la oportunidad ganada sin inscripción viva, o con una inscripción dada de baja: aviso por dentro al equipo.
+export const enrollmentCheck = ctx => 'Déjame revisar tu inscripción a ' + title(ctx) + ' y te escribo por aquí.';
 // «El link para pagar no abre».
 export const payLinkProblem = name =>
-  'Lamento la falla' + hi(name) + '. Ya le avisé al equipo para que revise tu enlace de pago y te escriba por aquí.';
+  'Lamento la falla' + hi(name) + '. Déjame revisar tu enlace de pago y te escribo por aquí.';
 // «Nunca me llegó el comprobante»: algo que no le llegó, sin decir que se revisa un pago.
-export const notArrived = name =>
-  'Gracias por avisar' + hi(name) + '. Ya le avisé al equipo para que lo revise y te escriba por aquí.';
+export const notArrived = name => 'Gracias por avisar' + hi(name) + '. Déjame revisarlo y te escribo por aquí.';
 // «¿Hasta cuándo es la promoción?»: la vigencia de la promoción del catálogo, o que no hay.
 export const promoUntil = ctx =>
   ctx.promotion
@@ -885,7 +900,7 @@ export const payUntil = ({ reference = null, until = null, ctx = null } = {}) =>
       'Tu pedido' +
       refOf(reference) +
       (until ? ' vence el ' + until + '.' : ' sigue vigente.') +
-      ' Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.'
+      ' Cuando pagues, mándame tu comprobante por aquí y lo validamos.'
     : ctx?.edition && startText(ctx.edition)
       ? // sin pedido: el plazo real es el inicio del curso (antes sólo decía «cuando escribas Quiero inscribirme…»)
         (on(ctx) ? '⏳ ' : '') +
@@ -905,9 +920,9 @@ export const alreadyEnrolled = (ctx, { advisor = false } = {}) =>
   b(ctx, title(ctx)) +
   ' ya está activa: no hace falta otro pedido.' +
   (advisor ? '\n\nSi necesitas tus accesos o algo más, dímelo por aquí y te ayudo.' : '');
-// El pedido no se pudo crear (p. ej. la oportunidad ya estaba cerrada): una persona lo ve.
+// El pedido no se pudo crear (p. ej. la oportunidad ya estaba cerrada): aviso por dentro al equipo.
 export const orderFailed =
-  'No pude generar tu pedido en este momento, así que ya le avisé al equipo: una persona te escribe por aquí para completar tu inscripción.';
+  'No pude generar tu pedido en este momento. Déjame revisarlo y te escribo por aquí para completar tu inscripción.';
 // Validez del certificado: lo que consta (digital, emisor, folio y QR) y nada más. Nunca se afirma validez oficial.
 // Sin emisor configurado (`issuer` vacío) no se afirma emisor ni formato (revisión, M6).
 export const validity = (ctx, issuer = '') =>
@@ -916,7 +931,7 @@ export const validity = (ctx, issuer = '') =>
       issuer +
       ', lleva folio y un código QR para verificarlo en línea. '
     : '') +
-  'Sobre su validez ante la SEP, para tu cédula, puntos o valor curricular no te puedo confirmar nada por aquí. Si lo necesitas para un trámite, escribe «asesor» y una persona del equipo te dice exactamente qué ampara.';
+  'Sobre su validez ante la SEP, para tu cédula, puntos o valor curricular no te puedo confirmar nada por aquí.';
 // Datos para la constancia: se acusa lo que se anotó, sin crear pedidos ni repetir el texto del certificado. El nombre es una
 // propuesta: el equipo lo revisa antes de emitir. `changedFrom`: el nombre anterior, para que la persona vea el cambio.
 export function certDataThanks(name, data, { enrolled = false, order = false, changedFrom = null, ctx = null } = {}) {
@@ -959,26 +974,26 @@ export const certDataAsk = (ctx = null) =>
 // Accesos después de pagar.
 export const accessResend = (name, text, ctx = null) =>
   (on(ctx) ? '🔑 ' : '') + 'Claro' + hi(name) + ', aquí tienes de nuevo tus accesos:\n\n' + text;
+// Accesos que la IA no puede mandar sola: se dice que lo revisa y al equipo le llega la tarea por dentro.
 export const accessPending =
-  'Tu inscripción está activa, pero tus accesos todavía no están listos en este chat. Ya le avisé al equipo para que te los envíe por aquí.';
+  'Tu inscripción está activa, pero tus accesos todavía no están listos en este chat. Déjame revisarlo y te los mando por aquí.';
 // Ya se le reenviaron hoy las veces que el asistente puede (revisión, M5).
 export const accessLimit =
-  'Ya te reenvié tus accesos hace un rato. Para no llenarte el chat, le pedí a una persona del equipo que revise contigo qué pasa; te escribe por aquí.';
-// Los accesos de la apertura cambiaron desde que se le entregaron: los nuevos los envía una persona.
+  'Ya te reenvié tus accesos hace un rato. Para no llenarte el chat, déjame revisar qué pasa y te escribo por aquí.';
+// Los accesos de la apertura cambiaron desde que se le entregaron: los nuevos los manda el equipo.
 export const accessChanged =
-  'Los accesos de tu curso se actualizaron después de que te los enviamos, así que le pedí a una persona del equipo que te mande los vigentes por aquí.';
-export const accessProblem = name =>
-  'Lamento la falla' + hi(name) + '. Ya le avisé al equipo para que lo revise contigo y te escriba por aquí.';
+  'Los accesos de tu curso se actualizaron después de que te los enviamos. Déjame revisarlos y te mando los vigentes por aquí.';
+export const accessProblem = name => 'Lamento la falla' + hi(name) + '. Déjame revisarlo y te escribo por aquí.';
 export const accessAfterPayment = (reference, status) =>
   'Tus accesos llegan por este chat cuando tu pago queda confirmado.' +
   (status === 'review'
-    ? ' Tu comprobante del pedido' + refOf(reference) + ' está en revisión; ya le avisé al equipo.'
+    ? ' Tu comprobante del pedido' + refOf(reference) + ' está en validación; en cuanto se confirme te los mando.'
     : ' Tu pedido' +
       refOf(reference) +
       ' todavía aparece sin pago confirmado: cuando pagues, mándame tu comprobante por aquí.');
 export const accessUnknown =
-  'No encuentro una inscripción activa en este chat, así que le pasé tu mensaje a una persona del equipo para que lo revise. Te escribe por aquí.';
-// Mientras la conversación espera a una persona: un acuse por espera, sin retomar la conversación.
+  'No encuentro una inscripción activa en este chat. Déjame revisarlo y te escribo por aquí.';
+// Mientras la conversación espera a una persona (sólo cuando el cliente la pidió): un acuse por espera, sin retomar la conversación.
 export const waitingAck = (name, { reference = null, review = false } = {}) =>
   'Gracias por tu mensaje' +
   hi(name) +
@@ -993,7 +1008,7 @@ export const afterPay = (ctx, name) => {
     where = e.location || (MODALITY[e.modality] ? MODALITY[e.modality].toLowerCase() : '');
   return (
     (on(ctx) ? '¡Sí' + hi(name) + '! 🙌 ' : 'Sí' + hi(name) + '. ') +
-    'En cuanto una persona del equipo valida tu pago, te mando por aquí tus accesos' +
+    'En cuanto se confirma tu pago, te mando por aquí tus accesos' +
     (where ? ' a las clases (' + where + ')' : '') +
     ' y lo que necesitas para entrar.' +
     (startText(e) ? '\n\n' + li(ctx, '📅', 'Inicio', startText(e)) : '') +
@@ -1024,13 +1039,13 @@ export const recap = (ctx, name, { state = 'info', reference = null } = {}) =>
       refOf(reference) +
       ' de ' +
       b(ctx, ctx.course.title) +
-      ' está en revisión: una persona del equipo te confirma por aquí.',
+      ' está en validación: en cuanto se confirme te mando tus accesos por aquí.',
     order:
       'Tienes tu pedido' +
       refOf(reference) +
       ' de ' +
       b(ctx, ctx.course.title) +
-      ' pendiente de pago. Cuando pagues, mándame tu comprobante por aquí y una persona del equipo lo valida.',
+      ' pendiente de pago. Cuando pagues, mándame tu comprobante por aquí y lo validamos.',
   }[state] ||
     'Íbamos en ' +
       b(ctx, title(ctx)) +
@@ -1047,18 +1062,13 @@ export const nextEdition = ctx =>
   '\n\nPor ahora ésta es la única fecha programada de ' +
   b(ctx, ctx.course.title) +
   '; todavía no hay otra.\n\n' +
-  step(
-    ctx,
-    'Si prefieres esperar a la siguiente, escribe ' +
-      key(ctx, 'Avísame') +
-      ' y le pido al equipo que te avise cuando la abra.',
-  );
+  step(ctx, 'Si prefieres esperar a la siguiente, escribe ' + key(ctx, 'Avísame') + ' y te aviso cuando la abramos.');
 export const notifyNext = (ctx, name) =>
   'Con gusto' +
   hi(name) +
-  '. Le pedí al equipo que te avise de la siguiente fecha de ' +
+  '. Te anoto y te aviso por aquí en cuanto abramos la siguiente fecha de ' +
   ctx.course.title +
-  '; una persona te escribe por aquí.';
+  '.';
 // «No tengo tiempo», «estoy de guardia»: la respuesta aprobada de la grabación si existe y la puerta a otra fecha.
 // «No tengo tiempo»: lo que el conocimiento aprobado dice de la grabación, el calendario real (inicio, fin y sesiones) para que
 // lo mida, y cómo preguntar por otra fecha.
@@ -1066,13 +1076,10 @@ export const timeObjection = (ctx, recording = '', sessions = 0) =>
   'Te entiendo.' +
   (recording ? '\n\n' + recording : '') +
   (startText(ctx.edition) ? '\n\nPara que lo midas, así va el calendario:\n' + durationBody(ctx, sessions) : '') +
-  (ctx.alerted
-    ? '\n\nYa le avisé a una persona del equipo: si estas fechas no te acomodan, te escribe por aquí para ver contigo la siguiente apertura de ' +
-      ctx.course.title +
-      '.'
-    : '\n\nSi estas fechas no te acomodan, escribe «asesor» y una persona del equipo te dice cuándo es la siguiente apertura de ' +
-      ctx.course.title +
-      '.');
+  // sin anunciar a una persona: el aviso al vendedor va por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
+  '\n\nSi estas fechas no te acomodan, dime y te aviso cuando abramos la siguiente apertura de ' +
+  ctx.course.title +
+  '.';
 // Duración con el calendario de la apertura que ya se conoce (sin pedir «dime qué edición»).
 // Los renglones de fin y sesiones (también se añaden a la ficha de fechas cuando preguntan las dos cosas).
 export function durationExtra(ctx, sessions = 0) {
@@ -1124,11 +1131,7 @@ export function recommend(ctx, items, { multi = false, remembered = false } = {}
     '\n\n' +
     (multi
       ? 'Responde con el nombre del que te interesa y te paso su información.'
-      : 'Este chat es sobre ' +
-        b(ctx, ctx.course.title) +
-        '. Si te interesa otro, escribe ' +
-        key(ctx, 'asesor') +
-        ' y una persona te da los detalles.') +
+      : 'Este chat es sobre ' + b(ctx, ctx.course.title) + '. Si te interesa otro, dime cuál y te cuento.') +
     '\n' +
     PRICE_NOTE
   );
@@ -1144,7 +1147,7 @@ export const noTopicMatch = (ctx, titles) =>
       b(ctx, ctx.course.title) +
       ':\n\n' +
       titles.map(t => item(ctx, '🎓', t)).join('\n') +
-      '\n\nSi te interesa alguno, escribe «asesor» y una persona te da los detalles.'
+      '\n\nSi te interesa alguno, dime cuál y te cuento.'
     : 'Por ahora ' + ctx.course.title + ' es el curso que tenemos abierto. ¿Te cuento el precio o las fechas?');
 export const askTopic = ctx =>
   'Con gusto te recomiendo.' +

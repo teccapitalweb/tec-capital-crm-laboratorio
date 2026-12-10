@@ -132,7 +132,7 @@ export const DEMO_CASES = [
     intent: 'unknown',
     action: 'replied',
     source: null,
-    include: 'asesor',
+    include: 'precio',
     tags: 'desconocida',
   },
   { title: 'Agradece', input: 'Gracias, perfecto', intent: 'thanks', action: 'replied', source: null, tags: 'cierre' },

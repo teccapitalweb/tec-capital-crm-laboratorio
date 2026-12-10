@@ -282,9 +282,9 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
   );
   const missingPolicy = await follow([recorded], term);
   assert.equal(missingPolicy.derivaAlEquipo, true);
-  assert.match(missingPolicy.respuesta, /equipo.*cuánto tiempo.*grabación/);
+  assert.match(missingPolicy.respuesta, /Déjame confirmar por cuánto tiempo.*grabación/);
   assert.match((await follow([], term)).respuesta, /¿Te refieres.*grabación/);
-  assert.match((await follow([term], 'Sí, esa.')).respuesta, /equipo.*grabación/);
+  assert.match((await follow([term], 'Sí, esa.')).respuesta, /Déjame confirmar.*grabación/);
   assert.equal(
     (
       await moderate(reviewer, {
@@ -388,7 +388,7 @@ test('moderación por marca, reemplazo atómico y simulación de las respuestas 
       ['derma', 'esperando_asesor', true, false],
     ],
   );
-  assert.match(result.turnos[1].respuesta, /asesor.*confirmará el precio/);
+  assert.match(result.turnos[1].respuesta, /Déjame confirmar tu precio de estudiante/);
   assert.equal(result.turnos[2].respuesta, null);
   assert.equal((await simulate([], 'Quiero inscribirme', 'derma')).turnos[0].solicitariaPedido, true);
   assert.match((await simulate(['  '], 'hola')).error, /no vacíos/);

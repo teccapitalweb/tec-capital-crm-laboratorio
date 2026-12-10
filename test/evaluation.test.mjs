@@ -307,7 +307,7 @@ test('banco de evaluación por API: siembra, casos, ejecución con el nivel vige
         "UPDATE editions SET status='draft' WHERE course_id IN (SELECT id FROM courses WHERE brand_id='globalvet')",
       ).run();
       const none = await call('/api/replies/test', admin.cookie, { brandId: 'globalvet', text: '¿Cuánto cuesta?' });
-      assert.equal(none.result.handoff, true);
+      assert.ok(none.result.task && !none.result.handoff, 'sin edición disponible: aviso por dentro');
       assert.match(none.result.reason, /no está disponible/);
     } finally {
       d2.close();

@@ -141,6 +141,46 @@ export function createOperations({
     for (const u of to) notify(u.id, c, 'hot', title, 'hot:' + c.id + ':' + reason + ':' + day);
     return to.length;
   }
+  // Tareas por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md): el asistente sigue atendiendo y NO le dice al cliente que lo pasa
+  // con una persona; al equipo le llega un aviso para que haga lo que la IA no puede (validar un pago, mandar accesos,
+  // confirmar un dato que no está aprobado). A diferencia del aviso de venta caliente, llega a cualquier hora: es trabajo
+  // pendiente. Primero quien atiende el chat; si nadie, reparto, las personas de la marca o administración.
+  function taskRecipients(c) {
+    if (!c?.id || !c.brand_id) return [];
+    if (db.prepare('SELECT 1 FROM simulator_actors WHERE user_id=? LIMIT 1').get(c.customer_id)) return [];
+    const policy = settings(c.brand_id);
+    const staff = allStaff().filter(u => !u.disabled && crm.canBrand(u, c.brand_id));
+    const owner = staff.filter(u => u.id === c.assigned_to);
+    if (owner.length) return owner;
+    const routing = staff.filter(u => (policy.member_ids || []).includes(u.id));
+    if (routing.length) return routing;
+    const members = staff.filter(u =>
+      db.prepare('SELECT 1 FROM brand_members WHERE user_id=? AND brand_id=?').get(u.id, c.brand_id),
+    );
+    return members.length ? members : staff.filter(u => u.role === 'admin');
+  }
+  const TASK_TITLES = {
+    pay: name => name + ' avisó que ya pagó · valida su pago',
+    access: name => name + ' necesita sus accesos · revísalo',
+    complaint: name => name + ' tiene una queja · atiéndelo',
+    order: name => name + ' quiere inscribirse · mándale cómo pagar',
+    group: name => name + ' quiere inscribir a varias personas · arma sus lugares',
+    notify: name => name + ' quiere que le avisen de la siguiente fecha',
+    stuck: name => 'El asistente no entendió a ' + name + ' · revisa su chat',
+    confirm: (name, what) => name + ' espera que le confirmes ' + (what || 'un dato'),
+  };
+  // `task`: {kind, what?}. Una vez por conversación, motivo y día; devuelve a cuántas personas les llegó.
+  function alertTask(c, task, customerName) {
+    const make = TASK_TITLES[task?.kind];
+    if (!make) return 0;
+    const to = taskRecipients(c);
+    if (!to.length) return 0;
+    const course = db.prepare('SELECT title FROM courses WHERE id=?').get(c.course_id)?.title,
+      title = (make(customerName || 'Un cliente', task.what) + (course ? ' · ' + course : '')).slice(0, 200),
+      day = new Date(now()).toISOString().slice(0, 10);
+    for (const u of to) notify(u.id, c, 'task', title, 'task:' + c.id + ':' + task.kind + ':' + day);
+    return to.length;
+  }
   function change(c) {
     broadcast('crm', null, { brandId: c.brand_id });
     if (c.id) broadcast('conversation', c.id);
@@ -971,6 +1011,7 @@ export function createOperations({
   return {
     hotRecipients,
     alertHot,
+    alertTask,
     saveSettings,
     simulateMacro,
     saveMacro,

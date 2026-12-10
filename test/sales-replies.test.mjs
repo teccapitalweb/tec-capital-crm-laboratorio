@@ -230,6 +230,7 @@ test('migración replies/0001: sobre una base sin el área «replies» (como la 
     'replies/0002-message-style',
     'replies/0003-course-flyer',
     'replies/0004-tone',
+    'replies/0005-ia-siempre-vende',
   ];
   assert.deepEqual(
     NAMED.filter(m => m.name.startsWith('replies/')).map(m => m.name),
@@ -316,9 +317,12 @@ test('respuestas de venta de punta a punta', async t => {
   const how = await sim('como puedo pagar');
   assert.equal(how.intent, 'payment');
   assert.equal(how.handoff, false, 'la pregunta de siempre sigue igual');
+  // la IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): no pasa a una persona; al equipo le llega la tarea por dentro
   const paid = await sim('listo ya hice la transferencia');
-  assert.equal(paid.handoff, true);
-  assert.match(paid.reply, /revisará tu pago/);
+  assert.equal(paid.handoff, false);
+  assert.equal(paid.task?.kind, 'pay');
+  assert.match(paid.reply, /Lo estoy validando/);
+  assert.doesNotMatch(paid.reply, /asesor|una persona/);
   assert.doesNotMatch(paid.reply, /Puedes pagar con/);
   const later = await sim('mañana hago el deposito');
   assert.equal(later.handoff, false, 'pagar después no pasa a una persona');
@@ -326,17 +330,20 @@ test('respuestas de venta de punta a punta', async t => {
   const hold = await sim('en la quincena pago, me lo apartan?');
   assert.match(hold.reply, /El lugar queda asegurado cuando se confirma el pago/);
   const status = await sim('ya pudieron verificar mi pago?');
-  assert.equal(status.handoff, true);
+  assert.equal(status.handoff, false);
+  assert.equal(status.task?.kind, 'pay');
   assert.match(status.reply, /No encuentro un pedido en este chat/);
   for (const [text, re] of [
     ['dan factura?', /factura/],
     ['tienen meses sin intereses?', /en partes o a meses/],
-    ['puedo pagar el de 2 personas en un solo deposito?', /varias personas/],
+    ['puedo pagar el de 2 personas en un solo deposito?', /se inscriban juntos/],
     ['me pasa el numero de cuenta', /datos para depositar o transferir/],
   ]) {
     const r = await sim(text);
     assert.equal(r.intent, 'payment', text);
-    assert.equal(r.handoff, true, text + ': sin respuesta aprobada, una persona');
+    assert.equal(r.handoff, false, text + ': la IA no pasa a una persona');
+    assert.ok(r.task, text + ': sin respuesta aprobada, al equipo le llega la tarea por dentro');
+    assert.doesNotMatch(r.reply, /asesor|una persona/, text);
     assert.match(r.reply, re, text);
   }
   // punto 2: «ya pagué» gana a la inscripción; «incluye» y «en cuenta» no son inscripción
@@ -377,14 +384,14 @@ test('respuestas de venta de punta a punta', async t => {
   // M2: «todavía no pagué» no es «ya pagué»
   for (const text of ['todavia no pague', 'todavia no pague, lo hago mañana', 'aun no deposite, me pasas la cuenta?']) {
     const r = await sim(text);
-    assert.doesNotMatch(r.reply, /revisará tu pago/, text);
+    assert.doesNotMatch(r.reply, /Lo estoy validando/, text);
     assert.equal(r.handoff, false, text);
   }
   assert.match((await sim('aun no deposite, me pasas la cuenta?')).reply, /Puedes pagar con|Al inscribirte te mando/);
   const missing = await sim('nunca me llego el comprobante de pago');
-  assert.equal(missing.handoff, true);
-  assert.doesNotMatch(missing.reply, /revisará tu pago/);
-  assert.match((await sim('pague pero no me llego nada')).reply, /revisará tu pago/, 'vecino: sí avisa un pago');
+  assert.ok(missing.task && !missing.handoff, 'aviso por dentro, sin pasar a una persona');
+  assert.doesNotMatch(missing.reply, /Lo estoy validando/);
+  assert.match((await sim('pague pero no me llego nada')).reply, /Lo estoy validando/, 'vecino: sí avisa un pago');
   // M3: «vacantes» del curso son cupo; buscar trabajo, no
   for (const text of ['aun hay vacantes?', 'quedan vacantes para el curso?'])
     assert.equal((await sim(text)).intent, 'seats', text);
@@ -408,14 +415,14 @@ test('respuestas de venta de punta a punta', async t => {
   assert.equal(cash.intent, 'price');
   assert.match(cash.reply, /promoción vigente/);
   const broken = await sim('el link para pagar no abre');
-  assert.equal(broken.handoff, true);
+  assert.ok(broken.task && !broken.handoff, 'aviso por dentro, sin pasar a una persona');
   assert.doesNotMatch(broken.reply, /Puedes pagar con/);
   const both = await sim('cuanto cuesta y tienen meses sin intereses?');
   assert.match(both.reply, /\$379\.00 MXN/, 'no pierde el precio');
   assert.match(both.reply, /meses/);
   const two = await sim('mi esposa tambien quiere el curso, cuanto seria por los dos');
-  assert.equal(two.handoff, true);
-  assert.match(two.reply, /varias personas/);
+  assert.ok(two.task && !two.handoff, 'aviso por dentro, sin pasar a una persona');
+  assert.match(two.reply, /se inscriban juntos/);
   assert.equal((await sim('¿hay espacio para estacionarse?')).intent !== 'seats', true);
   db.prepare(
     "INSERT INTO coupons(id,brand_id,code,name,kind,value,customer_entry,status,created_at,updated_at) VALUES('cupon-ficticio','globalvet','EJEMPLO10','Cupón ejemplo','percent',10,1,'active',?,?)",
@@ -433,9 +440,11 @@ test('respuestas de venta de punta a punta', async t => {
   assert.equal((await sim('¿si lo pago hoy me llega la constancia?')).intent, 'certificate');
   assert.equal((await sim('aun no me inscribo, hay cupo?')).intent, 'seats');
   assert.notEqual((await sim('si me inscribo hoy ¿me dan descuento?')).intent, 'enroll');
-  assert.equal((await sim('no lo voy a tomar, cancelen mi pedido')).handoff, true);
+  const cancelOrder = await sim('no lo voy a tomar, cancelen mi pedido');
+  assert.ok(cancelOrder.task && !cancelOrder.handoff);
   assert.match((await sim('¿me reenvias el enlace para pagar?')).reply, /te mando tu enlace de pago/);
-  assert.equal((await sim('el link de pago no me abre')).handoff, true);
+  const noOpen = await sim('el link de pago no me abre');
+  assert.ok(noOpen.task && !noOpen.handoff);
   assert.match((await sim('no he podido pagar, ¿me guardan el lugar?')).reply, /asegurado cuando se confirma el pago/);
   // sin pedido, el plazo real: antes del inicio del curso (antes sólo prometía «tu enlace con su fecha de vencimiento»)
   assert.match((await sim('ya casi pago, ¿cual es el ultimo dia?')).reply, /antes de que empiece/);
@@ -588,7 +597,8 @@ test('respuestas de venta de punta a punta', async t => {
     /^Te entiendo\.\n\n💳 El precio vigente de \*.*\* es de \$379\.00 MXN\. Lo que incluye ese precio: modalidad en línea, del \d+ de \w+ al \d+ de \w+\./,
   );
   assert.match(pricey.reply, /apartas con la mitad y liquidas antes del inicio/);
-  assert.match(pricey.reply, /no puedo ofrecerte otro precio/);
+  assert.match(pricey.reply, /Si quieres asegurar tu lugar a este precio/);
+  assert.doesNotMatch(pricey.reply, /asesor|una persona/);
   assert.doesNotMatch(pricey.reply, /descuento|rebaja/);
   assert.ok(pricey.sources.some(s => s.type === 'knowledge' && s.id === payParts.id));
   // se retiran: el resto de la prueba cuenta con las 6 respuestas de ejemplo de la marca
@@ -651,7 +661,7 @@ test('respuestas de venta de punta a punta', async t => {
   assert.deepEqual((await sim('¿qué fechas tienen?')).buttons, ['Precio', 'Temario', 'Quiero inscribirme']);
   const ask = await sim('ya hice la transferencia');
   assert.doesNotMatch(ask.reply, emoji, 'un mensaje serio nunca lleva emojis');
-  assert.equal(ask.buttons, null, 'un mensaje que pasa a una persona no ofrece botones de siguiente paso');
+  assert.equal(ask.buttons, null, 'un acuse de pago no ofrece botones de siguiente paso');
   await setMode({ emojis: false });
   const flat = await sim('¿cuánto cuesta?');
   assert.doesNotMatch(flat.reply, emoji);
@@ -872,7 +882,14 @@ test('respuestas de venta de punta a punta', async t => {
   const sister = await chat(await register('rosa', 'Rosa Ejemplo'));
   await sister.say('Hola');
   const group = await sister.say('mi hermana también quiere inscribirse');
-  assert.equal(group.log.action, 'escalated', 'punto 12: varias personas, una persona del equipo');
+  // la IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): no pasa a una persona; al equipo le llega la tarea por dentro
+  assert.equal(group.log.action, 'replied', 'punto 12: varias personas, la IA sigue atendiendo');
+  assert.ok(
+    db
+      .prepare("SELECT 1 FROM notifications WHERE conversation_id=? AND kind='task' AND title LIKE ?")
+      .get(sister.id, '%varias personas%'),
+    'al equipo le llega la tarea de armar sus lugares',
+  );
   assert.equal(sister.orders().length, 0);
 
   // ---- posventa: comprobante validado, accesos y reenvío (puntos 2, 4 y 7)
@@ -909,7 +926,7 @@ test('respuestas de venta de punta a punta', async t => {
   assert.match(other.text, /también tenemos|es el curso que tenemos abierto/);
   const spouse = await ana.say('mi esposa también quiere inscribirse');
   assert.doesNotMatch(spouse.text, /ya está activa/);
-  assert.equal(spouse.log.action, 'escalated', 'A1: el aviso de grupo llega al equipo');
+  assert.equal(spouse.log.action, 'replied', 'A1: el aviso de grupo llega al equipo por dentro');
   ana.reopen();
   const resends = () =>
     db.prepare("SELECT * FROM course_access_deliveries WHERE conversation_id=? AND kind='manual'").all(ana.id);
@@ -921,7 +938,7 @@ test('respuestas de venta de punta a punta', async t => {
   // Coordinación cambió el enlace, pero la revisión de la plantilla sigue igual.
   setGroup('https://clases.example.test/grupo-distinto');
   const different = await ana.say('¿me pasan el link de la clase?');
-  assert.equal(different.log.action, 'escalated');
+  assert.equal(different.log.action, 'replied');
   assert.doesNotMatch(different.text, /grupo-distinto/);
   assert.equal(resends().length, 0);
   ana.reopen();
@@ -934,7 +951,7 @@ test('respuestas de venta de punta a punta', async t => {
   assert.equal(resends().length, 2);
   // tope: 2 reenvíos del asistente por inscripción y día; el tercero lo ve una persona, con su propio texto (M5)
   const third = await ana.say('¿me pasan el link de la clase?');
-  assert.equal(third.log.action, 'escalated', 'punto 4: el tercer reenvío del día lo hace una persona');
+  assert.equal(third.log.action, 'replied', 'punto 4: el tercer reenvío del día lo hace el equipo (aviso por dentro)');
   assert.match(third.text, /Ya te reenvié tus accesos hace un rato/);
   assert.doesNotMatch(third.text, /todavía no están listos/);
   assert.equal(resends().length, 2);
@@ -955,7 +972,7 @@ test('respuestas de venta de punta a punta', async t => {
     },
   });
   const changed = await ana.say('¿me pasan el link de la clase?');
-  assert.equal(changed.log.action, 'escalated', 'punto 4: texto cambiado');
+  assert.equal(changed.log.action, 'replied', 'punto 4: texto cambiado');
   assert.match(changed.text, /se actualizaron después de que te los enviamos/);
   ana.reopen();
   await call(origin, '/api/course-access/editions/' + edition, {
@@ -963,10 +980,10 @@ test('respuestas de venta de punta a punta', async t => {
     method: 'PUT',
     body: { enabled: false, expectedRevision: edited.edition.access.revision },
   });
-  assert.equal((await ana.say('¿me pasan el link de la clase?')).log.action, 'escalated', 'punto 4: entrega apagada');
+  assert.equal((await ana.say('¿me pasan el link de la clase?')).log.action, 'replied', 'punto 4: entrega apagada');
   assert.equal(resends().length, 2, 'ninguno más');
   ana.reopen();
-  assert.equal((await ana.say('el link no abre')).log.action, 'escalated', 'una falla la revisa una persona');
+  assert.equal((await ana.say('el link no abre')).log.action, 'replied', 'una falla la revisa el equipo por dentro');
   ana.reopen();
 
   // ---- el nombre pedido es una propuesta: el certificado sale con él sólo si el equipo lo confirma (punto 1)
@@ -1029,13 +1046,13 @@ test('respuestas de venta de punta a punta', async t => {
   const cancelled = await ana.say('ya pudieron verificar mi pago?');
   assert.match(cancelled.text, /tu inscripción no está activa/);
   assert.doesNotMatch(cancelled.text, /tu inscripción a .+ está activa/);
-  assert.equal(cancelled.log.action, 'escalated');
+  assert.equal(cancelled.log.action, 'replied');
   ana.reopen();
   // A1: dada de baja y pide inscribirse: no «ya está activa», lo revisa una persona
   const reEnroll = await ana.say('quiero inscribirme');
   assert.doesNotMatch(reEnroll.text, /ya está activa/);
-  assert.match(reEnroll.text, /revise tu inscripción/);
-  assert.equal(reEnroll.log.action, 'escalated');
+  assert.match(reEnroll.text, /revisar tu inscripción/);
+  assert.equal(reEnroll.log.action, 'replied');
   assert.equal(ana.orders().length, 1, 'tampoco intenta otro pedido');
   // A1: oportunidad «ganada» a mano, sin pedido ni pago
   const won = await chat(await register('gana', 'Gana Ejemplo'));
@@ -1045,15 +1062,16 @@ test('respuestas de venta de punta a punta', async t => {
   ).run(won.id);
   const wonReply = await won.say('quiero inscribirme');
   assert.doesNotMatch(wonReply.text, /ya está activa/);
-  assert.equal(wonReply.log.action, 'escalated');
+  assert.equal(wonReply.log.action, 'replied');
   assert.equal(won.orders().length, 0);
 
-  // ---- después de pasar a una persona: UNA respuesta automática por espera (puntos 5 y 1)
+  // ---- después de pasar a una persona (sólo cuando el cliente la pide): UNA respuesta automática por espera (puntos 5 y 1)
   const carla = await chat(await register('carla', 'Carla Ejemplo'));
   await carla.say('Hola');
   await carla.say('Quiero inscribirme');
   const carlaOrder = carla.orders()[0];
-  assert.equal((await carla.say('ya pague')).log.action, 'escalated');
+  assert.equal((await carla.say('ya pague')).log.action, 'replied', 'avisar un pago no pasa a una persona');
+  assert.equal((await carla.say('quiero hablar con una persona')).log.action, 'escalated');
   const automatic = () => texts(carla.id).filter(m => /^wait-(ack|data):/.test(m.client_ref || ''));
   await carla.post('el deposito lo hice a nombre de Juan Perez Lopez');
   assert.equal(automatic().length, 1);
@@ -1092,6 +1110,7 @@ test('respuestas de venta de punta a punta', async t => {
   await dani.say('Hola');
   await dani.say('Quiero inscribirme');
   await dani.say('ya pague');
+  await dani.say('quiero hablar con un asesor');
   await dani.post('mi nombre completo para la constancia es DANI EJEMPLO SOL');
   assert.match(texts(dani.id).at(-1).text, /Anoté tu nombre «DANI EJEMPLO SOL»/);
   await call(origin, '/api/conversations/' + dani.id + '/messages', {

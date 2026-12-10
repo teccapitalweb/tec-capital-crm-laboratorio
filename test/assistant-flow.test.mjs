@@ -12,9 +12,9 @@ import { DEMO_KNOWLEDGE } from '../server/replies-schema.mjs';
 
 // Asistente sin callejones (docs/PLAN_ASISTENTE_SIN_CALLEJONES.md): los mensajes de trato no son «preguntas sin respuesta», las respuestas cortas
 // se leen contra el último mensaje del asistente, y antes de pasar a una persona se le pregunta.
+// La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): ningún botón ofrece un asesor.
 const OPTIONS = ['Precio', 'Temario', 'Fechas'],
-  WITH_HUMAN = ['Precio', 'Fechas', 'Hablar con asesor'],
-  OFFER = ['Sí, con un asesor', 'Ver opciones'];
+  SELL = ['Precio', 'Fechas', 'Quiero inscribirme'];
 
 async function start(t, env = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'crm-asistente-')),
@@ -222,11 +222,12 @@ test('mensajes de trato: «ok», «sí», «no», «espera», «¿eres un bot?»
   // textos: honestos y con datos del catálogo
   const bot = await sim('¿eres un bot?');
   assert.match(bot.reply, /Soy el asistente automático de GlobalVet/);
-  assert.match(bot.reply, /«asesor»/);
-  assert.deepEqual(bot.buttons, WITH_HUMAN);
+  assert.doesNotMatch(bot.reply, /asesor|una persona/);
+  assert.deepEqual(bot.buttons, SELL);
   const caro = await sim('está muy caro');
   assert.match(caro.reply, /El precio vigente de .* es de \$/);
-  assert.match(caro.reply, /no puedo ofrecerte otro precio/);
+  assert.match(caro.reply, /Si quieres asegurar tu lugar a este precio/);
+  assert.doesNotMatch(caro.reply, /asesor|una persona/);
   assert.doesNotMatch(caro.reply, /te hago|descuento/i);
   assert.equal(caro.handoff, false);
   const otros = await sim('¿qué otros cursos tienen?');
@@ -236,20 +237,18 @@ test('mensajes de trato: «ok», «sí», «no», «espera», «¿eres un bot?»
   const cupo = await sim('¿todavía hay lugar?');
   assert.match(cupo.reply, /Todavía hay lugar|inscripciones .* están abiertas/);
   assert.doesNotMatch(cupo.reply, /^Sí/, '«¿ya se llenó?» no debe contestarse con un «Sí»');
-  assert.equal(
-    (await sim('ya pagué pero la comisión estuvo cara')).handoff,
-    true,
-    'un pago reportado siempre pasa a una persona',
-  );
+  const reported = await sim('ya pagué pero la comisión estuvo cara');
+  assert.equal(reported.task?.kind, 'pay', 'un pago reportado siempre le llega al equipo para validarlo');
+  assert.equal(reported.handoff, false, 'sin pasar la conversación a una persona');
   assert.doesNotMatch(cupo.reply, /apartad|reservad/);
-  assert.deepEqual((await sim('?')).buttons, WITH_HUMAN);
+  assert.deepEqual((await sim('?')).buttons, SELL);
   assert.deepEqual((await sim('ver opciones')).buttons, OPTIONS);
   // ninguna de estas se contesta ya con una entrada equivocada del conocimiento
   for (const text of ['entiendo', 'tienen sucursal', 'a ver', 'nada más'])
     assert.doesNotMatch((await sim(text)).reason, /Conocimiento aprobado «¿(Entregan|Qué necesito|Si no puedo)/, text);
 });
 
-test('sin respuesta: primero opciones, luego se PREGUNTA si quiere una persona y sólo al final se pasa; «sí» y «no» se leen contra el último mensaje', async t => {
+test('sin respuesta: primero opciones, luego «dímelo con otras palabras» con aviso por dentro, y sólo si lo pide pasa a una persona; «sí» y «no» se leen contra el último mensaje', async t => {
   const { person, db } = await start(t);
   // 1) trato y escalones
   const ana = await person('Ana Pérez');
@@ -263,64 +262,43 @@ test('sin respuesta: primero opciones, luego se PREGUNTA si quiere una persona y
   assert.equal(ok2.text, '¡Perfecto! Cualquier cosa, aquí estoy.', 'el segundo «ok» no repite el mismo texto');
   const q = await ana.say('?');
   assert.equal(q.log.intent, 'help');
-  assert.deepEqual(q.buttons, WITH_HUMAN);
+  assert.deepEqual(q.buttons, SELL);
   const miss1 = await ana.say('xyzzy plugh');
   assert.equal(miss1.log.intent, 'unknown');
   assert.equal(miss1.log.action, 'replied');
   assert.match(miss1.text, /todavía no la tengo a la mano/);
-  assert.deepEqual(miss1.buttons, WITH_HUMAN);
+  assert.deepEqual(miss1.buttons, SELL);
   const lost = await ana.say('no entiendo');
   assert.equal(lost.log.intent, 'help');
   assert.equal(lost.log.action, 'replied');
-  // segunda sin respuesta (el «no entiendo» de en medio ni suma ni reinicia): se le pregunta, no se le pasa
+  // segunda sin respuesta (el «no entiendo» de en medio ni suma ni reinicia): la IA pide decirlo con otras palabras y al
+  // equipo le llega un aviso por dentro; nunca se le ofrece ni se le pasa a una persona (docs/PLAN_IA_SIEMPRE_VENDE.md)
   const miss2 = await ana.say('qwerty asdf');
   assert.equal(miss2.log.action, 'replied');
-  assert.match(miss2.text, /¿Quieres que te pase con una persona del equipo/);
-  assert.deepEqual(miss2.buttons, OFFER);
+  assert.match(miss2.text, /no te entendí bien\. ¿Me lo dices con otras palabras\?/);
+  assert.doesNotMatch(miss2.text, /asesor|una persona/);
+  assert.deepEqual(miss2.buttons, SELL);
   assert.deepEqual(ana.state(), { bot_enabled: 1, status: 'open' });
-  // «no»: no quiere una persona → opciones, y la cuenta empieza de nuevo
-  const no = await ana.say('no');
-  assert.equal(no.log.intent, 'menu');
-  assert.match(no.log.reason, /No quiso pasar con una persona/);
-  assert.deepEqual(no.buttons, OPTIONS);
+  const task = db.prepare("SELECT title FROM notifications WHERE conversation_id=? AND kind='task'").all(ana.conv);
+  assert.equal(task.length, 1, 'al equipo le llega un aviso por dentro');
+  assert.match(task[0].title, /El asistente no entendió a Ana/);
+  // por más que no se entienda, la IA sigue atendiendo y el aviso no se repite el mismo día
+  for (const text of ['zxcvb mnbvc', 'poiuy lkjhg', 'mnbvc zxcvb']) {
+    const r = await ana.say(text);
+    assert.equal(r.log.action, 'replied', text);
+    assert.doesNotMatch(r.text, /asesor|una persona/, text);
+  }
   assert.deepEqual(ana.state(), { bot_enabled: 1, status: 'open' });
-  const miss3 = await ana.say('zxcvb mnbvc');
-  assert.match(miss3.text, /todavía no la tengo a la mano/);
-  assert.equal(miss3.log.action, 'replied');
-  const miss4 = await ana.say('poiuy lkjhg');
-  assert.deepEqual(miss4.buttons, OFFER);
-  // «sí»: acepta → ahora sí pasa a una persona
-  const yes = await ana.say('sí');
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM notifications WHERE conversation_id=? AND kind='task'").get(ana.conv).n,
+    1,
+  );
+  // sólo cuando lo pide, pasa a una persona
+  const yes = await ana.say('quiero hablar con una persona');
   assert.equal(yes.log.intent, 'human');
   assert.equal(yes.log.action, 'escalated');
-  assert.match(yes.log.reason, /Aceptó la propuesta de hablar con una persona/);
   assert.match(yes.text, /un asesor te escribe por aquí/);
   assert.deepEqual(ana.state(), { bot_enabled: 0, status: 'waiting' });
-
-  // 2) tres sin respuesta seguidas, sin contestar la propuesta: se pasa a una persona con el texto nuevo
-  const teo = await person('Teo Ruiz');
-  await teo.say('Hola');
-  await teo.say('aaaa bbbb');
-  const offer = await teo.say('cccc dddd');
-  assert.deepEqual(offer.buttons, OFFER);
-  const out = await teo.say('eeee ffff');
-  assert.equal(out.log.action, 'escalated');
-  assert.match(out.text, /Para no hacerte dar más vueltas, le paso tu conversación a una persona del equipo/);
-  assert.equal(out.buttons, null);
-  assert.deepEqual(teo.state(), { bot_enabled: 0, status: 'waiting' });
-  // el botón de la propuesta también pasa a una persona
-  // después de un pase a una persona, si el chat vuelve al asistente, la cuenta empieza de cero (no se salta la pregunta)
-  db.prepare("UPDATE conversations SET bot_enabled=1,status='open',assigned_to=NULL WHERE id=?").run(teo.conv);
-  const fresh = await teo.say('gggg hhhh');
-  assert.equal(fresh.log.action, 'replied');
-  assert.match(fresh.text, /todavía no la tengo a la mano/);
-  const eva = await person('Eva Gil');
-  await eva.say('Hola');
-  await eva.say('aaaa bbbb');
-  await eva.say('cccc dddd');
-  const btn = await eva.say('Sí, con un asesor');
-  assert.equal(btn.log.intent, 'human');
-  assert.equal(btn.log.action, 'escalated');
 
   // 3) «sí» después de «¿Te cuento el precio o las fechas?» contesta las dos cosas; un «ok» después del precio NO inscribe
   const luis = await person('Luis Mora');
@@ -336,7 +314,7 @@ test('sin respuesta: primero opciones, luego se PREGUNTA si quiere una persona y
   assert.equal(ack.log.intent, 'thanks');
   assert.equal(ack.log.action, 'replied');
   assert.deepEqual(luis.state(), { bot_enabled: 1, status: 'open' });
-  // 4) «sí» después de «¿Quieres apartar tu lugar?» sigue el camino de la inscripción (sin venta activa: lo completa una persona, como «Quiero inscribirme»);
+  // 4) «sí» después de «¿Quieres apartar tu lugar?» sigue el camino de la inscripción (sin venta activa: la IA lo anota y al equipo le llega la tarea, como «Quiero inscribirme»);
   //    «ok», «va» o «vale» ahí sólo acusan recibo: no arman una inscripción
   // (sin fecha publicada, la respuesta de fechas ofrece «el precio o el temario»: un «sí» contesta esas dos)
   const sol = await person('Sol Rey');
@@ -369,7 +347,7 @@ test('sin respuesta: primero opciones, luego se PREGUNTA si quiere una persona y
   assert.equal(go.log.intent, 'enroll');
   assert.match(go.log.reason, /^Respondió que sí a la invitación a inscribirse/);
   assert.match(go.text, /Anoté tu interés/);
-  assert.equal(go.log.action, 'escalated');
+  assert.equal(go.log.action, 'replied');
   // «sí quiero» justo después del precio (que invita a inscribirse sin preguntar) también
   const paz = await person('Paz Lara');
   await paz.say('Hola');
@@ -392,14 +370,14 @@ test('sin respuesta: primero opciones, luego se PREGUNTA si quiere una persona y
     who = await ivo.say('¿eres un bot?');
   assert.equal(who.log.intent, 'identity');
   assert.match(who.text, /Soy el asistente automático/);
-  assert.deepEqual(who.buttons, WITH_HUMAN);
+  assert.deepEqual(who.buttons, SELL);
   const lia = await person('Lía Ros'),
     hi = await lia.say('Disculpa');
   assert.equal(hi.log.intent, 'help');
   assert.match(hi.text, /(• |📅 )Inicio: /, 'bienvenida con la ficha');
 });
 
-test('modo autónomo: las preguntas que la IA sí contesta no cuentan para pasar a una persona; las que no, siguen los tres escalones', async t => {
+test('modo autónomo: las preguntas que la IA sí contesta no cuentan como sin respuesta; las que no, siguen los escalones', async t => {
   // Anthropic de mentira (el SDK respeta ANTHROPIC_BASE_URL): cita una entrada del conocimiento recibido, o devuelve algo que el validador rechaza
   let answer = 'Sí: el curso es en línea, así que puedes tomarlo desde cualquier lugar con conexión a internet.',
     calls = 0;
@@ -465,19 +443,20 @@ test('modo autónomo: las preguntas que la IA sí contesta no cuentan para pasar
   const m1 = await ana.say('¿Sirve si trabajo en otro estado de la república y viajo mucho?');
   assert.match(m1.log.reason, /Proveedor descartado/);
   assert.match(m1.text, /todavía no la tengo a la mano/);
-  assert.deepEqual(m1.buttons, WITH_HUMAN);
+  assert.deepEqual(m1.buttons, SELL);
   assert.equal(m1.log.action, 'replied');
   const m2 = await ana.say('¿Y si me mudo a Perú a medio curso puedo seguir tomando el curso?');
-  assert.deepEqual(m2.buttons, OFFER);
+  assert.deepEqual(m2.buttons, SELL);
   assert.equal(m2.log.action, 'replied');
-  assert.ok(m2.log.sources.includes('offer_human'));
-  // con la propuesta hecha, si la IA sí contesta la siguiente, la respuesta sale limpia y la cuenta se reinicia
+  assert.match(m2.text, /¿Me lo dices con otras palabras\?/);
+  assert.ok(m2.log.sources.includes('"kind":"stuck"'));
+  // si la IA sí contesta la siguiente, la respuesta sale limpia y la cuenta se reinicia
   answer = 'Sí: el curso es en línea, así que puedes tomarlo desde cualquier lugar con conexión a internet.';
   const back = await ana.say('Vivo en Colombia, ¿puedo tomar el curso desde allá?');
   assert.match(back.log.reason, /^Proveedor de IA:/);
   assert.equal(back.log.action, 'replied');
   assert.equal(back.buttons, null);
-  assert.ok(!back.log.sources.includes('offer_human'));
+  assert.ok(!back.log.sources.includes('stuck'));
   answer = 'El curso cuesta $500 pesos.';
   const again = await ana.say('¿Sirve si trabajo en otro estado de la república y viajo mucho?');
   assert.match(again.text, /todavía no la tengo a la mano/, 'tras una respuesta buena la cuenta vuelve a empezar');
