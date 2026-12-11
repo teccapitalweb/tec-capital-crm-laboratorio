@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## La duración de cada clase depende del curso · 11 de diciembre de 2026 · publicado
+
+Commit `fb2a278`, sin esquema nuevo. El dueño aclaró que las clases duran casi siempre una hora y a veces dos. Con el horario
+de la apertura cargado, el asistente dice lo que marca ese horario (total y por sesión, en horas) y no pone encima la
+respuesta aprobada general «cada sesión dura una hora»; sin horario, todo sigue igual. Respuesta corregida en borrador
+(«depende del curso…») para que el dueño la apruebe y archive la vieja. El horario de GlobalVet (7:00 a 9:00 p.m.) es el de
+ejemplo del 8 dic 2026. Servidor 993 de 993. Detalle en [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Séptima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commit `982103f`, sin esquema nuevo. «¿Es para médicos veterinarios o también estudiantes?» ya no ofrece otros cursos;

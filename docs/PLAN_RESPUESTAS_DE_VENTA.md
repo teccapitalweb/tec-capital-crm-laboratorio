@@ -271,7 +271,7 @@ corregida («depende del curso: la mayoría duran una hora y algunas, dos…») 
 Ojo: el horario que tienen hoy los cursos de GlobalVet (7:00 a 9:00 p.m.) es el de ejemplo cargado el 8 dic 2026; hacen falta
 los reales.
 
-Probado en `test/duracion-por-curso.test.mjs` (falla sin el cambio). Rama `fix/duracion-por-curso`, **sin publicar**.
+Probado en `test/duracion-por-curso.test.mjs` (falla sin el cambio). **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `fb2a278`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción «¿cuánto dura el curso?» da «En total son 8 horas: 4 sesiones de 2 horas» sin «una hora» encima, «¿cuánto dura cada clase?» da «dura 2 horas», y «¿cuándo empieza?» y la grabación siguen igual). Falta que el dueño apruebe el borrador corregido y archive la respuesta vieja, y verlo en WhatsApp real.
 
 ## Respuestas flojas de la séptima ronda (11 dic 2026)
 
