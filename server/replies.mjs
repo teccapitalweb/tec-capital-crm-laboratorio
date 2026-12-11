@@ -1289,6 +1289,19 @@ export function createReplies({
     const discount = discountGroup && decideDiscount(entries, discountGroup, c.course_id);
     const policy = discount?.entry;
     const askDiscount = 'Déjame confirmar si aplica una tarifa especial en este curso y te escribo por aquí.';
+    // «¿Tienen descuento por grupo?», «somos 3, ¿nos hacen descuento?»: la respuesta aprobada de descuento para varias
+    // personas, si la marca la tiene; si no, lo confirma una persona como siempre.
+    const groupDiscount = () =>
+      bestMatch(
+        trigger.text,
+        kb.filter(k => sales.ANSWERS.group.test(normalize(k.answer)) && /\bdescuentos?\b/.test(normalize(k.answer))),
+        0.3,
+      )?.entry || null;
+    const fromGroupDiscount = entry => {
+      out.reply = entry.answer;
+      out.sources.push({ type: 'knowledge', id: entry.id, revision: entry.revision, question: entry.question });
+      out.reason = 'Descuento para varias personas: conocimiento aprobado «' + entry.question + '».';
+    };
     const policySource = policy && {
       type: 'knowledge',
       id: policy.id,
@@ -1925,11 +1938,18 @@ export function createReplies({
     } else if (['enroll', 'price'].includes(intent) && !paidClaim && sales.GROUP.test(said)) {
       // Varias personas («mi esposa también quiere inscribirse», «cuánto sería por los dos»): cada quien necesita su lugar;
       // lo arma una persona del equipo. Va antes que «ya está inscrita» para que el aviso llegue al equipo.
-      out.reply = copy.paymentAdvisor('group');
+      const gd = /\b(descuentos?|promos?|promocion|precio especial|rebaja)\b/.test(said) && groupDiscount();
       out.stage = intent === 'enroll' ? 'inscripcion' : null;
-      out.task = { kind: 'group' };
-      out.reason = 'Quiere inscribir o pagar por varias personas: aviso por dentro al equipo para armar sus lugares.';
       out.sources.push(catalogueSource);
+      if (gd) {
+        // pregunta por el descuento de grupo y la marca lo tiene aprobado: se dice; sólo si ya pide inscribirse llega el aviso
+        fromGroupDiscount(gd);
+        if (intent === 'enroll') out.task = { kind: 'group' };
+      } else {
+        out.reply = copy.paymentAdvisor('group');
+        out.task = { kind: 'group' };
+        out.reason = 'Quiere inscribir o pagar por varias personas: aviso por dentro al equipo para armar sus lugares.';
+      }
     } else if (intent === 'enroll' && sales.OTHER_COURSE.test(said)) {
       // «Quiero inscribirme a otro curso también»: no es este curso; los cursos de la marca y una persona para inscribirse.
       out.intent = 'courses';
@@ -2211,7 +2231,9 @@ export function createReplies({
       // «¿Hay descuento?» sin promoción vigente en el catálogo: se dice claro. Para grupos, lo confirma una persona.
       out.sources.push(catalogueSource);
       out.stage = 'interesado';
-      if (sales.GROUP.test(said) || /\bsomos\b/.test(said)) {
+      const gd = (sales.GROUP.test(said) || /\b(somos|grupo|grupos|juntos|juntas)\b/.test(said)) && groupDiscount();
+      if (gd) fromGroupDiscount(gd);
+      else if (sales.GROUP.test(said) || /\b(somos|grupo|grupos|juntos|juntas)\b/.test(said)) {
         out.reply = copy.paymentAdvisor('discount');
         out.task = { kind: 'confirm', what: 'si hay precio para grupo' };
         out.reason =

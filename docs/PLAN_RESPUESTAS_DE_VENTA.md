@@ -215,3 +215,7 @@ Probado en `test/respuestas-juntas.test.mjs` (falla sin los arreglos) y `test/wh
 - Programar un recordatorio a quien dice «pago en la quincena»; avisar de nuevo al equipo cuando alguien insiste en la espera (hoy la conversación sigue en la cola, sin aviso extra).
 - Los audios.
 - Sin probar con IA real, en producción ni con WhatsApp real; las pantallas de Certificados y del chat no se revisaron en el navegador en este trabajo.
+
+## Descuento por grupo (11 dic 2026)
+
+El dueño definió el descuento por grupo de GlobalVet (10 % a cada persona desde 3 juntas) y se aprobó como conocimiento. El asistente no lo usaba: «somos 3, ¿nos hacen descuento?» caía en «déjame preparar la inscripción de todos» (aviso al equipo) y «¿tienen descuento por grupo?» en el precio con «no hay promoción vigente», porque las dos ramas no miraban el conocimiento. Ahora, si la marca tiene una respuesta aprobada que habla de descuento para varias personas (`groupDiscount` en `server/replies.mjs`), esas preguntas la reciben tal cual; si ya pide inscribir a varios, además le llega el aviso al equipo para armar los lugares. Sin esa respuesta, todo sigue como antes. El CRM no aplica el descuento solo: lo pone la persona del equipo al armar los pedidos. Probado en `test/descuento-por-grupo.test.mjs` (falla sin el arreglo); sin esquema nuevo. **Sin publicar.**
