@@ -1453,8 +1453,18 @@ export function createReplies({
           // Entre las respuestas aprobadas del tema, la que se parece a la pregunta; si ninguna se parece de verdad, la más
           // general (la de la pregunta más corta), sin su «Sí.» suelto. Antes salía la primera del tema: «¿dan constancia?»
           // recibía «Sí. Si no puedes conectarte en vivo, ves la grabación…» (prueba de GlobalVet, 10 dic 2026).
+          // Sólo cuenta una que la pregunta cubre en buena parte: «quisiera saber el costo y si dan constancia» comparte «dan»
+          // con «Si veo las clases en grabación…, ¿me dan el certificado?», y eso no la hace la respuesta.
+          const asks = new Set(tokens(trigger.text).map(stem)),
+            covered = k => {
+              const mine = [...new Set(tokens(k.question).map(stem))];
+              const has = x =>
+                asks.has(x) ||
+                (x.length >= 4 && [...asks].some(y => y.length >= 4 && (y.startsWith(x) || x.startsWith(y))));
+              return mine.length && mine.filter(has).length / mine.length >= 0.4;
+            };
           const own = kb.filter(k => k.topic === it);
-          const close = own.length ? bestMatch(trigger.text, own, 0.25) : null;
+          const close = bestMatch(trigger.text, own.filter(covered), 0.25);
           const entry =
             close?.entry ||
             [...own].sort(

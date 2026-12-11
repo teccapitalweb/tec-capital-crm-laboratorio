@@ -65,6 +65,7 @@ test('dos preguntas juntas y otras respuestas flojas de la prueba de GlobalVet',
     'certificate',
     'Si veo las clases en grabación y no en vivo, ¿me dan el certificado?',
     'Sí. Si no puedes conectarte en vivo, ves la grabación y recibes tu certificado igual.',
+    ['¿Me dan la constancia si sólo veo la grabación?'],
   );
   const sim = async text =>
     (await call(origin, '/api/replies/test', { cookie: admin, body: { brandId: 'globalvet', text, courseId: 'aves' } }))
