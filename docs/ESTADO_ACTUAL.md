@@ -9,6 +9,13 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Tercera ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `03589ad`, sin esquema nuevo. «¿Puedo pagar la mitad ahora y la mitad después?» usa la respuesta aprobada de pagos
+en partes (antes pasaba a una persona); «¿es en vivo o grabado?» dice las dos cosas con lo aprobado (antes iba a la IA con
+otra respuesta); y recomendar un solo curso va en singular. Comprobado en el simulador de producción; falta verlo en
+WhatsApp real. Servidor 984 de 984. Detalle en [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Segunda ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commit `eb5d6ac`, sin esquema nuevo. «¿El certificado tiene costo?» dice que va incluido en el precio; «soy auxiliar en una

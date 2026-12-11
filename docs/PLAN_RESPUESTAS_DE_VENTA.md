@@ -255,6 +255,6 @@ En una tercera ronda con el simulador del conector (13 mensajes nuevos), el due�
 - **«¿El curso es en vivo o grabado?»** iba a la IA con una respuesta que no tenía que ver («Soy de otro país»). Ahora dice las dos cosas con lo aprobado de modalidad («¿El curso es en línea o presencial?») y de grabación, sin el «Sí.» suelto con que empiezan (`liveAndRecording`). Si falta una de las dos, todo sigue como antes.
 - **Recomendar un solo curso** decía «te pueden servir estos cursos» y «responde con el nombre del que te interesa». Ahora va en singular (`copy.recommend`).
 
-Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (falla sin el arreglo) y en un CRM local con las 45 respuestas aprobadas de GlobalVet; servidor 984 de 984. Rama `fix/respuestas-flojas-ronda3`, **sin publicar**.
+Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (falla sin el arreglo) y en un CRM local con las 45 respuestas aprobadas de GlobalVet; servidor 984 de 984. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `03589ad`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las tres salen bien y con tres cursos sigue en plural). Falta verlo en WhatsApp real.
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
