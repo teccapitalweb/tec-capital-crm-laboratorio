@@ -9,6 +9,15 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Cinco respuestas flojas del flujo · 11 de diciembre de 2026 · publicado
+
+Commits `302cd9d` y `2c415b4`, sin esquema nuevo. «¿Lo puedo tomar si no soy veterinaria?» recibe la respuesta de quien no
+es veterinario; «¿y si somos 3 amigas?» recibe el descuento por grupo sin decir «descuento»; «trabajo en las tardes, si no
+alcanzo a entrar» empieza por la grabación; pagar desde otro país usa lo aprobado para fuera de México y la hora en su
+país se dice una vez; y «soy estudiante, ¿tienen descuento?» ya no pega otra respuesta. Comprobado en el simulador de
+producción; falta verlo en WhatsApp real. Servidor 980 de 980. Detalle en
+[PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Instagram y Facebook reales (paso 1) · 11 de diciembre de 2026 · publicado
 
 **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `b927245`; Railway en SUCCESS con ese

@@ -233,4 +233,4 @@ Al revisarlo con las respuestas aprobadas de GlobalVet en un CRM local salió un
 
 - **«Soy estudiante, ¿tienen descuento?»** recibía la tarifa de estudiante y, debajo, la respuesta «¿Puedo tomarlo si soy estudiante o no soy veterinario?», porque «soy estudiante» se tomaba como una segunda pregunta. Ahora una parte del mensaje que sólo dice quién es («soy…», «trabajo…», «tengo…») sin preguntar nada no se contesta aparte.
 
-Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-dic11.test.mjs`, que falla sin los arreglos y comprueba que los casos vecinos no cambian; servidor 980 de 980. Rama `fix/respuestas-flojas-flujo`, **sin publicar**.
+Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-dic11.test.mjs`, que falla sin los arreglos y comprueba que los casos vecinos no cambian; servidor 980 de 980. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commits `302cd9d` y `2c415b4`; Railway en SUCCESS con `2c415b4`, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las cinco frases salen bien y la hora de Perú sale una sola vez). Falta verlo en WhatsApp real.
