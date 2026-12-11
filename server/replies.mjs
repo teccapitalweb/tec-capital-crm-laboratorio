@@ -1297,7 +1297,9 @@ export function createReplies({
         kb.filter(k => sales.ANSWERS.group.test(normalize(k.answer)) && /\bdescuentos?\b/.test(normalize(k.answer))),
         0.3,
       )?.entry || null;
+    let answeredGroup = false;
     const fromGroupDiscount = entry => {
+      answeredGroup = true;
       out.reply = entry.answer;
       out.sources.push({ type: 'knowledge', id: entry.id, revision: entry.revision, question: entry.question });
       out.reason = 'Descuento para varias personas: conocimiento aprobado «' + entry.question + '».';
@@ -2685,6 +2687,7 @@ export function createReplies({
     if (
       out.reply &&
       !answeredSeveral &&
+      !answeredGroup &&
       !out.handoff &&
       !out.task &&
       !out.order &&
@@ -2704,7 +2707,13 @@ export function createReplies({
         // docente) se llevaba «¿Es nivel básico o avanzado?» por una variante (prueba de GlobalVet, 10 dic 2026).
         const hit = bestMatch(
           part,
-          kb.filter(k => !used.has(k.id) && similarity(part, { question: k.question, topic: k.topic }) >= 0.5),
+          // nunca se pega una respuesta que ofrece un asesor si la persona no lo pidió (docs/PLAN_IA_SIEMPRE_VENDE.md)
+          kb.filter(
+            k =>
+              !used.has(k.id) &&
+              !/\b(asesor|te paso con)\b/.test(normalize(k.answer)) &&
+              similarity(part, { question: k.question, topic: k.topic }) >= 0.5,
+          ),
           0.5,
         );
         if (!hit) continue;

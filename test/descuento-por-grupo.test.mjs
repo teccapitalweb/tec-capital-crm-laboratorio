@@ -43,8 +43,19 @@ test('descuento por grupo con respuesta aprobada', async t => {
     Date.now(),
     Date.now(),
   );
+  // como en producción: una respuesta aprobada que ofrece un asesor no se pega por la palabra «personas»
+  db.prepare(
+    "INSERT INTO knowledge_entries(id,brand_id,topic,question,variants,answer,status,created_at,updated_at) VALUES(?,'globalvet','general',?,'[]',?,'approved',?,?)",
+  ).run(
+    randomUUID(),
+    '¿Puedo hablar con una persona?',
+    'Claro. Si prefieres hablar con una persona del equipo, dímelo y te paso con un asesor.',
+    Date.now(),
+    Date.now(),
+  );
   for (const text of ASK) {
     const r = await sim(text);
+    assert.doesNotMatch(r.reply, /asesor/, text + ' → ' + r.reply);
     assert.match(r.reply, /3 o más personas juntas, cada una tiene 10 % de descuento/, text + ' → ' + r.reply);
     assert.ok(
       r.sources.some(s => s.type === 'knowledge'),
