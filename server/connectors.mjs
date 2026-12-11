@@ -697,6 +697,63 @@ const NUMBER_FIELD_GROUPS = [
   ['messaging_limit_tier'],
 ];
 const ACCOUNT_FIELD_GROUPS = [['account_review_status'], ['business_verification_status']];
+// Mensajes directos de Instagram y del Messenger de una página (docs/PLAN_INSTAGRAM_MESSENGER.md): el aviso trae
+// object 'instagram' o 'page' y cada entrada, entry[].messaging[] con sender/recipient y el mensaje. Se traducen al mismo
+// entrante normalizado que WhatsApp, marcado `social` para que lo atienda server/modules/social: `to` es la página o la
+// cuenta de Instagram que recibe y `from` el identificador de la persona para esa cuenta (PSID o IGSID; nunca un
+// teléfono). Se ignoran los ecos (lo que mandó la propia página), las confirmaciones de entrega y de lectura, las
+// reacciones y lo que no trae identificador de mensaje.
+export function metaSocialEvents(body) {
+  const object = String(body?.object || '');
+  if (object !== 'page' && object !== 'instagram') return [];
+  const channel = object === 'instagram' ? 'instagram' : 'facebook',
+    out = [];
+  for (const entry of Array.isArray(body?.entry) ? body.entry : [])
+    for (const ev of Array.isArray(entry?.messaging) ? entry.messaging : []) {
+      const m = ev?.message,
+        pb = ev?.postback,
+        mid = String(m?.mid || pb?.mid || '').trim(),
+        from = String(ev?.sender?.id || '').trim(),
+        to = String(ev?.recipient?.id || entry?.id || '').trim();
+      if (!mid || !from || !to || m?.is_echo || m?.is_deleted) continue;
+      const atts = Array.isArray(m?.attachments) ? m.attachments : [],
+        image = atts.find(a => a?.type === 'image' && a?.payload?.url),
+        other = atts.find(a => a && a !== image),
+        kind = pb ? 'button' : image ? 'image' : other ? String(other.type || 'unsupported') : 'text',
+        ref = ev?.referral || m?.referral || pb?.referral || null,
+        text = String(m?.text || pb?.title || '').slice(0, 4000);
+      if (!text && !image && !other) continue;
+      out.push({
+        id: channel + ':' + mid,
+        type: 'message.inbound',
+        data: {
+          social: true,
+          channel,
+          from,
+          to,
+          name: '',
+          kind,
+          text,
+          media: image ? { url: String(image.payload.url), mime: 'image/jpeg' } : null,
+          providerRef: mid,
+          at: Number(ev?.timestamp) || null,
+          replyTo: m?.reply_to?.mid ? { providerRef: String(m.reply_to.mid) } : null,
+          referral:
+            ref && String(ref.source || '').toUpperCase() === 'ADS'
+              ? {
+                  source: 'ad',
+                  ad: String(ref.ads_context_data?.ad_title || ref.ad_id || 'anuncio').slice(0, 120),
+                  adId: ref.ad_id ? String(ref.ad_id) : null,
+                  campaign: null,
+                  headline: null,
+                }
+              : null,
+        },
+      });
+    }
+  return out;
+}
+
 export function metaChannel({
   env,
   fetchImpl = (...a) => fetch(...a),
@@ -1370,6 +1427,8 @@ export function metaChannel({
     // Traduce el formato de Meta (entry[].changes[].value.statuses[] / messages[]) a eventos normalizados.
     parseWebhook(body) {
       const out = [];
+      // Instagram y Messenger (docs/PLAN_INSTAGRAM_MESSENGER.md) llegan como entry[].messaging[], no como changes[].
+      out.push(...metaSocialEvents(body));
       for (const entry of body?.entry || [])
         for (const change of entry.changes || []) {
           const v = change.value || {},
@@ -1754,6 +1813,12 @@ export function createConnectors({
   const useInbound = fn => {
     inbound = fn;
   }; // lo fija whatsapp.mjs: convierte un entrante real en cliente, conversación y mensaje
+  // Instagram y Messenger (docs/PLAN_INSTAGRAM_MESSENGER.md): lo fija server/modules/social. Sin él, esos entrantes se
+  // anotan como ignorados.
+  let socialInbound = null;
+  const useSocialInbound = fn => {
+    socialInbound = typeof fn === 'function' ? fn : null;
+  };
   // Bandeja de entrada de webhooks (docs/PLAN_RECEPCION_DURADERA.md): la petición guarda cada evento y responde; el
   // trabajador de la bandeja los procesa aparte con processInboxRow, con reintentos y en orden por carril.
   const waitMs = inboxWaitMs(env);
@@ -1924,8 +1989,13 @@ export function createConnectors({
     if (!ev.id) return { result: 'rechazado: evento sin id o tipo' };
     if (db.prepare('SELECT 1 FROM connector_events WHERE provider=? AND event_id=?').get(provider, ev.id))
       return { result: 'duplicado: ya se había procesado', duplicate: true };
-    // El archivo de un entrante se baja con la cuenta de Meta dueña del número que lo recibió.
-    const result = await inbound(ev.data, adapters.channel.meta.forNumber(ev.data?.to));
+    // El archivo de un entrante se baja con la cuenta de Meta dueña del número que lo recibió. Instagram y Messenger los
+    // atiende su propio módulo (la página o la cuenta de Instagram son siempre de la cuenta principal).
+    const result = ev.data?.social
+      ? socialInbound
+        ? await socialInbound(ev.data)
+        : 'ignorado: Instagram y Messenger no están disponibles en este servidor'
+      : await inbound(ev.data, adapters.channel.meta.forNumber(ev.data?.to));
     const safe = {
       id: ev.id,
       type: ev.type,
@@ -2193,6 +2263,7 @@ export function createConnectors({
     selected,
     adapters,
     useInbound,
+    useSocialInbound,
     useSendGate,
     addSendGate,
     peerHash,

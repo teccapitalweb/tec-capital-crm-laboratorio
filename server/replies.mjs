@@ -801,8 +801,11 @@ export function createReplies({
     matchCourse(list, text, { strict });
   // Devuelve null si no aplica (laboratorio, o número de un solo curso); si no, {list, pending, course? | ask? | blocked?}.
   function route(c, trigger) {
-    if (!c.wa_number) return null;
-    const number = db.prepare('SELECT multi FROM wa_numbers WHERE phone_number_id=?').get(c.wa_number),
+    if (!c.wa_number && !c.social_account) return null;
+    // Instagram y Messenger (docs/PLAN_INSTAGRAM_MESSENGER.md): la página o cuenta también puede atender toda la marca.
+    const number = c.wa_number
+        ? db.prepare('SELECT multi FROM wa_numbers WHERE phone_number_id=?').get(c.wa_number)
+        : db.prepare('SELECT multi FROM social_accounts WHERE account_id=?').get(c.social_account),
       pending = Boolean(c.course_pending);
     if (!number?.multi && !pending) return null;
     const list = brandCourses(db, catalogue, c.brand_id),

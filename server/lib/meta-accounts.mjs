@@ -177,14 +177,20 @@ export function composeMeta({ env, make }) {
         if (id) return keys.has(accountOfNumber(id).key);
         return keys.has(PRIMARY) && !wabaOwner.has(String(entry?.id ?? '').trim());
       };
-      const entry = (Array.isArray(body?.entry) ? body.entry : []).map(e => ({
-        ...e,
-        changes: (Array.isArray(e?.changes) ? e.changes : []).filter(change => {
-          if (mine(e, change)) return true;
-          dropped += 1;
-          return false;
-        }),
-      }));
+      const entry = (Array.isArray(body?.entry) ? body.entry : []).map(e => {
+        // Instagram y Messenger (entry[].messaging[]) son de la página de la cuenta principal: sólo si firmó ella.
+        const messaging = Array.isArray(e?.messaging) ? e.messaging : [];
+        if (messaging.length && !keys.has(PRIMARY)) dropped += messaging.length;
+        return {
+          ...e,
+          ...(messaging.length ? { messaging: keys.has(PRIMARY) ? messaging : [] } : {}),
+          changes: (Array.isArray(e?.changes) ? e.changes : []).filter(change => {
+            if (mine(e, change)) return true;
+            dropped += 1;
+            return false;
+          }),
+        };
+      });
       return { body: { ...body, entry }, dropped, accounts: [...keys] };
     },
     // Para lo que es de UNA cuenta (suscribir la app, plantillas, salud): el adaptador de la cuenta de ese número.

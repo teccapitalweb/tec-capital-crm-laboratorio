@@ -48,6 +48,43 @@ Sin cambios: el asistente, el conocimiento, el catálogo, «Qué toca ahora», l
 3. **Revisión de Meta (App Review):** con eso funcionando, se piden los permisos y Human Agent, con un video del CRM contestando. Meta tarda unos días y puede pedir cambios.
 4. **Abrirlo a todos** en GlobalVet al aprobarse, y después marca por marca.
 
+## Paso 1 construido con un Meta de mentira (11 dic 2026)
+
+En la rama `feat/instagram-messenger`, **sin publicar** (el dueño dijo «Sí, empieza»). Nada habla con Meta de verdad
+todavía y nada cambia para WhatsApp.
+
+- **Migración con nombre `social/0001-accounts`** (después de `lifecycle/0001`): tabla `social_accounts` (la página de
+  Facebook o la cuenta de Instagram, su canal, la página que la respalda, la marca, el curso o «toda la marca», si está
+  encendida) y dos columnas de `conversations`: `social_account` y `social_peer` (el PSID o IGSID de la persona; nunca un
+  teléfono). No se reutilizan `wa_numbers` ni `wa_number`, que usan muchos módulos sólo de WhatsApp.
+- **Entrada:** `metaSocialEvents` en `server/connectors.mjs` traduce `object: 'page' | 'instagram'` con
+  `entry[].messaging[]` al entrante de siempre (sin ecos, entregas, lecturas ni mensajes borrados; con anuncio, botón y
+  mensaje citado). Llega por el mismo webhook firmado de WhatsApp y su bandeja duradera; `processInboxRow` lo pasa al
+  módulo nuevo `server/modules/social/`. Con varias cuentas de Meta, sólo se atiende si firmó la cuenta principal
+  (`scopeWebhook`).
+- **Cliente y conversación:** la persona se reconoce por la llave `fb_psid` o `ig_igsid` (ámbito: la cuenta) en
+  `identity_keys`; nace como «Messenger ··1234» o «Instagram ··1234». La conversación lleva el canal real (`facebook` o
+  `instagram`), entra al CRM y a «Qué toca ahora» como cualquier otra, y el asistente contesta con el mismo motor. Una
+  cuenta de «toda la marca» pregunta el curso igual que un número de WhatsApp. Una imagen (posible comprobante) se baja
+  sólo de los servidores de Meta, hasta 4 MB, PNG o JPEG, y entra a la cola de comprobantes.
+- **Salida:** `POST /{page-id}/messages` con el token de la página (se pide con el del usuario del sistema y vive sólo en
+  memoria), texto y hasta 13 respuestas rápidas en lugar de botones. Las listas y el carrusel salen como su texto
+  numerado.
+- **Ventana** (`server/channel.mjs`): 24 horas desde el último mensaje de la persona (7 días si llegó por un anuncio).
+  Pasadas las 24 horas, sólo una **persona del equipo** puede escribir, hasta 7 días, y sale con la etiqueta
+  `HUMAN_AGENT`; un mensaje automático fuera de la ventana queda «no entregado» con su motivo, y pasados 7 días el chat
+  ya no deja escribir. Una plantilla de WhatsApp no se puede mandar por aquí.
+- **Rutas:** `GET /api/social` (cuentas de las marcas propias; nunca el token) y `PUT /api/social/accounts/:id` (sólo
+  administración, con revisión).
+- **Prueba:** `test/social.test.mjs` con un Meta de mentira (traducción del aviso, alta de cuentas, Messenger e
+  Instagram de punta a punta, duplicados, eco, imagen, `HUMAN_AGENT` y el cierre a los 7 días). Batería completa
+  979 de 979.
+
+**Falta, en este orden:** (1) la pantalla para dar de alta la página y la cuenta en Conectores, **con maqueta antes**
+(hoy sólo por la ruta); (2) mandar imágenes (flyer, datos de pago) y los avisos de entregado y leído de Messenger;
+(3) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
+la empresa entregue lo de la lista; (4) la revisión de la app (App Review) para abrirlo a todos.
+
 ## Lo que hace falta del dueño
 
 - Confirmar que GlobalVet tiene página de Facebook e Instagram **profesional**, ligados entre sí, y en qué portafolio de Meta están.

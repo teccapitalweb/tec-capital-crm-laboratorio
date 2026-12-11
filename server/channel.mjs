@@ -9,7 +9,11 @@ import { MEDIA_GAP_MAX_MS, mediaGapMs } from './lib/media-gap.mjs';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const DAY = 24 * 3600000,
-  FREE_ENTRY = 72 * 3600000;
+  FREE_ENTRY = 72 * 3600000,
+  // Instagram y Messenger (docs/PLAN_INSTAGRAM_MESSENGER.md): quien llega por un anuncio abre hasta 7 días, y una
+  // persona del equipo puede contestar hasta 7 días después del último mensaje (etiqueta Human Agent de Meta).
+  SOCIAL_AD = 7 * DAY,
+  HUMAN_AGENT = 7 * DAY;
 export const FAILURES = [
   'El número no está disponible en el canal simulado',
   'El proveedor simulado rechazó el mensaje por límite de velocidad',
@@ -69,6 +73,15 @@ export function createChannel({
   const usePeer = api => {
     peer = api;
   };
+  // Instagram y Messenger: lo arma server/modules/social. send(m, {closed, human}) → {providerRef, state, reason}.
+  let social = null;
+  const useSocial = api => {
+    social = api;
+  };
+  const SOCIAL_CLOSED =
+    'Pasaron más de 7 días desde el último mensaje de esta persona: Instagram y Messenger no dejan escribirle hasta que vuelva a escribir.';
+  const SOCIAL_AUTO_CLOSED =
+    'No se entregó: pasaron más de 24 horas desde el último mensaje de la persona. En Instagram y Messenger sólo una persona del equipo puede contestar después (hasta 7 días), nunca un mensaje automático.';
   const WA_CLOSED =
     'Pasaron más de 24 horas desde el último mensaje de esta persona: WhatsApp sólo deja enviarle una plantilla aprobada (botón «Enviar plantilla») hasta que vuelva a escribir.';
   const HOLD_MS = Math.max(1, Number(process.env.WA_HOLD_DAYS) || 7) * DAY,
@@ -106,9 +119,19 @@ export function createChannel({
       if (byPeer && byPeer > (lastCustomerAt || 0)) lastCustomerAt = byPeer;
     }
     const referral = typeof c.referral === 'string' ? parseReferral(c.referral) : c.referral || null;
-    const real = Boolean(c.wa_number),
+    const socialReal = Boolean(c.social_account && !c.wa_number),
+      real = Boolean(c.wa_number) || socialReal,
       byCustomer = lastCustomerAt ? lastCustomerAt + DAY : 0,
-      byReferral = !real && referral && firstCustomerAt ? firstCustomerAt + FREE_ENTRY : 0,
+      byReferral =
+        referral && firstCustomerAt
+          ? socialReal
+            ? referral.source === 'ad'
+              ? firstCustomerAt + SOCIAL_AD
+              : 0
+            : !real
+              ? firstCustomerAt + FREE_ENTRY
+              : 0
+          : 0,
       until = Math.max(byCustomer, byReferral) || null;
     const s = cache?.get(c.brand_id) || settings(c.brand_id);
     if (cache) cache.set(c.brand_id, s);
@@ -119,6 +142,8 @@ export function createChannel({
       until,
       open: until !== null && until > now(),
       source: until ? (byReferral >= byCustomer ? 'referral' : 'customer') : null,
+      // Instagram y Messenger: hasta cuándo puede contestar una PERSONA del equipo con la ventana cerrada (Human Agent).
+      ...(socialReal ? { social: true, humanUntil: lastCustomerAt ? lastCustomerAt + HUMAN_AGENT : null } : {}),
     };
   }
   const decorate = rows => {
@@ -126,7 +151,7 @@ export function createChannel({
     return rows.map(c => ({
       ...c,
       // conversación real y número visible (diseño de identidad §3.7): «+52…», «@usuario» o «Número oculto ··a1b2»
-      real: Boolean(c.wa_number),
+      real: Boolean(c.wa_number || c.social_account),
       wa_display: c.wa_number ? (peer ? peer.display(c) : c.wa_peer ? '+' + c.wa_peer : '') : '',
       referral: parseReferral(c.referral),
       window: windowOf(c, { lastCustomerAt: c.last_customer_at, firstCustomerAt: c.first_customer_at }, cache),
@@ -145,6 +170,17 @@ export function createChannel({
   function before(c, kind, { category, buttons, template, keep }) {
     const s = settings(c.brand_id),
       real = Boolean(c.wa_number);
+    // Instagram y Messenger: no hay plantillas. Con la ventana cerrada sólo escribe una persona del equipo y sólo dentro
+    // de los 7 días (sale con la etiqueta Human Agent); un texto libre del asistente no se guarda. Los avisos del negocio
+    // se guardan y quedan «no entregados» con su motivo al intentar salir (ver tick).
+    if (c.social_account && !c.wa_number) {
+      if (template) throw fail(409, 'Instagram y Messenger no tienen plantillas de WhatsApp.');
+      if (category && (kind === 'agent' || category === 'service')) {
+        const w = windowOf(c);
+        if (!w.open && !(kind === 'agent' && w.humanUntil && w.humanUntil > now())) throw fail(409, SOCIAL_CLOSED);
+      }
+      return { category, buttons: textButtons(buttons) };
+    }
     // Conversación real de WhatsApp: la regla de 24 h es de Meta y no depende del canal simulado de la marca. Con la ventana cerrada se rechaza
     // aquí lo que escribe una persona del equipo y los textos libres. Los avisos del negocio (confirmación de pago, certificado, recordatorio,
     // campaña) SÍ se guardan —un pago nunca debe fallar por esto— y quedan «no entregados» con el motivo al intentar salir (ver tick).
@@ -156,13 +192,16 @@ export function createChannel({
         409,
         'La ventana de servicio de 24 h está cerrada en el canal simulado: envía una plantilla aprobada (temario, precio, fechas o flyer) o espera a que el cliente escriba.',
       );
+    return { category, buttons: textButtons(buttons) };
+  }
+  function textButtons(buttons) {
     const list = Array.isArray(buttons)
       ? buttons
           .map(b => text(b, 20))
           .filter(Boolean)
           .slice(0, 3)
       : [];
-    return { category, buttons: list.length ? JSON.stringify(list) : null };
+    return list.length ? JSON.stringify(list) : null;
   }
   const event = (m, state, reason, actor, t) =>
     db
@@ -280,7 +319,7 @@ export function createChannel({
     const rows = claim(
       db
         .prepare(
-          "SELECT m.id,m.conversation_id,c.brand_id,c.channel,m.category,COALESCE(s.failure_rate,0) failure_rate,c.wa_number,c.wa_peer FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN channel_settings s ON s.brand_id=c.brand_id WHERE m.delivery_state='sent' AND m.sender_kind IN ('agent','automation') AND ((c.wa_number IS NOT NULL AND m.provider_ref IS NULL AND (m.send_lease_until IS NULL OR m.send_lease_until<=?) AND (m.wa_hold IS NULL OR EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id=m.conversation_id AND x.sender_kind='customer' AND x.created_at>m.wa_hold)) AND NOT EXISTS(SELECT 1 FROM messages g WHERE g.conversation_id=m.conversation_id AND g.wa_gap_until IS NOT NULL AND g.wa_gap_until>? AND g.wa_gap_until<=? AND g.delivery_state='sent' AND g.seq<m.seq)) OR (c.wa_number IS NULL AND s.enabled=1 AND m.created_at<=?-s.delivery_delay_ms)) ORDER BY m.seq LIMIT 100",
+          "SELECT m.id,m.conversation_id,c.brand_id,c.channel,m.category,COALESCE(s.failure_rate,0) failure_rate,COALESCE(c.wa_number,c.social_account) wa_number,c.wa_peer,CASE WHEN c.wa_number IS NULL THEN c.social_account END social_account,m.sender_kind FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN channel_settings s ON s.brand_id=c.brand_id WHERE m.delivery_state='sent' AND m.sender_kind IN ('agent','automation') AND (((c.wa_number IS NOT NULL OR c.social_account IS NOT NULL) AND m.provider_ref IS NULL AND (m.send_lease_until IS NULL OR m.send_lease_until<=?) AND (m.wa_hold IS NULL OR EXISTS(SELECT 1 FROM messages x WHERE x.conversation_id=m.conversation_id AND x.sender_kind='customer' AND x.created_at>m.wa_hold)) AND NOT EXISTS(SELECT 1 FROM messages g WHERE g.conversation_id=m.conversation_id AND g.wa_gap_until IS NOT NULL AND g.wa_gap_until>? AND g.wa_gap_until<=? AND g.delivery_state='sent' AND g.seq<m.seq)) OR (c.wa_number IS NULL AND c.social_account IS NULL AND s.enabled=1 AND m.created_at<=?-s.delivery_delay_ms)) ORDER BY m.seq LIMIT 100",
         )
         // un margen más lejano que ahora + el máximo posible (el reloj se atrasó) se da por vencido
         .all(t, t, t + MEDIA_GAP_MAX_MS, t)
@@ -309,6 +348,19 @@ export function createChannel({
         // Envío en duda que no se debe repetir: no se le pide nada a Meta y queda como no entregado, con su motivo.
         if (m.uncertain === 'fail') return { m, r: { providerRef: null, state: 'failed', reason: UNCERTAIN_REASON } };
         if (m.uncertain === 'retry') event(m, 'lease_expired', null, null, now()); // un posible duplicado deja rastro
+        if (m.social_account) {
+          // Instagram y Messenger: los arma y los manda server/modules/social, con la ventana de su canal.
+          if (!social) throw fail(503, 'Instagram y Messenger no están disponibles en este servidor.');
+          const w = windowOf(db.prepare('SELECT * FROM conversations WHERE id=?').get(m.conversation_id));
+          if (!w.open && !(m.sender_kind === 'agent' && w.humanUntil && w.humanUntil > now()))
+            return { m, r: { providerRef: null, state: 'failed', reason: SOCIAL_AUTO_CLOSED } };
+          const r = await social.send(m, { human: !w.open });
+          if (r.state !== 'failed' && r.providerRef)
+            db.prepare(
+              "UPDATE messages SET provider_ref=?,send_lease_until=NULL,send_attempts=0 WHERE id=? AND delivery_state='sent' AND provider_ref IS NULL",
+            ).run(r.providerRef, m.id);
+          return { m, r };
+        }
         if (!connectorOf || !outboundOf) throw fail(503, 'WhatsApp real no está disponible en este servidor.');
         // Ventana cerrada: whatsapp.mjs decide. Una plantilla sale; un aviso del negocio queda EN ESPERA (se manda la plantilla de aviso de la marca
         // y el mensaje sale cuando la persona responda); sin plantilla de aviso, falla con el motivo. Nunca se le pide a Meta lo que va a rechazar.
@@ -510,11 +562,16 @@ export function createChannel({
     if (m.delivery_state !== 'failed') throw fail(409, 'Sólo se reintenta un mensaje que falló.');
     if (c.wa_number && !m.wa_template && m.sender_kind !== 'automation' && !windowOf(c).open)
       throw fail(409, WA_CLOSED);
+    if (c.social_account && !c.wa_number) {
+      const w = windowOf(c);
+      if (!w.open && !(m.sender_kind === 'agent' && w.humanUntil && w.humanUntil > now()))
+        throw fail(409, SOCIAL_CLOSED);
+    }
     const t = now();
     transaction(db, () => {
       db.prepare(
         "UPDATE messages SET delivery_state='sent',failed_reason=NULL,fail_code=NULL,delivered_at=NULL,send_attempts=0,send_lease_until=NULL,provider_ref=CASE WHEN ? THEN NULL ELSE provider_ref END WHERE id=? AND delivery_state='failed'",
-      ).run(c.wa_number ? 1 : 0, m.id);
+      ).run(c.wa_number || c.social_account ? 1 : 0, m.id);
       event(m, 'retry', null, user.id, t);
     });
     audit(user, 'message.retry', m.id);
@@ -627,6 +684,7 @@ export function createChannel({
     useConnector,
     useOutbound,
     usePeer,
+    useSocial,
     applyStatus,
   };
 }
