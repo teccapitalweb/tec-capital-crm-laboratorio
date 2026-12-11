@@ -274,7 +274,7 @@ De la sexta ronda de pruebas en el simulador de producción de GlobalVet:
   «hora/horario … en/de/para <país>», sin «soy de» (`HOUR_IN_COUNTRY` en `server/replies.mjs`).
 
 Probado en `test/flujo-flojas-ronda6.test.mjs` (falla sin los arreglos) y con las respuestas aprobadas de GlobalVet en un
-CRM local. Rama `fix/respuestas-flojas-ronda6`, **sin publicar**. Queda para el dueño: si hay reembolso («si no me gusta,
+CRM local. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `f8f7cd6`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las tres frases salen bien y «pagué pero no me llegó nada», «somos 3, ¿hay descuento?», «quiero inscribirme» y «¿a qué hora empieza?» siguen igual). Falta verlo en WhatsApp real. Queda para el dueño: si hay reembolso («si no me gusta,
 ¿me regresan mi dinero?» hoy se trata como queja y pasa al equipo).
 
 ## Respuestas flojas de la quinta ronda (11 dic 2026)
