@@ -258,3 +258,14 @@ En una tercera ronda con el simulador del conector (13 mensajes nuevos), el due�
 Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (falla sin el arreglo) y en un CRM local con las 45 respuestas aprobadas de GlobalVet; servidor 984 de 984. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `03589ad`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las tres salen bien y con tres cursos sigue en plural). Falta verlo en WhatsApp real.
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
+
+## Dos respuestas flojas de la cuarta ronda (11 dic 2026)
+
+En una cuarta ronda con el simulador del conector (11 mensajes nuevos), el dueño pidió arreglar las dos que no dependían de una regla suya («Sí, arréglalas»):
+
+- **«¿Lo puedo ver desde el celular?»** y **«¿necesito computadora o puedo desde el cel?»** iban a la IA o a la respuesta de requisitos: la frase se reconoce como requisito y la respuesta aprobada («¿Puedo tomar el curso desde el celular?») está en modalidad, un tema que se dejaba fuera. Ahora requisitos y modalidad comparten respuestas, y una pregunta por el aparato (celular, cel, tableta, computadora…) toma la respuesta aprobada del celular.
+- **«Está muy caro»** pedía dos veces que escribiera «Quiero inscribirme»: una en la respuesta aprobada de pagos en partes que se pega dentro y otra al cierre. Ahora la frase de invitación de la respuesta pegada se quita (`copy.withoutEnrollInvite`); sola, la respuesta aprobada sale como está.
+
+Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda4.test.mjs` (falla sin el arreglo) y en un CRM local con las 45 respuestas aprobadas de GlobalVet; servidor 986 de 986. Rama `fix/respuestas-flojas-ronda4`, **sin publicar**.
+
+Queda para el dueño: si los cursos tienen parte práctica («¿hay prácticas o es pura teoría?» no tiene respuesta aprobada).

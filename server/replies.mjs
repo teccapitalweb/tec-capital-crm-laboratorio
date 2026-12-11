@@ -1356,6 +1356,7 @@ export function createReplies({
     let trustHit = null;
     // «¿En vivo o grabado?»: la respuesta aprobada de modalidad (la general, sin curso) y la de grabación; las dos o nada
     let liveOrRecorded = null;
+    let deviceHit = null;
     const liveAndRecording = () => {
       const general = k => !k.course_id || k.course_id === c.course_id;
       const pick = (topic, word, ask) => {
@@ -1427,8 +1428,11 @@ export function createReplies({
     };
     // Con un tema reconocido (pago, certificado, grabación…) no se usa una respuesta aprobada de OTRO tema reconocido aunque se parezca en palabras:
     // «¿cuánto tiempo tengo para pagar?» no se contesta con «¿cuánto dura el curso?».
+    // Requisitos y modalidad son temas hermanos: «¿lo puedo ver desde el celular?» se reconoce como requisito, pero la
+    // respuesta aprobada («¿Puedo tomar el curso desde el celular?») está en modalidad (prueba de GlobalVet, 11 dic 2026).
+    const SIBLING = { requirements: 'modality', modality: 'requirements' };
     const pool = TOPIC_INTENTS.includes(intent)
-      ? kb.filter(k => k.topic === intent || !TOPIC_INTENTS.includes(k.topic))
+      ? kb.filter(k => k.topic === intent || k.topic === SIBLING[intent] || !TOPIC_INTENTS.includes(k.topic))
       : kb;
     // La IA puede redactar con una respuesta que apenas se parece (ver fromKnowledge y el camino sin intención).
     const aiUsable = Boolean(s.provider_enabled) && ['autonomous', 'suggest'].includes(out.mode);
@@ -2679,6 +2683,23 @@ export function createReplies({
         out.sources.push({ type: 'knowledge', id: k.id, revision: k.revision, question: k.question });
       out.reason =
         'Pregunta si es en vivo o grabado: ' + liveOrRecorded.map(k => '«' + k.question + '»').join(' y ') + '.';
+    } else if (
+      ['requirements', 'modality', 'unknown'].includes(intent) &&
+      /\b(celular|cel|telefono|movil|tablet|tableta|ipad|computadora|compu|laptop|pc)\b/.test(said) &&
+      (deviceHit = kb.find(
+        k => ['requirements', 'modality'].includes(k.topic) && /\b(celular|telefono)\b/.test(normalize(k.question)),
+      ))
+    ) {
+      // «¿Necesito computadora o puedo desde el cel?»: la respuesta aprobada de desde qué aparato se toma (antes «cel» no
+      // se parecía a «celular» y salía la de requisitos o la redactaba la IA; prueba de GlobalVet, 11 dic 2026)
+      out.reply = deviceHit.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: deviceHit.id,
+        revision: deviceHit.revision,
+        question: deviceHit.question,
+      });
+      out.reason = 'Pregunta desde qué aparato puede tomarlo: respuesta aprobada «' + deviceHit.question + '».';
     } else if (['unknown', 'requirements'].includes(intent) && (suitsEntry = suitsProfile())) {
       // «Soy auxiliar en una estética canina, ¿me sirve?»: la ficha del curso dice para quién es y lo nombra; eso contesta
       // (antes salía la general «cuéntame a qué te dedicas» aunque ya lo había dicho).

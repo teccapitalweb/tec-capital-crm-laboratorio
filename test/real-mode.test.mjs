@@ -232,6 +232,7 @@ const NOT_TEXT = [
   'LAB_SWAPS',
   'lastDay',
   'withoutAdvisorOffer',
+  'withoutEnrollInvite',
 ];
 
 test('textos fijos del asistente: en modo real ninguno dice prueba, ejemplo ni simulado; el precio y la fecha siguen', () => {

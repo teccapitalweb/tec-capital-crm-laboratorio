@@ -605,6 +605,18 @@ function included(ctx, sessions = 0) {
 }
 // «Está caro»: el precio vigente, lo que incluye y, si la marca la tiene, su respuesta aprobada de pago en partes (`installments`),
 // tal cual. Nunca un descuento ni otro precio: eso lo ve una persona.
+// La respuesta aprobada que se pega dentro de otro mensaje puede traer su propia invitación («Si te ayuda, escribe «Quiero
+// inscribirme»…»); el mensaje ya cierra con la suya, así que esa frase no se repite (prueba de GlobalVet, 11 dic 2026).
+// Si quitarla dejara casi nada, la respuesta va como está.
+export const withoutEnrollInvite = answer => {
+  const text = String(answer || '').trim();
+  const kept = text
+    .split(/(?<=[.!?])\s+/)
+    .filter(part => !/quiero inscribirme/i.test(part))
+    .join(' ')
+    .trim();
+  return kept !== text && kept.length >= 30 ? kept : text;
+};
 export const objection = (ctx, { sessions = 0, installments = '' } = {}) =>
   'Te entiendo.\n\n' +
   (seller(ctx)
@@ -615,7 +627,7 @@ export const objection = (ctx, { sessions = 0, installments = '' } = {}) =>
   '.' +
   before(ctx) +
   included(ctx, sessions).replace(/^ /, before(ctx) ? '\n' : ' ') +
-  (installments ? '\n\n' + installments : '') +
+  (installments ? '\n\n' + withoutEnrollInvite(installments) : '') +
   // La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): defiende el valor y cierra; el aviso al vendedor va por dentro.
   '\n\n' +
   step(ctx, 'Si quieres asegurar tu lugar a este precio, escribe ' + key(ctx, 'Quiero inscribirme') + '.') +
