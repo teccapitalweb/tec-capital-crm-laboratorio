@@ -1,6 +1,6 @@
 # Menú por áreas y carrusel de cursos
 
-**Estado:** **publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `32b6645`; Railway en SUCCESS, migración aplicada, `/api/health` ok con el esquema `41+56.08ee2cab`). Migración con nombre `course-areas/0001-areas` (aditiva: tabla `course_areas`). Las áreas de GlobalVet todavía están vacías: hasta ponerlas, el saludo sigue igual. Probado con un Meta de mentira; **sin probar contra Meta de verdad** (el carrusel interactivo es nuevo para el CRM).
+**Estado:** **publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `32b6645`; Railway en SUCCESS, migración aplicada, `/api/health` ok con el esquema `41+56.08ee2cab`). Migración con nombre `course-areas/0001-areas` (aditiva: tabla `course_areas`). El mismo día se pusieron las áreas de GlobalVet (Mascotas 8, Bovinos y granja 4, Reptiles y exóticos 3, Laboratorio 3; «Laboratorio y diagnóstico» no cabía en 24 letras) y se probó en WhatsApp real: lista de áreas, lista de cursos del área y ficha al tocar el curso, entregadas y leídas. **El carrusel todavía no se ha visto contra Meta**: 17 de los 18 cursos no tienen flyer aprobado. Probado con un Meta de mentira; **sin probar contra Meta de verdad** (el carrusel interactivo es nuevo para el CRM).
 
 ## Por qué
 
