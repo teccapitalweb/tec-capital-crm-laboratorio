@@ -1075,6 +1075,37 @@ export function createReplies({
       intent = 'objection';
       confidence = 0.8;
     }
+    // Tres preguntas que salían flojas en la prueba de GlobalVet del 11 dic 2026 (quinta ronda):
+    //  · «ya me inscribí, ¿cuándo empieza?»: la fecha, sin formas de pago ni otra invitación a inscribirse;
+    //  · «si falto a una clase, ¿pierdo el certificado?»: lo aprobado sobre certificado y grabación, sin el «Sí.» suelto;
+    //  · «¿cuántos alumnos son por grupo?»: el tamaño del grupo del catálogo, si lo tiene.
+    const askText = clean(trigger.text);
+    const enrolledAsk =
+      !forced &&
+      !pressed &&
+      /\bya (me )?(inscribi|registre|apunte|anote)\b/.test(askText) &&
+      /\b(cuando (empieza|inicia|comienza|es|son|arranca)|que dia|fecha|fechas|horario|a que hora)\b/.test(askText);
+    const certAbsence =
+      !forced &&
+      !pressed &&
+      /\b(certificad\w*|constancia)\b/.test(askText) &&
+      /\b(falto|faltar|falte|faltara|faltan?|no (puedo|pude|alcanzo a|logro) (asistir|entrar|conectarme|llegar)|no asisto|me pierdo|pierdo una clase|perder una clase)\b/.test(
+        askText,
+      );
+    const groupSizeAsk =
+      !forced &&
+      !pressed &&
+      ctx.edition?.capacity > 0 &&
+      /\b(cuantos|cuantas) (alumnos|alumnas|personas|participantes|estudiantes|inscritos|companeros)\b|\btamano del grupo\b|\bgrupo (es )?de cuantos\b/.test(
+        askText,
+      );
+    // «ya me inscribí» suelto: cuenta lo que hizo (antes le llegaba el descuento de grupo por parecerse a «inscribimos»)
+    const enrolledClaim =
+      !forced && !pressed && !enrolledAsk && /^(si )?ya (me )?(inscribi|registre|apunte|anote)$/.test(askText);
+    if (enrolledAsk) {
+      intent = 'schedule';
+      confidence = 0.85;
+    }
     const count = db
       .prepare("SELECT count(*) n FROM messages WHERE conversation_id=? AND sender_kind='customer'")
       .get(c.id).n;
@@ -1354,6 +1385,14 @@ export function createReplies({
     // la respuesta aprobada de confianza («¿Cómo sé que el curso es confiable?», «Me da miedo… no sé si confiar»); primero la
     // que no ofrece un asesor
     let trustHit = null;
+    // la respuesta aprobada que habla del certificado cuando no se ve la clase en vivo (la ve en grabación)
+    let certAbsenceHit = null;
+    const certAbsenceAnswer = () =>
+      kb.find(
+        k =>
+          /\b(certificad\w*|constancia)\b/.test(normalize(k.question)) &&
+          /\b(grabacion|grabad\w*|en vivo)\b/.test(normalize(k.question)),
+      ) || null;
     // «¿En vivo o grabado?»: la respuesta aprobada de modalidad (la general, sin curso) y la de grabación; las dos o nada
     let liveOrRecorded = null;
     let deviceHit = null;
@@ -1497,7 +1536,8 @@ export function createReplies({
     let answeredSeveral = false;
     const several = (only = null) => {
       if (!only) {
-        if (situational || paidClaim || !INFO.includes(intent) || sales.DEADLINE.test(said)) return false;
+        if (situational || paidClaim || enrolledAsk || !INFO.includes(intent) || sales.DEADLINE.test(said))
+          return false;
         // señal de que son dos preguntas y no una: un conector («y», «también»…), una coma o dos signos de cierre de pregunta
         if (
           !/\b(y|e|tambien|ademas|aparte)\b|[,;]|\?.*\S.*\?/.test(
@@ -1901,6 +1941,36 @@ export function createReplies({
         'Duda si confiar antes de inscribirse: respuesta aprobada «' +
         trustHit.question +
         '» (sin armar un pedido ni tratarlo como queja).';
+    } else if (enrolledAsk) {
+      out.reply = copy.enrolledSchedule(ctx, { enrolled: c.id !== 'simulacion' && Boolean(enrolledHere(c)) });
+      out.stage = 'interesado';
+      out.sources.push(catalogueSource);
+      out.reason =
+        'Dice que ya se inscribió y pregunta cuándo empieza: fecha y horario del catálogo, sin formas de pago ni otra invitación a inscribirse.';
+    } else if (enrolledClaim) {
+      out.reply = copy.enrolledNext(ctx, {
+        enrolled: c.id !== 'simulacion' && Boolean(enrolledHere(c)),
+        greet: true,
+      });
+      out.sources.push(catalogueSource);
+      out.reason =
+        'Dice que ya se inscribió: si su inscripción está activa se le dice; si no, que mande su comprobante (lo valida una persona).';
+    } else if (certAbsence && (certAbsenceHit = certAbsenceAnswer())) {
+      out.reply = certAbsenceHit.answer.replace(/^(sí|si)[.,!]\s+/i, '');
+      out.sources.push({
+        type: 'knowledge',
+        id: certAbsenceHit.id,
+        revision: certAbsenceHit.revision,
+        question: certAbsenceHit.question,
+      });
+      out.reason =
+        'Pregunta si pierde el certificado al faltar: respuesta aprobada «' +
+        certAbsenceHit.question +
+        '», sin el «Sí.» suelto (se leería como «sí lo pierdes»).';
+    } else if (groupSizeAsk) {
+      out.reply = copy.groupSize(ctx);
+      out.sources.push(catalogueSource);
+      out.reason = 'Pregunta cuántos alumnos son por grupo: el tamaño del grupo de la apertura en el catálogo.';
     } else if (intent === 'human' || intent === 'refund') {
       out.reply = intent === 'refund' ? copy.refund(user?.name) : copy.human(user?.name);
       if (intent === 'refund') out.task = { kind: 'complaint' };
@@ -2892,6 +2962,8 @@ export function createReplies({
           !/\b(puedo|puede|podria|sirve|aplica|hay|es para|cuanto|cuando|como|que|cual|donde|tienen|dan)\b/.test(piece)
         )
           continue;
+        // «ya me inscribí, ¿cuándo empieza?»: «ya me inscribí» cuenta lo que hizo; no se le pega el descuento de grupo
+        if (/^ya (me )?(inscribi|registre|apunte|anote)\b/.test(piece) && words(piece) <= 4) continue;
         // La parte tiene que parecerse a la PREGUNTA aprobada, no sólo a una de sus variantes: «¿qué experiencia tiene?» (del
         // docente) se llevaba «¿Es nivel básico o avanzado?» por una variante (prueba de GlobalVet, 10 dic 2026).
         const hit = bestMatch(

@@ -259,6 +259,26 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la quinta ronda (11 dic 2026)
+
+De la quinta ronda de pruebas en el simulador de producción de GlobalVet:
+
+- «Si falto a una clase, ¿pierdo el certificado?» recibía «**Sí.** Cada sesión se graba…», que se lee como «sí lo
+  pierdes». Ahora, cuando se pregunta por el certificado o la constancia al faltar o no poder entrar, sale la respuesta
+  aprobada que habla del certificado con la grabación, sin el «Sí.» suelto (`certAbsence` en `server/replies.mjs`).
+- «Ya me inscribí, ¿cuándo empieza?» recibía primero las formas de pago, y al final otra invitación a inscribirse. Ahora
+  da la fecha y el horario del catálogo y, si su inscripción está activa, lo dice; si no, le pide su comprobante (lo
+  valida una persona) (`enrolledAsk`, `copy.enrolledSchedule`). La parte «ya me inscribí» ya no busca otra respuesta.
+- «Ya me inscribí» suelto recibía el descuento de grupo (se parecía a «inscribimos»). Ahora pide el comprobante o dice que
+  la inscripción está activa (`enrolledClaim`, `copy.enrolledNext`).
+- «¿Cuántos alumnos son por grupo?» iba a la IA. Si la apertura tiene cupo en el catálogo, dice el tamaño del grupo
+  (`groupSizeAsk`, `copy.groupSize`); sin cupo, todo sigue igual.
+
+Probado en `test/flujo-flojas-ronda5.test.mjs` (falla sin los arreglos) y con las respuestas aprobadas de GlobalVet en un
+CRM local. Rama `fix/respuestas-flojas-ronda5`, **sin publicar**. Queda para el dueño: si en clase se pueden hacer
+preguntas (no hay respuesta aprobada). Vistas en la misma ronda y sin tocar: «nos inscribimos 3, ¿hay descuento?» arma un
+pedido en lugar de dar el descuento de grupo, y «me inscribí pero no me llegó nada» no se reconoce.
+
 ## Dos respuestas flojas de la cuarta ronda (11 dic 2026)
 
 En una cuarta ronda con el simulador del conector (11 mensajes nuevos), el dueño pidió arreglar las dos que no dependían de una regla suya («Sí, arréglalas»):

@@ -1181,6 +1181,30 @@ export const durationBody = (ctx, sessions = 0) =>
   li(ctx, '📅', 'Inicio', startText(ctx.edition) || 'fecha por confirmar') +
   durationExtra(ctx, sessions);
 export const duration = (ctx, sessions = 0) => durationBody(ctx, sessions) + '\n\n' + seatCta(ctx);
+// «Ya me inscribí, ¿cuándo empieza?»: la fecha y el horario, sin otra invitación a inscribirse. Si su inscripción está activa
+// se dice; si no, el paso que falta es mandar el comprobante (lo valida una persona).
+export const enrolledNext = (ctx, { enrolled = false, greet = false } = {}) =>
+  enrolled
+    ? (on(ctx) ? '✅ ' : '') +
+      'Tu inscripción a ' +
+      b(ctx, title(ctx)) +
+      ' ya está activa. Si necesitas algo más, dímelo por aquí.'
+    : (greet ? '¡Qué bien!\n\n' : '') +
+      step(
+        ctx,
+        'Si ya pagaste, mándame por aquí tu comprobante y una persona del equipo lo valida para confirmar tu lugar.',
+      );
+export const enrolledSchedule = (ctx, { enrolled = false } = {}) =>
+  scheduleBody(ctx) + '\n\n' + enrolledNext(ctx, { enrolled });
+// «¿Cuántos alumnos son por grupo?»: el tamaño del grupo de la apertura, tal como está en el catálogo.
+export const groupSize = ctx =>
+  (on(ctx) ? '👥 ' : '') +
+  'El grupo de ' +
+  b(ctx, title(ctx)) +
+  ' es de ' +
+  ctx.edition.capacity +
+  ' lugares, así que el cupo es limitado.\n\n' +
+  enrollCta(ctx);
 // Cupo cuando el catálogo sabe el tamaño del grupo pero no los lugares que quedan.
 export const seatsCapacity = ctx =>
   'Las inscripciones de ' +
