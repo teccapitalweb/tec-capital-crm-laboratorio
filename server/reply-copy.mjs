@@ -316,6 +316,27 @@ export const repeatPrice = ctx =>
   (ctx.promotion ? priceBody(ctx) : 'El precio de ' + b(ctx, title(ctx)) + ' es ' + priceText(ctx) + '.') +
   '\n\n' +
   PRICE_NOTE;
+// «¿El certificado tiene costo?»: va incluido en el precio, según la respuesta aprobada de lo que incluye el curso.
+export const certificateIncluded = (ctx, includes) =>
+  (on(ctx) ? '🎓 ' : '') +
+  'El certificado no tiene costo aparte: ya va incluido en el precio de ' +
+  b(ctx, title(ctx)) +
+  ' (' +
+  priceText(ctx) +
+  ').\n\n' +
+  includes +
+  '\n\n' +
+  enrollCta(ctx);
+// La IA siempre vende (docs/PLAN_IA_SIEMPRE_VENDE.md): si una respuesta aprobada termina ofreciendo pasar con un asesor y la
+// persona no lo pidió, esa parte no se dice.
+export const withoutAdvisorOffer = answer => {
+  const text = String(answer || '');
+  const cut = text
+    .replace(/,?\s*y,?\s*si (lo )?prefieres,?\s*te paso con (un|una) (asesor|asesora|persona)[^.!?]*/gi, '')
+    .trim();
+  // sólo se quita la cola «y, si prefieres, te paso con un asesor…»; si quedara casi nada, la respuesta va como está
+  return cut !== text.trim() && cut.length >= 40 ? cut : text;
+};
 export const price = ctx => withUrgency(ctx, priceBody(ctx)) + '\n\n' + enrollCta(ctx) + '\n\n' + PRICE_NOTE;
 
 export function syllabusBody(ctx) {

@@ -234,3 +234,15 @@ Al revisarlo con las respuestas aprobadas de GlobalVet en un CRM local salió un
 - **«Soy estudiante, ¿tienen descuento?»** recibía la tarifa de estudiante y, debajo, la respuesta «¿Puedo tomarlo si soy estudiante o no soy veterinario?», porque «soy estudiante» se tomaba como una segunda pregunta. Ahora una parte del mensaje que sólo dice quién es («soy…», «trabajo…», «tengo…») sin preguntar nada no se contesta aparte.
 
 Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-dic11.test.mjs`, que falla sin los arreglos y comprueba que los casos vecinos no cambian; servidor 980 de 980. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commits `302cd9d` y `2c415b4`; Railway en SUCCESS con `2c415b4`, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las cinco frases salen bien y la hora de Perú sale una sola vez). Falta verlo en WhatsApp real.
+
+## Tres respuestas flojas de la segunda ronda (11 dic 2026)
+
+En una segunda ronda con el simulador del conector (12 mensajes nuevos), el dueño pidió arreglar las tres que no dependían de una regla suya («Sí, arréglalas»):
+
+- **«¿El certificado tiene costo?»** sólo daba el precio del curso. Ahora, si la pregunta es por el certificado o la constancia (no por el curso), dice que no tiene costo aparte y va incluido en el precio, con la respuesta aprobada de lo que incluye el curso (`copy.certificateIncluded`). Si la marca no tiene esa respuesta, sale el precio como antes.
+- **«Soy auxiliar en una estética canina, ¿me sirve?»** recibía la general «cuéntame a qué te dedicas» aunque ya lo había dicho. Ahora, si la persona dice a qué se dedica y pregunta si le sirve, y la ficha aprobada de ese curso («¿Para quién es este curso…?») nombra su perfil, contesta con la ficha (`suitsProfile`). Un perfil que la ficha no nombra sigue como antes.
+- **Dudas de confianza.** «¿Es seguro pagar? ¿No es estafa?» salía con «si prefieres, te paso con un asesor», contra la regla de [La IA siempre vende](PLAN_IA_SIEMPRE_VENDE.md). Al revisarlo salieron dos peores, que ya pasaban en producción: «me da miedo inscribirme, no sé si confiar» armaba un pedido (se leía como inscribirse) y «¿cómo sé que no es fraude?» se trataba como queja. Ahora una duda de confianza antes de comprar (miedo, confiar, fraude, estafa, «es seguro») recibe la respuesta aprobada de confianza, la que no ofrece asesor primero (`trustDoubt`, `trustAnswer`). Quien dice que ya pagó, pide su dinero o dice que lo estafaron sigue siendo queja. Además, cualquier respuesta aprobada que termine en «y, si prefieres, te paso con un asesor…» sale sin esa cola cuando la persona no pidió a alguien (`copy.withoutAdvisorOffer`); si quitarla dejara casi nada, la respuesta va como está.
+
+Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda2.test.mjs` (falla sin el arreglo) y en un CRM local con las 45 respuestas aprobadas de GlobalVet; servidor 982 de 982. Rama `fix/respuestas-flojas-ronda2`, **sin publicar**.
+
+Quedan para una regla del dueño: si alguien puede inscribirse cuando el curso ya empezó, y si las clases se pueden descargar.

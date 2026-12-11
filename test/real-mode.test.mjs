@@ -196,6 +196,7 @@ const TEXTS = {
   notifyNext: () => copy.notifyNext(ctx, 'Ana'),
   abroad: () => copy.abroad(ctx, ['Colombia', 'America/Bogota']),
   timeObjection: () => copy.timeObjection(ctx, 'Cada sesión se graba.') + copy.timeObjection(ctx),
+  certificateIncluded: () => copy.certificateIncluded(ctx, 'Incluye las sesiones y el certificado.'),
   durationExtra: () => copy.durationExtra({ ...ctx, edition: { ...ctx.edition, ends_at: Date.UTC(2026, 11, 5) } }, 4),
   durationBody: () => copy.durationBody(ctx, 3),
   duration: () => copy.duration(ctx),
@@ -230,6 +231,7 @@ const NOT_TEXT = [
   'facts',
   'LAB_SWAPS',
   'lastDay',
+  'withoutAdvisorOffer',
 ];
 
 test('textos fijos del asistente: en modo real ninguno dice prueba, ejemplo ni simulado; el precio y la fecha siguen', () => {

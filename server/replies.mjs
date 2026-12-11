@@ -1056,6 +1056,25 @@ export function createReplies({
       intent = 'greeting';
       confidence = 0.6;
     }
+    // «Me da miedo inscribirme, no sé si confiar» o «¿cómo sé que no es fraude?»: duda ANTES de comprar. No es inscribirse (se
+    // le armaba un pedido) ni una queja (se le pedía perdón): se le contesta con la respuesta aprobada de confianza, en el
+    // camino de abajo (prueba de GlobalVet del 11 dic 2026). Quien ya pagó o pide su dinero sigue su camino de siempre.
+    const trustText = clean(trigger.text);
+    const trustDoubt =
+      !forced &&
+      !pressed &&
+      ['enroll', 'refund', 'unknown', 'payment', 'objection', 'price'].includes(intent) &&
+      /\b(miedo|desconfi\w*|confiar|confiable|confianza|estafa|fraude|es seguro|son seguros|es real|es de verdad)\b/.test(
+        trustText,
+      ) &&
+      !/\b(me (estafaron|robaron|enganaron)|reembolso|devolucion|devuelvan|devuelveme|mi dinero|no me (llego|llegaron|dieron))\b/.test(
+        trustText,
+      ) &&
+      !sales.claimsPaid(trustText);
+    if (trustDoubt) {
+      intent = 'objection';
+      confidence = 0.8;
+    }
     const count = db
       .prepare("SELECT count(*) n FROM messages WHERE conversation_id=? AND sender_kind='customer'")
       .get(c.id).n;
@@ -1302,8 +1321,47 @@ export function createReplies({
       );
       return bestMatch(trigger.text, pool, 0.3)?.entry || (pool.length === 1 ? pool[0] : null);
     };
+    // «Soy auxiliar en una estética, ¿me sirve?»: la ficha aprobada de ESTE curso («¿Para quién es…?») cuando nombra lo que
+    // la persona dijo de sí misma (una palabra de cinco letras o más, sin contar las de la pregunta).
+    const PROFILE_SKIP = new Set([
+      'sirve',
+      'servir',
+      'curso',
+      'tomar',
+      'tomarlo',
+      'puedo',
+      'quiero',
+      'trabajo',
+      'interesa',
+    ]);
+    const suitsProfile = () => {
+      if (
+        !/\b(me sirve|me serviria|me conviene|es para mi|lo puedo tomar|puedo tomarlo|me aplica|aplica para mi|sirve para mi)\b/.test(
+          said,
+        ) ||
+        !/\b(soy|trabajo|estudio|me dedico|tengo)\b/.test(said)
+      )
+        return null;
+      const own = kb.find(k => k.course_id === c.course_id && /\bpara quien\b/.test(normalize(k.question)));
+      if (!own) return null;
+      const words = new Set(normalize(own.answer).split(/\s+/).map(stem));
+      const hit = tokens(trigger.text)
+        .map(stem)
+        .filter(w => w.length >= 5 && !PROFILE_SKIP.has(w))
+        .some(w => [...words].some(x => x.length >= 5 && (x.startsWith(w) || w.startsWith(x))));
+      return hit ? own : null;
+    };
+    // la respuesta aprobada de confianza («¿Cómo sé que el curso es confiable?», «Me da miedo… no sé si confiar»); primero la
+    // que no ofrece un asesor
+    let trustHit = null;
+    const trustAnswer = () => {
+      const pool = kb.filter(k => /\b(confiable|confiar|confianza|seguro)\b/.test(normalize(k.question)));
+      return pool.find(k => !/\b(asesor|te paso con)\b/.test(normalize(k.answer))) || pool[0] || null;
+    };
     let answeredGroup = false;
     let groupHit = null;
+    let certIncluded = null;
+    let suitsEntry = null;
     const fromGroupDiscount = entry => {
       answeredGroup = true;
       out.reply = entry.answer;
@@ -1387,7 +1445,8 @@ export function createReplies({
         weak = hit;
         return false;
       }
-      out.reply = isWeak ? softenYesNo(hit.entry.answer) : hit.entry.answer;
+      const answer = intent === 'human' ? hit.entry.answer : copy.withoutAdvisorOffer(hit.entry.answer);
+      out.reply = isWeak ? softenYesNo(answer) : answer;
       out.sources.push({
         type: 'knowledge',
         id: hit.entry.id,
@@ -1814,6 +1873,19 @@ export function createReplies({
         out.task = { kind: 'confirm', what: 'un movimiento de pago' };
         out.reason = 'Falta un excedente conciliado que corresponda a esta consulta.';
       }
+    } else if (trustDoubt && (trustHit = trustAnswer())) {
+      out.reply = copy.withoutAdvisorOffer(trustHit.answer);
+      out.stage = 'interesado';
+      out.sources.push({
+        type: 'knowledge',
+        id: trustHit.id,
+        revision: trustHit.revision,
+        question: trustHit.question,
+      });
+      out.reason =
+        'Duda si confiar antes de inscribirse: respuesta aprobada «' +
+        trustHit.question +
+        '» (sin armar un pedido ni tratarlo como queja).';
     } else if (intent === 'human' || intent === 'refund') {
       out.reply = intent === 'refund' ? copy.refund(user?.name) : copy.human(user?.name);
       if (intent === 'refund') out.task = { kind: 'complaint' };
@@ -2280,6 +2352,29 @@ export function createReplies({
         out.reason =
           'Pregunta por descuentos: el catálogo no tiene promoción vigente para esta apertura y se dice claro.';
       }
+    } else if (
+      intent === 'price' &&
+      /\b(certificados?|constancias?|diplomas?)\b/.test(said) &&
+      !/\b(curso|clases?|inscripcion|inscribirme)\b/.test(said) &&
+      (certIncluded = kb.find(
+        k => /\bincluye\b/.test(normalize(k.question)) && /\bcertificad/.test(normalize(k.answer)),
+      ))
+    ) {
+      // «¿El certificado tiene costo?»: no es el precio del curso; va incluido según lo aprobado de qué incluye el curso
+      // (antes salía sólo el precio, prueba de GlobalVet del 11 dic 2026).
+      out.reply = copy.certificateIncluded(ctx, certIncluded.answer);
+      out.stage = 'interesado';
+      out.sources.push(catalogueSource, {
+        type: 'knowledge',
+        id: certIncluded.id,
+        revision: certIncluded.revision,
+        question: certIncluded.question,
+      });
+      withSteps('Temario', 'Fechas');
+      out.reason =
+        'Pregunta si el certificado tiene costo: va incluido en el precio del catálogo, según la respuesta aprobada «' +
+        certIncluded.question +
+        '».';
     } else if (intent === 'price') {
       const repeat = followup === 'repeat_price';
       out.prepared = catalogue.prepare(c, { kind: 'price', flyer: !repeat && withFlyer() });
@@ -2559,6 +2654,20 @@ export function createReplies({
           (inst ? ', con la respuesta aprobada de pago en partes «' + inst.question + '»' : '') +
           ' y la invitación a inscribirse; no se ofrecen descuentos.';
       }
+    } else if (['unknown', 'requirements'].includes(intent) && (suitsEntry = suitsProfile())) {
+      // «Soy auxiliar en una estética canina, ¿me sirve?»: la ficha del curso dice para quién es y lo nombra; eso contesta
+      // (antes salía la general «cuéntame a qué te dedicas» aunque ya lo había dicho).
+      out.reply = suitsEntry.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: suitsEntry.id,
+        revision: suitsEntry.revision,
+        question: suitsEntry.question,
+      });
+      out.reason =
+        'Dice a qué se dedica y pregunta si le sirve: la ficha de este curso («' +
+        suitsEntry.question +
+        '») nombra su perfil.';
     } else if (fromKnowledge(0.5, null, { deferWeak: true })) {
       // «¿A qué hora son las clases? ¿Y si no puedo entrar a una?»: la situación la contesta el conocimiento, pero la otra
       // pregunta del mismo mensaje (horario o temario) también merece su dato del catálogo, no quedarse sin contestar.
