@@ -1181,9 +1181,9 @@ export const seatsCapacity = ctx =>
 // `remembered`: no lo dijo ahora, lo contó antes en esta conversación («tengo un rancho con vacas») y se le recuerda.
 export function recommend(ctx, items, { multi = false, remembered = false } = {}) {
   return (
-    (remembered
-      ? 'Por lo que me contaste antes, te pueden servir estos cursos de '
-      : 'Por lo que me cuentas, te pueden servir estos cursos de ') +
+    // un solo curso se dice en singular («te puede servir este curso»), no «estos cursos» (prueba de GlobalVet, 11 dic 2026)
+    (remembered ? 'Por lo que me contaste antes, ' : 'Por lo que me cuentas, ') +
+    (items.length === 1 ? 'te puede servir este curso de ' : 'te pueden servir estos cursos de ') +
     ctx.brand.name +
     ':\n\n' +
     items
@@ -1201,7 +1201,9 @@ export function recommend(ctx, items, { multi = false, remembered = false } = {}
       .join('\n') +
     '\n\n' +
     (multi
-      ? 'Responde con el nombre del que te interesa y te paso su información.'
+      ? items.length === 1
+        ? 'Si te interesa, responde con su nombre y te paso su información.'
+        : 'Responde con el nombre del que te interesa y te paso su información.'
       : 'Este chat es sobre ' + b(ctx, ctx.course.title) + '. Si te interesa otro, dime cuál y te cuento.') +
     '\n' +
     PRICE_NOTE

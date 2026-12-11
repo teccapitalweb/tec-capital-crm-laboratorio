@@ -1354,6 +1354,18 @@ export function createReplies({
     // la respuesta aprobada de confianza («¿Cómo sé que el curso es confiable?», «Me da miedo… no sé si confiar»); primero la
     // que no ofrece un asesor
     let trustHit = null;
+    // «¿En vivo o grabado?»: la respuesta aprobada de modalidad (la general, sin curso) y la de grabación; las dos o nada
+    let liveOrRecorded = null;
+    const liveAndRecording = () => {
+      const general = k => !k.course_id || k.course_id === c.course_id;
+      const pick = (topic, word, ask) => {
+        const pool = kb.filter(k => k.topic === topic && general(k) && word.test(normalize(k.answer)));
+        return pool.find(k => ask.test(normalize(k.question))) || pool[0] || null;
+      };
+      const live = pick('modality', /\ben vivo\b/, /\b(en linea|presencial|en vivo)\b/);
+      const rec = pick('recording', /\bgraba/, /\b(grabad|grabacion|no puedo asistir)\w*/);
+      return live && rec ? [live, rec] : null;
+    };
     const trustAnswer = () => {
       const pool = kb.filter(k => /\b(confiable|confiar|confianza|seguro)\b/.test(normalize(k.question)));
       return pool.find(k => !/\b(asesor|te paso con)\b/.test(normalize(k.answer))) || pool[0] || null;
@@ -2227,12 +2239,11 @@ export function createReplies({
           ' No se aparta el lugar: se asegura al confirmarse el pago.';
       } else if (['invoice', 'installments', 'group', 'account'].includes(payKind)) {
         // Sólo una respuesta aprobada que de verdad hable de eso; si no, una persona (nada de inventar factura o meses).
+        // «¿Puedo pagar la mitad ahora y la mitad después?» no se parece en palabras a «¿Tienen meses sin intereses o puedo
+        // pagar en partes?», pero es la única respuesta aprobada que habla de eso: la contesta (antes pasaba a una persona).
         const re = sales.ANSWERS[payKind],
-          hit = bestMatch(
-            trigger.text,
-            kb.filter(k => re.test(normalize(k.answer))),
-            0.5,
-          );
+          about = kb.filter(k => re.test(normalize(k.answer))),
+          hit = bestMatch(trigger.text, about, 0.5) || (about.length === 1 ? { entry: about[0], score: 0 } : null);
         if (hit) {
           out.reply = hit.entry.answer;
           out.sources.push({
@@ -2654,6 +2665,20 @@ export function createReplies({
           (inst ? ', con la respuesta aprobada de pago en partes «' + inst.question + '»' : '') +
           ' y la invitación a inscribirse; no se ofrecen descuentos.';
       }
+    } else if (
+      ['recording', 'modality', 'unknown'].includes(intent) &&
+      /\ben vivo\b/.test(said) &&
+      /\b(grabad[oa]s?|grabacion|grabaciones)\b/.test(said) &&
+      (liveOrRecorded = liveAndRecording())
+    ) {
+      // «¿El curso es en vivo o grabado?»: las dos cosas, con lo aprobado de modalidad y de grabación (antes la IA redactaba
+      // con una respuesta que no tenía que ver, prueba de GlobalVet del 11 dic 2026)
+      // la pregunta es «¿esto o aquello?»: el «Sí.» suelto con que empiezan esas respuestas no contesta nada
+      out.reply = liveOrRecorded.map(k => k.answer.replace(/^(sí|si)[.,!]\s+/i, '')).join('\n\n');
+      for (const k of liveOrRecorded)
+        out.sources.push({ type: 'knowledge', id: k.id, revision: k.revision, question: k.question });
+      out.reason =
+        'Pregunta si es en vivo o grabado: ' + liveOrRecorded.map(k => '«' + k.question + '»').join(' y ') + '.';
     } else if (['unknown', 'requirements'].includes(intent) && (suitsEntry = suitsProfile())) {
       // «Soy auxiliar en una estética canina, ¿me sirve?»: la ficha del curso dice para quién es y lo nombra; eso contesta
       // (antes salía la general «cuéntame a qué te dedicas» aunque ya lo había dicho).

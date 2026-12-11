@@ -779,7 +779,7 @@ test('respuestas de venta de punta a punta', async t => {
   assert.match(asked.text, /¿Qué tema te interesa\?/);
   const topic = await lucia.say('reptiles');
   assert.equal(topic.log.intent, 'courses');
-  assert.match(topic.text, /Por lo que me cuentas, te pueden servir/);
+  assert.match(topic.text, /Por lo que me cuentas, te puede servir este curso/);
   assert.match(topic.text, /Reptiles en cautiverio\*?\n\s+📅 Inicia /);
   assert.doesNotMatch(topic.text, /Bovinos de leche/);
   assert.match(topic.log.reason, /^Contesta a «¿Qué tema te interesa\?» del mensaje anterior\./);
