@@ -23,8 +23,12 @@ test('la migración de decisiones conserva el historial y acepta una segunda eje
 
 test('distingue minutos de la clase, duración del programa y disponibilidad de grabaciones', () => {
   const q = 'cuanto dura cada clase';
-  assert.match(durationPerClass(q, [{ duration_min: 60 }]).reply, /60 minutos/);
-  assert.match(durationPerClass(q, [{ duration_min: 45 }, { duration_min: 90 }]).reply, /entre 45 y 90/);
+  assert.match(durationPerClass(q, [{ duration_min: 60 }]).reply, /dura 1 hora\./);
+  assert.match(durationPerClass(q, [{ duration_min: 120 }]).reply, /dura 2 horas\./);
+  assert.match(
+    durationPerClass(q, [{ duration_min: 45 }, { duration_min: 90 }]).reply,
+    /entre 45 minutos y 1 hora y 30 minutos/,
+  );
   assert.equal(durationPerClass(q, []).trace.reason, 'falta_horario');
   // sin dato: no pasa a una persona, el equipo lo confirma por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
   assert.equal(durationPerClass(q, [{ duration_min: null }]).handoff, false);

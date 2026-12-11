@@ -259,6 +259,20 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## La duración de cada clase depende del curso (11 dic 2026)
+
+El dueño aclaró que las clases duran «mayormente una hora, a veces dos», según el curso. La respuesta aprobada de GlobalVet
+«¿Cuánto dura cada clase?» decía «Cada sesión en vivo dura una hora» para todos, y salía encima del horario aunque éste
+dijera 7:00 a 9:00 p.m. Ahora, si la apertura tiene su horario con la duración de cada sesión, «¿cuánto dura el curso?»
+empieza con el total del horario («En total son 8 horas: 4 sesiones de 2 horas») y no pone encima esa respuesta general;
+«¿cuánto dura cada clase?» ya lo decía por el horario, ahora en horas («dura 2 horas») en vez de minutos
+(`duracion_por_clase`, versión 2). Sin horario, la respuesta aprobada sale como antes. Se dejó en borrador una respuesta
+corregida («depende del curso: la mayoría duran una hora y algunas, dos…») para que el dueño la apruebe y archive la vieja.
+Ojo: el horario que tienen hoy los cursos de GlobalVet (7:00 a 9:00 p.m.) es el de ejemplo cargado el 8 dic 2026; hacen falta
+los reales.
+
+Probado en `test/duracion-por-curso.test.mjs` (falla sin el cambio). Rama `fix/duracion-por-curso`, **sin publicar**.
+
 ## Respuestas flojas de la séptima ronda (11 dic 2026)
 
 De la séptima ronda de pruebas en el simulador de producción de GlobalVet:

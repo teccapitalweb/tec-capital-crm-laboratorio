@@ -19,7 +19,7 @@ export const REPLY_SKILLS = {
       'Al recibir la credencial o cambiar de curso con una solicitud de descuento, pasar al asesor para confirmar el precio del curso elegido. Derivar también si faltan condiciones, hay conflicto, el texto está incompleto o se mezclan perfiles.',
   },
   duracion_por_clase: {
-    version: 1,
+    version: 2,
     entrada: 'Duración de cada clase de una edición.',
     fuente:
       'Minutos de las sesiones de la edición. Si faltan, se consulta el conocimiento aprobado específico de duración por clase.',
@@ -37,6 +37,13 @@ export const REPLY_SKILLS = {
 
 export function skillTrace(skill, outcome, reason) {
   return { skill, version: REPLY_SKILLS[skill].version, outcome, reason };
+}
+
+// 60 → «1 hora», 120 → «2 horas», 90 → «1 hora y 30 minutos», 45 → «45 minutos»
+export function hoursText(m) {
+  const h = Math.floor(m / 60),
+    r = m % 60;
+  return (h ? h + (h === 1 ? ' hora' : ' horas') : '') + (h && r ? ' y ' : '') + (r ? r + ' minutos' : '');
 }
 
 const perClass =
@@ -76,8 +83,12 @@ export function durationPerClass(text, sessions, knowledge = [], courseId = null
   return {
     reply:
       min === max
-        ? 'Cada clase programada de esta edición dura ' + min + ' minutos.'
-        : 'Las clases programadas de esta edición duran entre ' + min + ' y ' + max + ' minutos, según la sesión.',
+        ? 'Cada clase programada de esta edición dura ' + hoursText(min) + '.'
+        : 'Las clases programadas de esta edición duran entre ' +
+          hoursText(min) +
+          ' y ' +
+          hoursText(max) +
+          ', según la sesión.',
     handoff: false,
     trace: skillTrace('duracion_por_clase', 'responder', 'sesiones_de_la_edicion'),
   };

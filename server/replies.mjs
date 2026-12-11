@@ -2607,17 +2607,18 @@ export function createReplies({
     } else if (intent === 'duration' && durationKnown) {
       // Una respuesta aprobada que se parezca mucho a la pregunta («¿cuánto dura cada clase?») añade lo suyo antes del
       // calendario; sus frases que remiten a la ficha sobran, porque la ficha va debajo. La de «dime qué edición» no añade nada.
-      const own = sales.pickSpecific(
-          trigger.text,
-          kb.filter(k => k.topic === 'duration'),
-        ),
+      // Con el horario de la apertura cargado (cada sesión con su duración) lo dice ese horario: «En total son 8 horas: 4
+      // sesiones de 2 horas». Una respuesta aprobada general («cada sesión dura una hora») no va encima, porque la duración
+      // depende del curso (el dueño, 11 dic 2026).
+      const total = copy.totalHours(ctx);
+      const own = total
+          ? null
+          : sales.pickSpecific(
+              trigger.text,
+              kb.filter(k => k.topic === 'duration'),
+            ),
         facts = sales.durationFacts(own?.entry);
       out.prepared = catalogue.prepare(c, { kind: 'schedule', flyer: withFlyer() });
-      // «¿Cuántas horas dura en total?»: la suma de las sesiones del horario, si todas tienen su duración
-      const total =
-        /\b(cuantas horas|horas en total|total de horas|en total cuantas|dura en total|son en total)\b/.test(said)
-          ? copy.totalHours(ctx)
-          : '';
       out.reply = (total ? total + '\n\n' : facts ? facts + '\n\n' : '') + copy.duration(ctx, sessions);
       out.sources.push(catalogueSource);
       withSteps('Precio', 'Temario');

@@ -100,5 +100,6 @@ test('respuestas flojas de la séptima ronda', async t => {
   // ---- horas en total: la suma del horario
   const horas = await sim('cuantas horas dura en total?');
   assert.match(horas.reply, /En total son 8 horas: 4 sesiones de 2 horas/, horas.reason);
-  assert.doesNotMatch((await sim('cuanto dura el curso?')).reply, /En total son/, 'vecino: la duración sigue igual');
+  // desde el arreglo de la duración por curso, «¿cuánto dura el curso?» también dice el total del horario
+  assert.match((await sim('cuanto dura el curso?')).reply, /En total son 8 horas/);
 });
