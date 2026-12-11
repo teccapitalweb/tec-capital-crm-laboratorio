@@ -25,6 +25,8 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
     wa = null,
     waPing = null,
     waEdit = null,
+    soc = null,
+    socEdit = null,
     tp = null;
   async function load() {
     data = await api('/api/connectors');
@@ -37,6 +39,12 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
       wa = await api('/api/whatsapp');
     } catch {
       wa = null;
+    }
+    // Instagram y Messenger reales (docs/PLAN_INSTAGRAM_MESSENGER.md)
+    try {
+      soc = await api('/api/social');
+    } catch {
+      soc = null;
     }
     try {
       tp = wa ? await api('/api/whatsapp/templates') : null;
@@ -410,6 +418,142 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
       '</section>'
     );
   }
+  // Facebook e Instagram (Meta · Messenger e Instagram Direct): páginas y cuentas por marca. docs/PLAN_INSTAGRAM_MESSENGER.md
+  const SOC = {
+    facebook: { name: 'Messenger', hint: 'La página de Facebook', badge: '<b class="f" aria-hidden="true">f</b>' },
+    instagram: { name: 'Instagram', hint: 'Cuenta ligada a una página', badge: icon('camera') },
+  };
+  const socBadge = ch => '<span class="provider ' + ch + '">' + SOC[ch].badge + '</span>';
+  function socPanel() {
+    if (!soc) return '';
+    const edit = socEdit ? soc.accounts.find(a => a.accountId === socEdit) : null,
+      channel = edit ? edit.channel : 'facebook',
+      opt = (v, l, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(l) + '</option>',
+      brandName = id => soc.brands.find(b => b.id === id)?.name || id,
+      plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    const rows = soc.accounts
+      .map(
+        a =>
+          '<div class="wa-number soc-account">' +
+          socBadge(a.channel) +
+          '<div class="wa-number-main"><strong>' +
+          esc(a.label || (a.channel === 'instagram' ? 'Cuenta de Instagram' : 'Página de Facebook')) +
+          '</strong><code class="cn-code">' +
+          esc(a.accountId) +
+          '</code><small>' +
+          esc(SOC[a.channel].name) +
+          (a.channel === 'instagram'
+            ? ' · ligada a ' + (a.pageLabel ? 'la «' + esc(a.pageLabel) + '»' : 'la página ' + esc(a.pageId))
+            : '') +
+          ' · ' +
+          esc(a.brandName) +
+          ' · ' +
+          esc(
+            a.multi
+              ? 'atiende todos los cursos de la marca'
+              : a.courseTitle
+                ? 'recibe en «' + a.courseTitle + '»'
+                : 'recibe en el primer curso con fechas disponibles',
+          ) +
+          ' · ' +
+          plural(a.conversations, 'conversación', 'conversaciones') +
+          '</small></div>' +
+          chip(a.enabled ? 'Recibiendo' : 'En pausa', a.enabled ? 'ok' : 'warn') +
+          (soc.canManage
+            ? btn('soc-edit', 'Editar', a.accountId) + btn('soc-toggle', a.enabled ? 'Pausar' : 'Reanudar', a.accountId)
+            : '') +
+          '</div>',
+      )
+      .join('');
+    // al editar, el canal ya no cambia: sólo se ve el suyo
+    const pick = ch =>
+      edit && edit.channel !== ch
+        ? ''
+        : '<label class="soc-pick">' +
+          '<input type="radio" name="channel" aria-label="' +
+          esc(SOC[ch].name) +
+          '" value="' +
+          ch +
+          '"' +
+          (channel === ch ? ' checked' : '') +
+          '>' +
+          socBadge(ch) +
+          '<span><strong>' +
+          esc(SOC[ch].name) +
+          '</strong><small>' +
+          esc(SOC[ch].hint) +
+          '</small></span></label>';
+    const code = v => '<code class="cn-code">' + esc(v) + '</code>';
+    const form = !soc.canManage
+      ? ''
+      : '<form id="cn-soc-form" class="form-grid soc-form"><h3>' +
+        (edit
+          ? 'Editar ' + (edit.channel === 'instagram' ? 'cuenta' : 'página')
+          : 'Asignar una página o cuenta a una marca') +
+        '</h3><fieldset class="soc-picks"><legend>Canal</legend>' +
+        pick('facebook') +
+        pick('instagram') +
+        '</fieldset><div class="cat-form-columns">' +
+        '<label class="field">Identificador de la página (sólo dígitos)<input name="pageId" inputmode="numeric" pattern="[0-9]{5,25}" maxlength="25" required value="' +
+        esc(edit ? edit.pageId : '') +
+        '"' +
+        (edit ? ' readonly' : '') +
+        ' placeholder="Por ejemplo 410000000000001"></label>' +
+        '<label class="field soc-ig">Identificador de la cuenta de Instagram (sólo dígitos)<input name="igId" inputmode="numeric" pattern="[0-9]{5,25}" maxlength="25" value="' +
+        esc(edit && edit.channel === 'instagram' ? edit.accountId : '') +
+        '"' +
+        (edit ? ' readonly' : '') +
+        ' placeholder="Por ejemplo 17840000000000001"></label>' +
+        '<label class="field">Marca que atiende<select name="brandId" required>' +
+        soc.brands.map(b => opt(b.id, b.name, edit ? edit.brandId === b.id : false)).join('') +
+        '</select></label>' +
+        '<label class="field">Curso con el que empieza la conversación<select name="courseId">' +
+        opt('', 'El primero con fechas disponibles', !edit || !edit.courseId) +
+        soc.courses
+          .map(k => opt(k.id, brandName(k.brandId) + ' · ' + k.title, edit ? edit.courseId === k.id : false))
+          .join('') +
+        '</select></label>' +
+        '<label class="field">Qué cursos atiende<select name="multi">' +
+        opt('0', 'Sólo el curso de arriba', !edit || !edit.multi) +
+        opt('1', 'Todos los cursos de la marca (el curso lo elige la persona)', Boolean(edit?.multi)) +
+        '</select></label>' +
+        '<label class="field">Nombre para reconocerla<input name="label" maxlength="60" value="' +
+        esc(edit ? edit.label : '') +
+        '" placeholder="Página GlobalVet, Instagram GlobalVet…"></label></div>' +
+        note(
+          'Los identificadores están en Meta: el de la página en la Configuración de la página (o en Business Suite) y el de Instagram en la cuenta de Instagram ligada a esa página. En Messenger la cuenta es la propia página.',
+        ) +
+        '<div class="actions"><button type="submit" class="btn primary">' +
+        icon('save') +
+        ' ' +
+        (edit ? 'Guardar cambios' : 'Asignar') +
+        '</button>' +
+        (edit ? btn('soc-cancel', 'Cancelar') : '') +
+        '</div></form>';
+    return (
+      '<section class="crm-panel wa-panel soc-panel"><div class="ops-card-top"><h2>Facebook e Instagram · Meta</h2>' +
+      (soc.configured ? chip('Activo', 'ok') : chip('Faltan datos', 'warn')) +
+      '</div>' +
+      note(
+        'Lo que una persona escribe por mensaje directo a la página de Facebook o a la cuenta de Instagram entra a Conversaciones y el asistente le contesta. Reglas de Meta: el asistente contesta dentro de las 24 horas (7 días si llegó por un anuncio); después sólo una persona del equipo, hasta 7 días. Aquí no hay plantillas.',
+      ) +
+      (soc.missing.length
+        ? '<p class="crm-hint">Faltan en Railway: ' + soc.missing.map(code).join(', ') + '.</p>'
+        : '') +
+      '<p class="crm-hint">Webhook para Meta: el mismo de WhatsApp · ' +
+      code(location.origin + soc.webhookPath) +
+      ' · campos a suscribir: ' +
+      code('messages') +
+      ' en la página y ' +
+      code('messages') +
+      ' en Instagram.</p>' +
+      (rows
+        ? '<div class="wa-numbers">' + rows + '</div>'
+        : note('Todavía no hay ninguna página ni cuenta de Instagram asignada a una marca.')) +
+      form +
+      '</section>'
+    );
+  }
   function corePanel() {
     if (!core) return '';
     const st = core.stats,
@@ -465,7 +609,7 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
   }
   function html() {
     if (!data) return '<div class="loading-message">Cargando…</div>';
-    return `<div class="crm-toolbar"><p>Contrato de conectores v${esc(data.contractVersion)}: el CRM habla con una interfaz única; hoy la cumplen adaptadores simulados y mañana Meta y la pasarela de pago, sin tocar el resto.</p></div><div class="cn-grid">${card('channel', 'Canal · WhatsApp, Instagram, Facebook', data.channel)}${card('payment', 'Pago · tarjeta, OXXO, transferencia', data.payment)}</div>${waPanel()}${tplPanel()}${corePanel()}${testBox()}${events()}${requirements()}`;
+    return `<div class="crm-toolbar"><p>Contrato de conectores v${esc(data.contractVersion)}: el CRM habla con una interfaz única; hoy la cumplen adaptadores simulados y mañana Meta y la pasarela de pago, sin tocar el resto.</p></div><div class="cn-grid">${card('channel', 'Canal · WhatsApp, Instagram, Facebook', data.channel)}${card('payment', 'Pago · tarjeta, OXXO, transferencia', data.payment)}</div>${waPanel()}${socPanel()}${tplPanel()}${corePanel()}${testBox()}${events()}${requirements()}`;
   }
   async function action(name, el) {
     if (name === 'cn-reload') return 'reload';
@@ -552,6 +696,31 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
         toast(n.enabled ? 'Número en pausa: lo que le escriban no entrará al CRM.' : 'Número recibiendo de nuevo.');
         return 'reload';
       }
+      if (name === 'cn-soc-edit') {
+        socEdit = el?.dataset.id || null;
+        return 'reload';
+      }
+      if (name === 'cn-soc-cancel') {
+        socEdit = null;
+        return 'reload';
+      }
+      if (name === 'cn-soc-toggle') {
+        const a = soc?.accounts.find(x => x.accountId === el?.dataset.id);
+        if (!a) return 'reload';
+        await api('/api/social/accounts/' + a.accountId, {
+          method: 'PUT',
+          body: {
+            channel: a.channel,
+            pageId: a.pageId,
+            brandId: a.brandId,
+            courseId: a.courseId,
+            enabled: !a.enabled,
+            expectedRevision: a.revision,
+          },
+        });
+        toast(a.enabled ? 'En pausa: lo que le escriban no entrará al CRM.' : 'Recibiendo de nuevo.');
+        return 'reload';
+      }
       if (name === 'cn-core-ping') {
         const r = await api('/api/core/ping', { method: 'POST', body: {} });
         toast(r.ok ? 'El núcleo respondió HTTP ' + r.status + '.' : 'Sin respuesta válida del núcleo: ' + r.error);
@@ -632,6 +801,35 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
       });
       waEdit = null;
       toast(current ? 'Número actualizado.' : 'Número asignado. Ya puede recibir mensajes.');
+      return 'reload';
+    }
+    if (form.getAttribute('id') === 'cn-soc-form') {
+      const channel = input.channel === 'instagram' ? 'instagram' : 'facebook',
+        pageId = String(input.pageId || '').trim(),
+        id = channel === 'instagram' ? String(input.igId || '').trim() : pageId,
+        current = soc?.accounts.find(a => a.accountId === id);
+      if (!/^\d{5,25}$/.test(pageId) || !/^\d{5,25}$/.test(id)) {
+        toast(
+          channel === 'instagram'
+            ? 'Escribe el identificador de la página y el de la cuenta de Instagram: son sólo dígitos.'
+            : 'El identificador de la página son sólo dígitos.',
+        );
+        return true;
+      }
+      await api('/api/social/accounts/' + id, {
+        method: 'PUT',
+        body: {
+          channel,
+          pageId,
+          brandId: input.brandId,
+          courseId: input.courseId || null,
+          label: input.label || '',
+          multi: input.multi === '1',
+          ...(current ? { expectedRevision: current.revision } : {}),
+        },
+      });
+      socEdit = null;
+      toast(current ? 'Cambios guardados.' : 'Listo: ya puede recibir mensajes.');
       return 'reload';
     }
     if (form.getAttribute('id') !== 'cn-test-form') return false;

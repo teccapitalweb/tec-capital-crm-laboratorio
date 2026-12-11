@@ -369,6 +369,15 @@ export default {
       brandId: a.brand_id,
       brandName: db.prepare('SELECT name FROM brands WHERE id=?').get(a.brand_id)?.name || a.brand_id,
       courseId: a.course_id,
+      courseTitle: a.course_id
+        ? db.prepare('SELECT title FROM courses WHERE id=?').get(a.course_id)?.title || null
+        : null,
+      // Instagram: el nombre de la página a la que está ligada, si también está dada de alta
+      pageLabel:
+        a.channel === 'instagram'
+          ? db.prepare("SELECT label FROM social_accounts WHERE account_id=? AND channel='facebook'").get(a.page_id)
+              ?.label || null
+          : null,
       multi: Boolean(a.multi),
       label: a.label,
       enabled: Boolean(a.enabled),
@@ -377,10 +386,21 @@ export default {
       conversations: db.prepare('SELECT count(*) n FROM conversations WHERE social_account=?').get(a.account_id).n,
     });
     function list(user) {
-      const ids = new Set(brandsOf(user).map(b => b.id));
+      const brands = brandsOf(user),
+        ids = new Set(brands.map(b => b.id));
       return {
         canManage: user?.role === 'admin',
         configured: configured(),
+        // lo que falta en Railway para que funcione (sólo los nombres de las variables, nunca sus valores)
+        missing: ['META_ACCESS_TOKEN', 'META_APP_SECRET', 'META_VERIFY_TOKEN'].filter(
+          k => !String(env[k] || '').trim(),
+        ),
+        brands: brands.map(b => ({ id: b.id, name: b.name })),
+        courses: db
+          .prepare('SELECT id,title,brand_id FROM courses WHERE active=1 ORDER BY title')
+          .all()
+          .filter(k => ids.has(k.brand_id))
+          .map(k => ({ id: k.id, title: k.title, brandId: k.brand_id })),
         webhookPath: '/api/webhooks/channel/meta',
         accounts: db
           .prepare('SELECT * FROM social_accounts ORDER BY created_at')
@@ -415,9 +435,9 @@ export default {
             pageId,
             brand.id,
             courseId,
-            input.multi ? 1 : 0,
-            text(input.label, 80),
-            input.enabled === false ? 0 : 1,
+            input.multi === undefined ? current.multi : input.multi ? 1 : 0,
+            input.label === undefined ? current.label : text(input.label, 80),
+            input.enabled === undefined ? current.enabled : input.enabled ? 1 : 0,
             user.id,
             t,
             accountId,

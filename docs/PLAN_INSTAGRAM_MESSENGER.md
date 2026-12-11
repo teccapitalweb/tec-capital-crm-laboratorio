@@ -80,10 +80,17 @@ todavía y nada cambia para WhatsApp.
   Instagram de punta a punta, duplicados, eco, imagen, `HUMAN_AGENT` y el cierre a los 7 días). Batería completa
   979 de 979.
 
-**Falta, en este orden:** (1) la pantalla para dar de alta la página y la cuenta en Conectores, **con maqueta antes**
-(hoy sólo por la ruta); (2) mandar imágenes (flyer, datos de pago) y los avisos de entregado y leído de Messenger;
-(3) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
-la empresa entregue lo de la lista; (4) la revisión de la app (App Review) para abrirlo a todos.
+**Pantalla (11 dic 2026, maqueta aprobada por el dueño):** Operación → Sistema → Conectores, bloque «Facebook e
+Instagram · Meta» debajo de WhatsApp real (`socPanel` en `public/connectors.js`, estilos `.soc-*` en
+`public/operations.css`): estado y lo que falta en Railway (sólo nombres de variables), el webhook y sus campos, la
+lista de páginas y cuentas con su distintivo de canal, «Editar» y «Pausar/Reanudar», y el formulario con el canal en
+dos tarjetas (Instagram pide además su identificador). Guardar una edición conserva la pausa. Probado en
+`test/ui/social.spec.mjs` (computadora y celular, con la revisión de diseño) y a mano en un CRM local, también en modo
+noche. No hay «Probar conexión»: no existe todavía para Facebook e Instagram.
+
+**Falta, en este orden:** (1) mandar imágenes (flyer, datos de pago) y los avisos de entregado y leído de Messenger;
+(2) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
+la empresa entregue lo de la lista; (3) la revisión de la app (App Review) para abrirlo a todos.
 
 ## Lo que hace falta del dueño
 
