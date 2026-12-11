@@ -98,6 +98,21 @@ const OPTIONS = ['Precio', 'Temario', 'Fechas'],
 // Texto para las reglas: minúsculas, sin acentos ni signos, y con las faltas de dedo de las palabras clave corregidas
 // («inscibirme», «holaaa»; server/lib/typos.mjs).
 const clean = raw => fixTypos(normalize(raw).replace(/\s+/g, ' ').trim());
+const HELLO_START = new Set(['hola', 'holaa', 'holaaa', 'ola', 'holi', 'buenas', 'buenos', 'buen', 'hey', 'saludos']);
+const HELLO_WORDS = new Set([
+  ...HELLO_START,
+  'dia',
+  'dias',
+  'tarde',
+  'tardes',
+  'noche',
+  'noches',
+  'que',
+  'tal',
+  'como',
+  'estas',
+  'esta',
+]);
 const TOPIC_INTENTS = ['certificate', 'payment', 'requirements', 'modality', 'recording', 'duration'];
 // «¿Qué pasa si un día no puedo conectarme a la sesión?» menciona palabras de horario pero pregunta por una SITUACIÓN: se contesta con
 // el conocimiento aprobado (o la IA), no con la ficha de fechas del catálogo.
@@ -729,6 +744,10 @@ export function createReplies({
     if (pending && list.length === 1) return { ...base, course: list[0] };
     // «Cambio de Citología a Dermatología» nombra ambos cursos, pero el destino es explícito.
     const words = clean(trigger.text);
+    // Un saludo suelto («Hola», «buenas tardes») vuelve a empezar: se le muestra el menú otra vez y no cuenta como
+    // respuesta que no se entendió (docs/PLAN_CARRUSEL_POR_AREA.md).
+    if (words && words.split(' ').every(w => HELLO_WORDS.has(w)) && words.split(' ').some(w => HELLO_START.has(w)))
+      base.hello = true;
     const shown = lastBot(c.id, c.cycle_id);
     if (!pending && !shown?.choices && /\bno (?:me cambio|(?:quiero|voy a) cambiar(?:me)?)\b/.test(words)) return base;
     const change =
@@ -817,8 +836,9 @@ export function createReplies({
       )
       .all(conversationId, cycleId ?? null)) {
       if (r.intent !== 'choose_course' && r.intent !== 'choose_area') break;
-      n++;
+      // mostrar los cursos del área que eligió fue avanzar: ahí empieza la cuenta y no cuenta
       if (String(r.sources || '').includes('"type":"area_pick"')) break;
+      n++;
     }
     return n;
   };
@@ -1534,7 +1554,7 @@ export function createReplies({
       out.confidence = 1;
       out.noFlow = true;
       // Elegir un área o «Ver todos» es contestar: no cuenta para pasar a una persona.
-      if (asked >= 2 && !routed.area && !routed.all) {
+      if (asked >= 2 && !routed.area && !routed.all && !routed.hello) {
         out.handoff = true;
         out.reply = copy.escalate;
         out.reason = 'Se le preguntó dos veces qué curso le interesa y no se reconoció ninguno: pasa a una persona.';
@@ -1580,10 +1600,13 @@ export function createReplies({
           const areas = groups.map(g => ({ name: g.name, count: g.courses.length }));
           out.intent = 'choose_area';
           out.sources.push({ type: 'area_choices', names: groups.map(g => g.name) });
-          out.reply = copy.chooseArea(ctx.brand.name, areas, routed.list.length, { again: asked > 0, ctx });
+          out.reply = copy.chooseArea(ctx.brand.name, areas, routed.list.length, {
+            again: asked > 0 && !routed.hello,
+            ctx,
+          });
           out.interactive = areaMenuInteractive(
             groups,
-            copy.areaQuestion(ctx.brand.name, { again: asked > 0, ctx }),
+            copy.areaQuestion(ctx.brand.name, { again: asked > 0 && !routed.hello, ctx }),
             routed.list.length,
             { emojis: ctx.style?.emojis !== false, brandName: ctx.brand.name },
           );

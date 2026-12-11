@@ -439,6 +439,17 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   const typed = await say(wa, 'Laboratorio');
   assert.doesNotMatch(typed.log.reason || '', /^Eligió el área/);
 
+  // «HOLA» después del carrusel y de un mensaje que no se entendió vuelve a dar el menú de áreas con la bienvenida,
+  // no pasa a una persona (lo que pasó en WhatsApp real el 10 dic 2026)
+  const wh = '5215522220009';
+  await say(wh, 'Hola');
+  await say(wh, 'Laboratorio', { tap: { kind: 'list_reply', id: 'area:1' } });
+  await say(wh, 'xyz');
+  const hi = await say(wh, 'HOLA');
+  assert.equal(hi.log.action, 'replied');
+  assert.equal(hi.log.intent, 'choose_area');
+  assert.match(hi.text, /¡Hola! Soy el asistente de GlobalVet\. ¿Qué área te interesa\?/);
+
   // 4) un área de un solo curso lo elige directo; escribir el nombre también sirve
   const wb = '5215522220002';
   await say(wb, 'Hola');
