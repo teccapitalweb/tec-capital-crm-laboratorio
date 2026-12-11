@@ -2730,6 +2730,14 @@ export function createReplies({
       for (const part of parts.length >= 2 ? parts : []) {
         const own = classify(part).intent;
         if (own === out.intent || (own !== 'unknown' && !TOPIC_INTENTS.includes(own))) continue;
+        // «soy estudiante, ¿tienen descuento?»: «soy estudiante» cuenta quién es, no pregunta nada; no se le pega otra
+        // respuesta (antes salía también «¿Puedo tomarlo si soy estudiante…?», prueba de GlobalVet del 11 dic 2026).
+        const piece = normalize(part);
+        if (
+          /^(no )?(soy|somos|estoy|estudio|trabajo|tengo|vivo)\b/.test(piece) &&
+          !/\b(puedo|puede|podria|sirve|aplica|hay|es para|cuanto|cuando|como|que|cual|donde|tienen|dan)\b/.test(piece)
+        )
+          continue;
         // La parte tiene que parecerse a la PREGUNTA aprobada, no sólo a una de sus variantes: «¿qué experiencia tiene?» (del
         // docente) se llevaba «¿Es nivel básico o avanzado?» por una variante (prueba de GlobalVet, 10 dic 2026).
         const hit = bestMatch(

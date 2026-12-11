@@ -229,4 +229,8 @@ El dueño pidió seguir probando el flujo de GlobalVet con mensajes distintos. E
 - **«Trabajo en las tardes, si no alcanzo a entrar»** se leía como «¿hasta cuándo me inscribo?» y recibía la ficha completa con la grabación al final. «no alcanzo a entrar» ya no es un plazo, «trabajo en las tardes» es una objeción de horario, y la respuesta empieza con la respuesta aprobada sobre grabaciones que más se parece («Te entiendo. Las sesiones son en la noche y quedan grabadas…»), sin decir «Te entiendo» dos veces.
 - **«¿Se puede pagar con tarjeta desde Perú?»** recibía la respuesta general (con OXXO) y otra vez la hora de Perú. Ahora, si escribe desde otro país y la marca aprobó cómo se paga desde fuera de México, contesta con eso. La hora en su país se dice una sola vez por conversación.
 
+Al revisarlo con las respuestas aprobadas de GlobalVet en un CRM local salió una quinta, que ya pasaba en producción, y el dueño pidió arreglarla («Sí, arréglala»):
+
+- **«Soy estudiante, ¿tienen descuento?»** recibía la tarifa de estudiante y, debajo, la respuesta «¿Puedo tomarlo si soy estudiante o no soy veterinario?», porque «soy estudiante» se tomaba como una segunda pregunta. Ahora una parte del mensaje que sólo dice quién es («soy…», «trabajo…», «tengo…») sin preguntar nada no se contesta aparte.
+
 Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-dic11.test.mjs`, que falla sin los arreglos y comprueba que los casos vecinos no cambian; servidor 980 de 980. Rama `fix/respuestas-flojas-flujo`, **sin publicar**.

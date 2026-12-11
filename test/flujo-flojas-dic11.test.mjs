@@ -54,6 +54,11 @@ test('cuatro respuestas flojas del flujo de GlobalVet', async t => {
   );
   knowledge('requirements', '¿Hay requisitos, tareas o examen?', 'No hay requisitos previos ni examen.');
   knowledge(
+    'general',
+    '¿Hay descuento para estudiantes?',
+    'Sí, tenemos precio especial para estudiantes con tu credencial vigente.',
+  );
+  knowledge(
     'payment',
     '¿Hay descuento si nos inscribimos varias personas?',
     'Sí: si se inscriben 3 o más personas juntas, cada una tiene 10 % de descuento.',
@@ -108,6 +113,13 @@ test('cuatro respuestas flojas del flujo de GlobalVet', async t => {
   assert.doesNotMatch(peru.reply, /OXXO/, peru.reply);
   const home = await sim('¿Cómo puedo pagar?');
   assert.match(home.reply, /OXXO/, 'en México la respuesta general sigue igual');
+
+  // ---- «soy estudiante, ¿tienen descuento?»: la tarifa de estudiante, sin pegarle otra respuesta por «soy estudiante»
+  const student = await sim('soy estudiante, tienen descuento?');
+  assert.match(student.reply, /credencial/, student.reason);
+  assert.doesNotMatch(student.reply, /veterinarios, estudiantes y técnicos/, student.reply);
+  const both = await sim('soy estudiante, puedo tomarlo si no soy veterinaria?');
+  assert.match(both.reply, /veterinarios, estudiantes y técnicos/, 'una pregunta de verdad sí se contesta');
 
   // ---- la hora en su país se dice una vez por conversación, no en cada respuesta
   const cookie = (
