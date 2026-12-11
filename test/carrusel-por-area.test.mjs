@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { hmacHex } from '../server/connectors.mjs';
 import { pickArea } from '../server/lib/course-areas.mjs';
+import { areaDescription, areaEmoji, areaMenuRows, areaTitle } from '../public/kit/shared/area-menu.js';
 import { assertSchemaCurrent } from './helpers/schema.mjs';
 
 // Menú por áreas y carrusel (docs/PLAN_CARRUSEL_POR_AREA.md): en un número que atiende toda la marca, con áreas de cursos,
@@ -17,6 +18,32 @@ import { assertSchemaCurrent } from './helpers/schema.mjs';
 const TOKEN = 'EAAprueba0000000000000000000000token',
   SECRET = 'app-secret-prueba',
   NUMBER = '109000000000001';
+
+test('lista de áreas: emoji por nombre, descripción en 72 letras y sin emojis si la marca no los usa', () => {
+  assert.equal(areaEmoji('Mascotas'), '🐶');
+  assert.equal(areaEmoji('Bovinos y granja'), '🐄');
+  assert.equal(areaEmoji('Reptiles y exóticos'), '🦎');
+  assert.equal(areaEmoji('Laboratorio'), '🧪');
+  assert.equal(areaEmoji('Otros cursos'), '📚');
+  assert.equal(areaEmoji('Cosas raras'), '🎓');
+  // si con el emoji no cabe en 24 letras, va sin él
+  assert.equal(areaTitle('Abcdefghijklmnopqrstuvwx'), 'Abcdefghijklmnopqrstuvwx');
+  assert.equal(areaTitle('Mascotas', false), 'Mascotas');
+  const long = Array.from({ length: 8 }, (_, i) => 'Curso número ' + (i + 1) + ' con nombre larguísimo');
+  const d = areaDescription(long);
+  assert.ok(d.length <= 72, d);
+  assert.match(d, /^8 cursos · Curso número 1, .* y más$/);
+  assert.equal(
+    areaDescription(['Estrés en reptiles', 'Medicina clínica en exóticos']),
+    '2 cursos · Estrés, Medicina clínica',
+  );
+  const off = areaMenuRows([{ name: 'Mascotas', titles: ['A'] }], 1, { emojis: false });
+  assert.deepEqual(
+    off.rows.map(r => r.title),
+    ['Mascotas', 'Ver todos'],
+  );
+  assert.equal(off.header, '');
+});
 
 test('elegir el área: por renglón tocado, número, nombre o «ver todos»', () => {
   const groups = [
@@ -361,14 +388,15 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   const menu = out.at(-1).body.interactive;
   assert.equal(menu.type, 'list');
   assert.deepEqual(
-    menu.action.sections[0].rows.map(r => [r.id, r.title]),
+    menu.action.sections[0].rows.map(r => [r.id, r.title, r.description]),
     [
-      ['area:1', 'Laboratorio'],
-      ['area:2', 'Aves y granja'],
-      ['area:3', 'Mascotas'],
-      ['area:all', 'Ver todos'],
+      ['area:1', '🧪 Laboratorio', '2 cursos · Citología veterinaria, Laboratorio clínico veterinario'],
+      ['area:2', '🐔 Aves y granja', '1 curso · Plan sanitario'],
+      ['area:3', '🐶 Mascotas', '1 curso · Nutrición'],
+      ['area:all', '📋 Ver todos', 'Los 4 cursos de GlobalVet'],
     ],
   );
+  assert.deepEqual(menu.header, { type: 'text', text: 'Cursos de GlobalVet' });
   assert.doesNotMatch(menu.body.text, /1\. /, 'la lista de WhatsApp no repite las opciones numeradas');
 
   // 2) toca «Laboratorio»: carrusel con un flyer por curso y «Ver curso»

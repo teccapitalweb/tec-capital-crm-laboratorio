@@ -9,6 +9,7 @@
 import { attrs, html, render, when } from '../../kit/html.js';
 import { isAbort, isStale, mutation } from '../../kit/api.js';
 import { empty, failure, loading } from '../../kit/components/feedback.js';
+import { areaMenuRows } from '../../kit/shared/area-menu.js';
 
 const OTROS = 'Otros cursos';
 
@@ -80,6 +81,14 @@ export default {
       const off = attrs({ disabled: !puede });
       const m = b ? menu(b) : null;
       const total = b ? b.courses.filter(k => k.offered).length : 0;
+      // los mismos renglones que manda el asistente (emoji, cursos que caben en la descripción y encabezado)
+      const lista = m?.grupos
+        ? areaMenuRows(
+            m.grupos.map(g => ({ name: g.name, titles: g.courses.map(k => k.title) })),
+            total,
+            { emojis: b.emojis !== false, brandName: b.brandName },
+          )
+        : { rows: [], header: '' };
       const nombres = b
         ? [...new Set([...b.names, ...b.courses.map(k => valor(b, k)).filter(Boolean)])].sort((x, y) =>
             x.localeCompare(y, 'es'),
@@ -146,10 +155,11 @@ export default {
                   ${when(
                     m.grupos,
                     () => html`
-                      <div class="ar-bubble"><b>¿Qué área te interesa?</b>
+                      <div class="ar-bubble">
+                        ${when(lista.header, () => html`<b class="ar-header">${lista.header}</b>`)}
+                        <span>¿Qué área te interesa?</span>
                         <ol class="ar-areas">
-                          ${m.grupos.map(g => html`<li><span>${g.name}</span><small>${g.courses.length === 1 ? '1 curso' : g.courses.length + ' cursos'}</small></li>`)}
-                          <li><span>Ver todos</span><small>${'Los ' + total + ' cursos'}</small></li>
+                          ${lista.rows.map(r => html`<li><span>${r.title}</span><small>${r.description}</small></li>`)}
                         </ol>
                       </div>
                       <p class="k-hint">Al tocar un área:</p>

@@ -98,15 +98,22 @@
   padding: 0;
   list-style: none;
 }
+.ar-header {
+  font-weight: 700;
+}
+/* como en WhatsApp: el título del renglón y debajo su descripción */
 .ar-areas li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
+  display: grid;
+  gap: 2px;
   padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
+.ar-areas span {
+  font-weight: 600;
+}
 .ar-areas small {
   color: var(--text-2);
+  font-size: var(--font-sm);
 }
 .ar-outcomes {
   display: grid;

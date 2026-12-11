@@ -69,6 +69,10 @@ export default {
         courses,
         names: [...new Set(areas.values())].sort((a, b) => a.localeCompare(b, 'es')),
         multi,
+        // los emojis de la marca (Operación → Seguimientos): sin ellos, la lista de áreas va sin emoji
+        emojis: Boolean(
+          (db.prepare('SELECT emojis FROM reply_settings WHERE brand_id=?').get(brand.id) || { emojis: 1 }).emojis,
+        ),
         menu: groups
           ? groups.map(g => ({
               name: g.name,

@@ -1585,6 +1585,7 @@ export function createReplies({
             groups,
             copy.areaQuestion(ctx.brand.name, { again: asked > 0, ctx }),
             routed.list.length,
+            { emojis: ctx.style?.emojis !== false, brandName: ctx.brand.name },
           );
           out.reason =
             'El número atiende toda la marca y todavía no se sabe el curso: se le pregunta primero el área (' +

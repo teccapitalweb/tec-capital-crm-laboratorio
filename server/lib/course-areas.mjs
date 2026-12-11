@@ -5,6 +5,7 @@
 // también funciona, y en el laboratorio (que no muestra listas ni carruseles) se lee igual.
 //
 // Sólo lee. El área de cada curso la elige una persona (Catálogo → Áreas de cursos); sin áreas no cambia nada.
+import { areaMenuRows } from '../../public/kit/shared/area-menu.js';
 import { normalize } from '../ai-provider.mjs';
 import { chosenIndex } from '../course-match.mjs';
 import { isRealBrand } from './real-mode.mjs';
@@ -182,22 +183,13 @@ export function areaInteractive(db, catalogue, brandId, group, { body, listBody,
 
 // La lista de áreas para tocar (columna messages.interactive): un renglón por área con cuántos cursos tiene y, al
 // final, «Ver todos».
-export function areaMenuInteractive(groups, body, total) {
-  return {
-    type: 'list',
-    body,
-    button: 'Ver áreas',
-    sections: [
-      {
-        rows: [
-          ...groups.map((g, i) => ({
-            id: 'area:' + (i + 1),
-            title: g.name,
-            description: g.courses.length === 1 ? '1 curso' : g.courses.length + ' cursos',
-          })),
-          { id: 'area:all', title: 'Ver todos', description: 'Los ' + total + ' cursos' },
-        ],
-      },
-    ],
-  };
+export function areaMenuInteractive(groups, body, total, { emojis = true, brandName = '' } = {}) {
+  // Los renglones (emoji, descripción con los cursos que caben) y el encabezado salen del mismo módulo que usa la
+  // vista previa de la pantalla.
+  const { rows, header } = areaMenuRows(
+    groups.map(g => ({ name: g.name, titles: g.courses.map(k => k.title) })),
+    total,
+    { emojis, brandName },
+  );
+  return { type: 'list', ...(header ? { header } : {}), body, button: 'Ver áreas', sections: [{ rows }] };
 }
