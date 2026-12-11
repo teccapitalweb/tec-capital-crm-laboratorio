@@ -401,6 +401,15 @@ test('menú por áreas: lista de áreas, carrusel con los flyers, «Ver curso» 
   assert.match(c.log.reason, /^Eligió el curso «Laboratorio clínico veterinario»/);
   assert.match(c.text, /laboratorio clínico veterinario/i);
   assert.match(c.text, /(• |📅 )Inicio: /);
+  // volver a tocar el área en la lista de áreas anterior (ya no es el último mensaje) vuelve a dar su carrusel, no
+  // una búsqueda por la palabra del área (lo que pasó en WhatsApp real el 10 dic 2026)
+  const again = await say(wa, 'Laboratorio', { tap: { kind: 'list_reply', id: 'area:1' } });
+  assert.match(again.log.reason, /^Eligió el área «Laboratorio»/);
+  assert.equal(out.at(-1).body.interactive.type, 'carousel');
+  assert.equal(out.at(-1).body.interactive.action.cards.length, 2);
+  // escribir el nombre del área sin la lista a la vista no se toma como elegir área
+  const typed = await say(wa, 'Laboratorio');
+  assert.doesNotMatch(typed.log.reason || '', /^Eligió el área/);
 
   // 4) un área de un solo curso lo elige directo; escribir el nombre también sirve
   const wb = '5215522220002';

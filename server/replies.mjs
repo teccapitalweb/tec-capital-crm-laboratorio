@@ -22,6 +22,7 @@ import { fixTypos } from './lib/typos.mjs';
 import { conversationFollowup, followupQuestions, recordingTermEntry } from './lib/conversation-followup.mjs';
 import { endsAsking, membershipMentioned, membershipMoment, membershipOf, membershipReady } from './lib/membership.mjs';
 import {
+  AREA_ID,
   COURSE_ID,
   areaGroups,
   areaInteractive,
@@ -673,6 +674,16 @@ export function createReplies({
       offer: Boolean(r && r.sources.includes('"kind":"offer_human"')),
     };
   };
+  // Las áreas de la última lista «¿Qué área te interesa?» de esta atención, aunque después hayan llegado otros mensajes:
+  // en WhatsApp la persona puede volver a tocar un renglón de una lista anterior (docs/PLAN_CARRUSEL_POR_AREA.md).
+  const lastAreaMenu = (conversationId, cycleId = null) => {
+    const r = db
+      .prepare(
+        "SELECT sources FROM reply_log WHERE conversation_id=? AND intent='choose_area' AND action IN ('replied','suggested') AND created_at>=COALESCE((SELECT opened_at FROM conversation_cycles WHERE id=?),0) ORDER BY created_at DESC,rowid DESC LIMIT 1",
+      )
+      .get(conversationId, cycleId);
+    return r ? JSON.parse(r.sources || '[]').find(s => s.type === 'area_choices')?.names || null : null;
+  };
   // Sólo mensajes anteriores del mismo curso y ciclo para recomendar desde lo que contó el alumno.
   const saidBefore = (c, trigger, changed) =>
     priorTurns(db, c, trigger, { changed })
@@ -734,8 +745,11 @@ export function createReplies({
     // Contesta «¿Qué área te interesa?»: un área de varios cursos se le muestra (carrusel o lista); la de un solo curso
     // lo elige; «Ver todos» pide la lista completa.
     let areaHit = null;
-    if (shown?.areas && !tappedCourse) {
-      const picked = pickArea(areaGroups(db, list, c.brand_id), shown.areas, trigger.text, tapped);
+    // Un renglón tocado de una lista de áreas anterior también cuenta (sólo el toque, no el texto escrito).
+    const areaMenu =
+      shown?.areas || (!tappedCourse && AREA_ID.test(tapped || '') ? lastAreaMenu(c.id, c.cycle_id) : null);
+    if (areaMenu && !tappedCourse) {
+      const picked = pickArea(areaGroups(db, list, c.brand_id), areaMenu, shown?.areas ? trigger.text : '', tapped);
       if (picked === 'all') return { ...base, ask: true, all: true };
       if (picked?.courses.length > 1) return { ...base, ask: true, narrow: picked.courses, area: picked.name };
       if (picked) {

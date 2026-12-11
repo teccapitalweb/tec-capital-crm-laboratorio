@@ -17,7 +17,8 @@ En la prueba con teléfonos propios del 10 dic 2026, el «Hola» al número de G
    «Ver todos» manda la lista completa de siempre, sin volver a saludar.
 4. **«Ver curso»** (o el renglón de un curso) elige ese curso y llega su ficha de siempre (con su flyer, una vez por curso y atención). El botón lleva el id `course:<id>`; el CRM no lo confunde con «ver cursos».
 5. **Plan B.** Si Meta rechaza el carrusel (o no acepta subir una de sus imágenes), sale una vez la lista de esos cursos para tocar. Un fallo de red se reintenta como cualquier mensaje.
-6. **Si no entiende** la respuesta al menú de áreas, vuelve a preguntar el área; a la segunda pasa a una persona, como con la lista de cursos. Mostrar los cursos del área cuenta como avance (la cuenta empieza de nuevo).
+6. **Volver a tocar un área de una lista anterior** (aunque ya hayan llegado otros mensajes) también vale: se toma la última lista de áreas de esa atención. Sólo cuenta el toque; escribir el nombre del área sin la lista a la vista se lee como siempre. Lo encontró el dueño en WhatsApp real el 10 dic 2026.
+7. **Si no entiende** la respuesta al menú de áreas, vuelve a preguntar el área; a la segunda pasa a una persona, como con la lista de cursos. Mostrar los cursos del área cuenta como avance (la cuenta empieza de nuevo).
 
 Sin áreas, o en el laboratorio (sin número real), **nada cambia**: el saludo sigue siendo la lista de todos los cursos.
 
