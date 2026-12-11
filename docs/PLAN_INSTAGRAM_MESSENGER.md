@@ -50,7 +50,7 @@ Sin cambios: el asistente, el conocimiento, el catálogo, «Qué toca ahora», l
 
 ## Paso 1 construido con un Meta de mentira (11 dic 2026)
 
-En la rama `feat/instagram-messenger`, **sin publicar** (el dueño dijo «Sí, empieza»). Nada habla con Meta de verdad
+**Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `b927245`, esquema `41+59.ec7ea84d`; Railway en SUCCESS, la migración aplicada, `/api/health` ok, `/api/social` 401 y el paquete servido trae el bloque). Antes se construyó en la rama `feat/instagram-messenger` (el dueño dijo «Sí, empieza»). Nada habla con Meta de verdad
 todavía y nada cambia para WhatsApp.
 
 - **Migración con nombre `social/0001-accounts`** (después de `lifecycle/0001`): tabla `social_accounts` (la página de
