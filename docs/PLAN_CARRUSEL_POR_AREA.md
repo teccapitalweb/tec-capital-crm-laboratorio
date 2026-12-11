@@ -1,6 +1,6 @@
 # Menú por áreas y carrusel de cursos
 
-**Estado:** **publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `32b6645`; Railway en SUCCESS, migración aplicada, `/api/health` ok con el esquema `41+56.08ee2cab`). Migración con nombre `course-areas/0001-areas` (aditiva: tabla `course_areas`). El mismo día se pusieron las áreas de GlobalVet (Mascotas 8, Bovinos y granja 4, Reptiles y exóticos 3, Laboratorio 3; «Laboratorio y diagnóstico» no cabía en 24 letras) y se probó en WhatsApp real: lista de áreas, lista de cursos del área y ficha al tocar el curso, entregadas y leídas. **El carrusel todavía no se ha visto contra Meta**: 17 de los 18 cursos no tienen flyer aprobado. Probado con un Meta de mentira; **sin probar contra Meta de verdad** (el carrusel interactivo es nuevo para el CRM).
+**Estado:** **publicado en `main` el 10 dic 2026** con el «Sí, publícalo» del dueño (commit `32b6645`; Railway en SUCCESS, migración aplicada, `/api/health` ok con el esquema `41+56.08ee2cab`). Migración con nombre `course-areas/0001-areas` (aditiva: tabla `course_areas`). El mismo día se pusieron las áreas de GlobalVet (Mascotas 8, Bovinos y granja 4, Reptiles y exóticos 3, Laboratorio 3; «Laboratorio y diagnóstico» no cabía en 24 letras) y se probó en WhatsApp real: lista de áreas, lista de cursos del área y ficha al tocar el curso, entregadas y leídas. Después, con los dos flyers de reptiles reaprobados, **el carrusel de «Reptiles y exóticos» llegó en WhatsApp real** (Meta lo aceptó, entregado y leído). El arreglo del punto 6 se publicó el mismo día (commit `0151a1a`). Probado con un Meta de mentira; **sin probar contra Meta de verdad** (el carrusel interactivo es nuevo para el CRM).
 
 ## Por qué
 
@@ -33,7 +33,7 @@ Sin áreas, o en el laboratorio (sin número real), **nada cambia**: el saludo s
 
 ## Límites conocidos
 
-- **Sin probar contra Meta de verdad.** La forma del carrusel sale de la documentación de Meta (mensajes interactivos de carrusel de medios); lo que llega cuando la persona toca «Ver curso» se supuso igual a un botón de respuesta (`button_reply` con el id). Si Meta lo rechaza, el plan B manda la lista.
+- El carrusel ya se vio en WhatsApp real (10 dic 2026). Falta comprobar en un caso real el toque de «Ver curso» de una tarjeta (`button_reply` con el id); si Meta rechaza el carrusel, el plan B manda la lista.
 - El paso «¿Qué curso te interesa?» de los **recorridos** todavía pregunta con la lista de todos los cursos; sólo el saludo del asistente usa las áreas.
 - El conector todavía no lee ni asigna áreas: se eligen en la pantalla.
 - El orden de las áreas es por número de cursos (y después por nombre); no se elige a mano.
