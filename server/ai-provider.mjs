@@ -98,8 +98,13 @@ export function similarity(question, entry) {
   if (!q.size) return 0;
   const bag = new Set([entry.question, ...(entry.variants || []), entry.topic || ''].flatMap(tokens).map(stem));
   // Un trozo muy corto no cuenta como coincidencia por prefijo («entiendo» → «ent» no es «entregan»).
+  // «veterinaria» y «veterinario» son la misma palabra: con cinco letras o más, se compara sin la -a/-o final.
+  const plain = w => (w.length >= 5 ? w.replace(/[ao]$/, '') : w);
+  const plainBag = new Set([...bag].map(plain));
   const hit = t =>
-    bag.has(t) || (t.length >= 4 && [...bag].some(b => b.length >= 5 && (b.startsWith(t) || t.startsWith(b))));
+    bag.has(t) ||
+    plainBag.has(plain(t)) ||
+    (t.length >= 4 && [...bag].some(b => b.length >= 5 && (b.startsWith(t) || t.startsWith(b))));
   let strong = 0,
     weak = 0;
   for (const [t, isWeak] of q)

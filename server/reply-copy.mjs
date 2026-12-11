@@ -1121,8 +1121,10 @@ export const notifyNext = (ctx, name) =>
 // «No tengo tiempo»: lo que el conocimiento aprobado dice de la grabación, el calendario real (inicio, fin y sesiones) para que
 // lo mida, y cómo preguntar por otra fecha.
 export const timeObjection = (ctx, recording = '', sessions = 0) =>
-  'Te entiendo.' +
-  (recording ? '\n\n' + recording : '') +
+  // la respuesta aprobada ya empieza con «Te entiendo»: no se dice dos veces
+  (/^te entiendo\b/i.test(recording.trim())
+    ? recording.trim()
+    : 'Te entiendo.' + (recording ? '\n\n' + recording : '')) +
   (startText(ctx.edition) ? '\n\nPara que lo midas, así va el calendario:\n' + durationBody(ctx, sessions) : '') +
   // sin anunciar a una persona: el aviso al vendedor va por dentro (docs/PLAN_IA_SIEMPRE_VENDE.md)
   '\n\nSi estas fechas no te acomodan, dime y te aviso cuando abramos la siguiente apertura de ' +

@@ -97,7 +97,7 @@ const INVOICE = /\b(factura|facturas|facturan|facturar|facturacion|cfdi|rfc|iva|
 const INSTALLMENTS =
   /\b(meses sin intereses|a meses|msi|parcialidades|parcialidad|mensualidades|abonos?|en (dos|2|tres|3|cuatro|4) (partes|pagos|exhibiciones)|pagos? (parciales|diferidos)|(pagar|pago|pagarlo|dar|doy|deposito|depositar|transferir) (en partes|una parte|la mitad|mitad)|la otra mitad|mitad y mitad|en partes|anticipo|apartar con)\b/;
 export const GROUP =
-  /\b((dos|2|tres|3|cuatro|4|cinco|5|varias|varios) (personas|lugares|inscripciones|alumnos|companeros|companeras)|(los|las|el de|la de) (dos|2|tres|3) (personas|lugares)?|somos (dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|para (mi|un|una) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo)|tambien a mi|(otra|otras) personas?|en un solo deposito|por (los|las) (dos|tres|2|3)|(mi|una|un) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo|prima|primo|mama|papa) (tambien )?(quiere|se quiere|desea|va a|quisiera))\b/;
+  /\b((dos|2|tres|3|cuatro|4|cinco|5|varias|varios) (personas|lugares|inscripciones|alumnos|alumnas|companeros|companeras|amigas|amigos|colegas)|(los|las|el de|la de) (dos|2|tres|3) (personas|lugares)?|somos (dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|para (mi|un|una) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo)|tambien a mi|(otra|otras) personas?|en un solo deposito|por (los|las) (dos|tres|2|3)|(mi|una|un) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo|prima|primo|mama|papa) (tambien )?(quiere|se quiere|desea|va a|quisiera))\b/;
 const ACCOUNT =
   /\b(numero de cuenta|cuenta (bancaria|para (depositar|transferir|pagar))|clabe|a nombre de quien|datos (bancarios|de (la )?cuenta|para (pagar|depositar|transferir))|a que cuenta)\b/;
 // status · paid · later · invoice · installments · group · account · methods (la pregunta general de siempre)
@@ -291,7 +291,7 @@ export const isAccess = t => ACCESS_NOUN.test(t) && ACCESS_ASK.test(t) && !PROSP
 
 // ---- Fechas que no son «¿cuándo empieza?»: hasta cuándo se puede inscribir, otra fecha y «avísame de la siguiente».
 export const DEADLINE =
-  /\b(hasta (que|cuando)|aun (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia alcanzo|aun alcanzo|alcanzo a (entrar|inscribirme|registrarme)|ultimo dia|fecha limite|cuando cierran|cierran (las )?inscripciones)\b/;
+  /\b(hasta (que|cuando)|aun (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia (me )?puedo (inscribir|registrar|entrar|apuntar)|todavia alcanzo|aun alcanzo|(?<!\bno )alcanzo a (entrar|inscribirme|registrarme)|ultimo dia|fecha limite|cuando cierran|cierran (las )?inscripciones)\b/;
 export const NEXT =
   /\b(otra fecha|otras fechas|siguiente (fecha|apertura|edicion|generacion|grupo)|proxima (fecha|apertura|edicion|generacion)|vuelv\w* a (abrir|dar|impartir)|lo (vuelven|van) a (abrir|dar)|habra otr[oa]|otra generacion|otro grupo|de la siguiente|(hay|habra|abren|tienen|tendran|van a abrir) (otr[oa]|uno|una)( fecha| curso| grupo)? (para|en|el|la) (el |la )?(proximo|proxima|siguiente|otro|otra) (mes|semana|ano|quincena)|(proximo|siguiente) mes (hay|habra|abren|tienen|lo dan|va a haber)|(para )?cuando (hay|habra|abren|van a abrir|tienen|sale|seria) (otr[oa]|el siguiente|la siguiente|uno nuevo|una nueva)|cuando (es|seria|sera|abren|empieza|inicia) (el|la) (siguiente|proxim[oa])(?= *$| (curso|grupo|fecha|generacion|edicion|apertura)\b)|(hay|habra|tienen|abren|van a abrir|habra algun[oa]?) (otr[oa] |uno |una |algun[oa]? )?(en|para) (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre))\b/;
 // Lo que pasa DESPUÉS de pagar, preguntado antes de pagar: «cuando pague, ¿me mandan los accesos?», «si me inscribo hoy,
@@ -329,7 +329,7 @@ export const installments = entries =>
 
 // ---- Objeción de tiempo («no tengo tiempo», «salgo a las 8», «estoy de guardia»): no es una pregunta de fechas.
 export const TIME_OBJECTION =
-  /\b(no tengo tiempo|no me da tiempo|no llego|no alcanzo a (llegar|conectarme)|salgo (de \w+ )?(a las|tarde)|estoy de guardia|tengo guardia|trabajo (en )?ese horario|se me (cruza|empalma)|no puedo (en|a) es[ea] hora(rio)?|(en|a) es[ea] hora(rio)? no puedo|esas fechas no)\b/;
+  /\b(no tengo tiempo|no me da tiempo|no llego|no alcanzo a (llegar|conectarme|entrar)|salgo (de \w+ )?(a las|tarde)|trabajo (en |por )?(las |la )?(tardes?|noches?)|estoy de guardia|tengo guardia|trabajo (en )?ese horario|se me (cruza|empalma)|no puedo (en|a) es[ea] hora(rio)?|(en|a) es[ea] hora(rio)? no puedo|esas fechas no)\b/;
 
 // ---- Recomendar un curso sin IA, SÓLO con el catálogo de la marca (títulos y temarios) y palabras completas: nada de
 // vocabulario de un ramo escrito en el código (hay marcas de veterinaria, odontología, dermocosmética…).

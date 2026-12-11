@@ -1294,13 +1294,16 @@ export function createReplies({
     const askDiscount = 'Déjame confirmar si aplica una tarifa especial en este curso y te escribo por aquí.';
     // «¿Tienen descuento por grupo?», «somos 3, ¿nos hacen descuento?»: la respuesta aprobada de descuento para varias
     // personas, si la marca la tiene; si no, lo confirma una persona como siempre.
-    const groupDiscount = () =>
-      bestMatch(
-        trigger.text,
-        kb.filter(k => sales.ANSWERS.group.test(normalize(k.answer)) && /\bdescuentos?\b/.test(normalize(k.answer))),
-        0.3,
-      )?.entry || null;
+    // Quien llega aquí ya habla de varias personas: si la marca tiene UNA sola respuesta de descuento por grupo, es ésa
+    // aunque la pregunta no comparta palabras con ella («¿y si somos 3 amigas?»).
+    const groupDiscount = () => {
+      const pool = kb.filter(
+        k => sales.ANSWERS.group.test(normalize(k.answer)) && /\bdescuentos?\b/.test(normalize(k.answer)),
+      );
+      return bestMatch(trigger.text, pool, 0.3)?.entry || (pool.length === 1 ? pool[0] : null);
+    };
     let answeredGroup = false;
+    let groupHit = null;
     const fromGroupDiscount = entry => {
       answeredGroup = true;
       out.reply = entry.answer;
@@ -1955,6 +1958,12 @@ export function createReplies({
         out.task = { kind: 'group' };
         out.reason = 'Quiere inscribir o pagar por varias personas: aviso por dentro al equipo para armar sus lugares.';
       }
+    } else if (intent === 'unknown' && !paidClaim && sales.GROUP.test(said) && (groupHit = groupDiscount())) {
+      // «¿Y si somos 3 amigas?» sin decir «descuento»: la marca tiene aprobado el descuento por grupo y se dice tal cual
+      // (antes nadie lo reconocía y se lo pasaba a la IA).
+      out.sources.push(catalogueSource);
+      out.stage = 'interesado';
+      fromGroupDiscount(groupHit);
     } else if (intent === 'enroll' && sales.OTHER_COURSE.test(said)) {
       // «Quiero inscribirme a otro curso también»: no es este curso; los cursos de la marca y una persona para inscribirse.
       out.intent = 'courses';
@@ -2211,7 +2220,20 @@ export function createReplies({
               : ': se le manda la imagen «Datos de pago» de la marca.');
         }
       } else {
-        if (!fromKnowledge(0.6)) {
+        // «¿Puedo pagar con tarjeta desde Perú?»: si la marca aprobó cómo se paga desde fuera de México, eso contesta
+        // (antes salía la respuesta general, con OXXO, que no existe fuera de México).
+        const abroadPay =
+          countryOf(trigger.text) && kb.find(k => /\bfuera de mexico\b/.test(normalize(k.answer).toLowerCase()));
+        if (abroadPay) {
+          out.reply = abroadPay.answer;
+          out.sources.push({
+            type: 'knowledge',
+            id: abroadPay.id,
+            revision: abroadPay.revision,
+            question: abroadPay.question,
+          });
+          out.reason = 'Pregunta cómo pagar desde otro país: conocimiento aprobado «' + abroadPay.question + '».';
+        } else if (!fromKnowledge(0.6)) {
           if (opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled)
             out.reply = copy.paymentMethods(ctx);
           else {
@@ -2392,7 +2414,9 @@ export function createReplies({
           '» y, debajo, el calendario de la apertura de esta conversación (inicio, fin y sesiones del catálogo).'
         : 'Duración con el calendario de la apertura de esta conversación (inicio, fin y sesiones del catálogo).';
     } else if (intent === 'objection' && sales.TIME_OBJECTION.test(said)) {
-      const rec = kb.find(k => k.topic === 'recording');
+      // la respuesta aprobada sobre grabaciones que más se parece a lo que dijo («salgo tarde del trabajo» antes que la general)
+      const recorded = kb.filter(k => k.topic === 'recording' || /\bgrabad/.test(normalize(k.answer)));
+      const rec = bestMatch(trigger.text, recorded, 0.3)?.entry || kb.find(k => k.topic === 'recording');
       out.hot = 'time';
       out.reply = copy.timeObjection({ ...ctx, alerted: hotWill() }, rec?.answer || '', sessions);
       out.sources.push(catalogueSource);
@@ -2744,7 +2768,13 @@ export function createReplies({
       !out.order &&
       !out.miss &&
       !out.interactive &&
-      !normalize(out.reply).includes(normalize(country[0]))
+      !normalize(out.reply).includes(normalize(country[0])) &&
+      // ya se le dijo la hora en su país en esta conversación: no se repite en cada respuesta
+      !db
+        .prepare(
+          "SELECT 1 FROM messages WHERE conversation_id=? AND sender_kind!='customer' AND instr(text,?)>0 LIMIT 1",
+        )
+        .get(c.id, '(hora de ' + country[0] + ')')
     ) {
       out.reply = beforeClose(out.reply, copy.abroad(ctx, country));
       out.reason +=
