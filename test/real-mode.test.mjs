@@ -199,6 +199,7 @@ const TEXTS = {
   certificateIncluded: () => copy.certificateIncluded(ctx, 'Incluye las sesiones y el certificado.'),
   enrolledSchedule: () => copy.enrolledSchedule(ctx) + copy.enrolledSchedule(ctx, { enrolled: true }),
   enrolledNext: () => copy.enrolledNext(ctx, { greet: true }) + copy.enrolledNext(ctx, { enrolled: true }),
+  totalHours: () => copy.totalHours({ ...ctx, sessions: [{ duration_min: 120 }, { duration_min: 120 }] }),
   groupSize: () => copy.groupSize({ ...ctx, edition: { ...ctx.edition, capacity: 30 } }),
   durationExtra: () => copy.durationExtra({ ...ctx, edition: { ...ctx.edition, ends_at: Date.UTC(2026, 11, 5) } }, 4),
   durationBody: () => copy.durationBody(ctx, 3),

@@ -2386,8 +2386,27 @@ export function createReplies({
       } else {
         // «¿Puedo pagar con tarjeta desde Perú?»: si la marca aprobó cómo se paga desde fuera de México, eso contesta
         // (antes salía la respuesta general, con OXXO, que no existe fuera de México).
+        // «¿Puedo pagar en dólares?» también es pagar desde fuera (prueba de GlobalVet del 11 dic 2026).
         const abroadPay =
-          countryOf(trigger.text) && kb.find(k => /\bfuera de mexico\b/.test(normalize(k.answer).toLowerCase()));
+          (countryOf(trigger.text) ||
+            /\b(dolares|dolar|usd|euros?|otra moneda|mi moneda|moneda extranjera)\b/.test(said)) &&
+          kb.find(k => /\bfuera de mexico\b/.test(normalize(k.answer).toLowerCase()));
+        // «¿Cómo pago?», «¿cuáles son las formas de pago?»: la respuesta aprobada de cómo pagar (las formas), no la de pagos en
+        // partes ni la de cuánto tardan en validar, que también hablan de pago (prueba de GlobalVet del 11 dic 2026).
+        const methodsHit =
+          !abroadPay &&
+          /\b(como (le )?(pago|pagar|pagaria|se paga|puedo pagar|realizo el pago|hago el pago|hago para pagar|hago el deposito)|formas? de pago|metodos? de pago|opciones de pago|medios de pago|donde (pago|puedo pagar))\b/.test(
+            said,
+          )
+            ? kb.find(k => k.topic === 'payment' && /\bcomo (puedo |se )?pag\w*\b/.test(normalize(k.question))) ||
+              kb.find(
+                k =>
+                  k.topic === 'payment' &&
+                  /\b(deposito|transferencia)\b/.test(normalize(k.answer)) &&
+                  /\b(oxxo|paypal|tarjeta)\b/.test(normalize(k.answer)),
+              ) ||
+              null
+            : null;
         if (abroadPay) {
           out.reply = abroadPay.answer;
           out.sources.push({
@@ -2397,6 +2416,15 @@ export function createReplies({
             question: abroadPay.question,
           });
           out.reason = 'Pregunta cómo pagar desde otro país: conocimiento aprobado «' + abroadPay.question + '».';
+        } else if (methodsHit) {
+          out.reply = copy.withoutAdvisorOffer(methodsHit.answer);
+          out.sources.push({
+            type: 'knowledge',
+            id: methodsHit.id,
+            revision: methodsHit.revision,
+            question: methodsHit.question,
+          });
+          out.reason = 'Pregunta cómo pagar: conocimiento aprobado «' + methodsHit.question + '».';
         } else if (!fromKnowledge(0.6)) {
           if (opts.simulateAutomaticPayments || payments?.settings(c.brand_id).enabled)
             out.reply = copy.paymentMethods(ctx);
@@ -2585,7 +2613,12 @@ export function createReplies({
         ),
         facts = sales.durationFacts(own?.entry);
       out.prepared = catalogue.prepare(c, { kind: 'schedule', flyer: withFlyer() });
-      out.reply = (facts ? facts + '\n\n' : '') + copy.duration(ctx, sessions);
+      // «¿Cuántas horas dura en total?»: la suma de las sesiones del horario, si todas tienen su duración
+      const total =
+        /\b(cuantas horas|horas en total|total de horas|en total cuantas|dura en total|son en total)\b/.test(said)
+          ? copy.totalHours(ctx)
+          : '';
+      out.reply = (total ? total + '\n\n' : facts ? facts + '\n\n' : '') + copy.duration(ctx, sessions);
       out.sources.push(catalogueSource);
       withSteps('Precio', 'Temario');
       if (facts)

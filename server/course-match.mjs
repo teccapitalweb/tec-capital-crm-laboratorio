@@ -56,6 +56,9 @@ const CUE =
 const COURSE_CUE =
   /\b((curso|cursos|diplomado|diplomados|taller|talleres|seminario) (de|del|sobre|en)|(el|la|los|las) de|el otro|la otra|cambia(r|me)? (a|al|de)|mejor (el|la) de)\b/;
 
+const AUDIENCE =
+  /\b((es|son|esta|sirve|aplica) (solo |solamente |nada mas |unicamente )?(para|a) (medicos|veterinari\w*|mvz|estudiantes?|tecnicos?|auxiliares|profesionales|quien|quienes|cualquiera|principiantes|personas)|para quien(es)? (es|son|esta)|dirigido (a|para))\b/;
+
 // Sólo interpretamos abreviaturas en la lista disponible de la propia marca.
 export function courseMentions(list, text) {
   let plain = normalize(text).replace(/\s+/g, ' ').trim();
@@ -179,6 +182,9 @@ export function candidates(list, text, { strict = false, max = 6 } = {}) {
     said = new Set(words(text));
   if (!said.size || list.length < 2) return [];
   if (strict && !(strict === 'course' ? COURSE_CUE : CUE).test(plain)) return [];
+  // «¿Es para médicos veterinarios o también estudiantes?» pregunta para quién es el curso, no pide otro curso: «veterinarios»
+  // coincide con varios títulos, pero no es un tema (prueba de GlobalVet del 11 dic 2026, salía la lista de 4 cursos).
+  if (AUDIENCE.test(plain)) return [];
   const scored = list.map(k => ({ k, n: words(k.title).filter(w => said.has(w)).length })).filter(x => x.n > 0),
     top = Math.max(0, ...scored.map(x => x.n)),
     some = scored.filter(x => x.n === top).map(x => x.k);

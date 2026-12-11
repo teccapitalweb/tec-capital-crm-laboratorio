@@ -259,6 +259,25 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la séptima ronda (11 dic 2026)
+
+De la séptima ronda de pruebas en el simulador de producción de GlobalVet:
+
+- «¿Es para médicos veterinarios o también estudiantes?» recibía «Tenemos 4 cursos de ese tema, ¿cuál te interesa?»
+  («veterinarios» coincide con varios títulos). Preguntar para quién es el curso ya no ofrece otros cursos (`AUDIENCE` en
+  `server/course-match.mjs`); contesta la respuesta aprobada de para quién es.
+- «Ok, me interesa, ¿cómo pago?» recibía la respuesta de pagos en partes (y «¿cómo pago?» suelto, la de validar el pago).
+  Una pregunta general de cómo pagar toma la respuesta aprobada «¿Cómo puedo pagar?» o, si no está, la que lista las formas
+  de pago (`methodsHit` en `server/replies.mjs`).
+- «¿Puedo pagar en dólares?» recibía la de pagos en partes. Una pregunta por otra moneda toma la respuesta aprobada de pagar
+  desde fuera de México, igual que nombrar otro país.
+- «¿Cuántas horas dura en total?» daba el horario sin la suma. Ahora, si todas las sesiones del horario tienen su duración,
+  empieza con «En total son 8 horas: 4 sesiones de 2 horas.» (`copy.totalHours`).
+
+Probado en `test/flujo-flojas-ronda7.test.mjs` y con las respuestas aprobadas de GlobalVet en un CRM local. Rama
+`fix/respuestas-flojas-ronda7`, **sin publicar**. Queda para el dueño: cuánto tiempo quedan las grabaciones (hay un borrador
+esperando su visto bueno).
+
 ## Respuestas flojas de la sexta ronda (11 dic 2026)
 
 De la sexta ronda de pruebas en el simulador de producción de GlobalVet:

@@ -1180,6 +1180,25 @@ export const durationBody = (ctx, sessions = 0) =>
   '\n' +
   li(ctx, '📅', 'Inicio', startText(ctx.edition) || 'fecha por confirmar') +
   durationExtra(ctx, sessions);
+// «¿Cuántas horas dura en total?»: la suma de las sesiones programadas; vacío si falta la duración de alguna.
+export function totalHours(ctx) {
+  const list = Array.isArray(ctx?.sessions) ? ctx.sessions : [];
+  const mins = list.map(x => Number(x?.duration_min));
+  if (!list.length || mins.some(m => !Number.isFinite(m) || m <= 0)) return '';
+  const hours = m => {
+    const h = Math.floor(m / 60),
+      r = m % 60;
+    return (h ? h + (h === 1 ? ' hora' : ' horas') : '') + (h && r ? ' y ' : '') + (r ? r + ' minutos' : '');
+  };
+  const total = mins.reduce((a, m) => a + m, 0),
+    same = mins.every(m => m === mins[0]);
+  return (
+    (on(ctx) ? '⏱️ ' : '') +
+    'En total son ' +
+    hours(total) +
+    (same && list.length > 1 ? ': ' + list.length + ' sesiones de ' + hours(mins[0]) + '.' : '.')
+  );
+}
 export const duration = (ctx, sessions = 0) => durationBody(ctx, sessions) + '\n\n' + seatCta(ctx);
 // «Ya me inscribí, ¿cuándo empieza?»: la fecha y el horario, sin otra invitación a inscribirse. Si su inscripción está activa
 // se dice; si no, el paso que falta es mandar el comprobante (lo valida una persona).
