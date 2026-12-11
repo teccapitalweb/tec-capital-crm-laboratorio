@@ -274,8 +274,7 @@ De la séptima ronda de pruebas en el simulador de producción de GlobalVet:
 - «¿Cuántas horas dura en total?» daba el horario sin la suma. Ahora, si todas las sesiones del horario tienen su duración,
   empieza con «En total son 8 horas: 4 sesiones de 2 horas.» (`copy.totalHours`).
 
-Probado en `test/flujo-flojas-ronda7.test.mjs` y con las respuestas aprobadas de GlobalVet en un CRM local. Rama
-`fix/respuestas-flojas-ronda7`, **sin publicar**. Queda para el dueño: cuánto tiempo quedan las grabaciones (hay un borrador
+Probado en `test/flujo-flojas-ronda7.test.mjs` y con las respuestas aprobadas de GlobalVet en un CRM local. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `982103f`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las cuatro frases salen bien —la de para quién es el curso la redacta la IA con la respuesta aprobada— y «¿se puede pagar en partes?», «¿aceptan tarjeta?», «¿también tienen cursos de gatos?» y «¿cuánto dura el curso?» siguen igual). Falta verlo en WhatsApp real. Ojo: el horario de GlobalVet tiene sesiones de 2 horas y la respuesta aprobada «¿Cuánto dura cada clase?» dice una hora; lo decide el dueño. Queda para el dueño: cuánto tiempo quedan las grabaciones (hay un borrador
 esperando su visto bueno).
 
 ## Respuestas flojas de la sexta ronda (11 dic 2026)

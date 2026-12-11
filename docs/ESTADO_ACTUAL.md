@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Séptima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `982103f`, sin esquema nuevo. «¿Es para médicos veterinarios o también estudiantes?» ya no ofrece otros cursos;
+«¿cómo pago?» toma la respuesta aprobada «¿Cómo puedo pagar?»; «¿puedo pagar en dólares?» toma la de pagar desde fuera de
+México; y «¿cuántas horas dura en total?» suma las sesiones del horario. Comprobado en el simulador de producción; falta
+verlo en WhatsApp real. Servidor 992 de 992. Pendiente del dueño: el horario de GlobalVet tiene sesiones de 2 horas y la
+respuesta aprobada dice que cada clase dura una hora. Detalle en [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Sexta ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commit `f8f7cd6`, sin esquema nuevo. «Nos inscribimos 3, ¿hay descuento?» da el descuento de grupo en vez de un pedido de
