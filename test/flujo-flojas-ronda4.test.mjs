@@ -49,11 +49,11 @@ test('dos respuestas flojas de la cuarta ronda', async t => {
     '¿Qué necesito para tomar el curso?',
     'No se requieren conocimientos previos; sólo internet y un dispositivo.',
   );
-  knowledge(
-    'modality',
-    '¿Puedo tomar el curso desde el celular?',
-    'Sí. Te conectas con computadora, tableta o celular.',
-  );
+  // la del celular trae como variante «¿qué necesito para tomarlo?» y es más nueva: aun así, «¿qué necesito…?» sin aparato
+  // se queda con la de requisitos (en producción la tomó al abrir el tema, 11 dic 2026)
+  db.prepare(
+    "INSERT INTO knowledge_entries(id,brand_id,topic,question,variants,answer,status,created_at,updated_at) VALUES(?,'globalvet','modality','¿Puedo tomar el curso desde el celular?',?,'Sí. Te conectas con computadora, tableta o celular.','approved',?,?)",
+  ).run(randomUUID(), JSON.stringify(['¿Qué necesito para tomar el curso?']), at, (at += 1000));
   knowledge(
     'payment',
     '¿Tienen meses sin intereses o puedo pagar en partes?',

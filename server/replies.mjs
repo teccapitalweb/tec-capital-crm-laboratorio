@@ -1428,11 +1428,10 @@ export function createReplies({
     };
     // Con un tema reconocido (pago, certificado, grabación…) no se usa una respuesta aprobada de OTRO tema reconocido aunque se parezca en palabras:
     // «¿cuánto tiempo tengo para pagar?» no se contesta con «¿cuánto dura el curso?».
-    // Requisitos y modalidad son temas hermanos: «¿lo puedo ver desde el celular?» se reconoce como requisito, pero la
-    // respuesta aprobada («¿Puedo tomar el curso desde el celular?») está en modalidad (prueba de GlobalVet, 11 dic 2026).
-    const SIBLING = { requirements: 'modality', modality: 'requirements' };
+    // (las preguntas por el aparato —«¿lo puedo ver desde el celular?»— tienen su propio camino, deviceHit; abrir aquí el tema
+    // de modalidad a las de requisitos hizo que «¿qué necesito para tomar el curso?» tomara la del celular)
     const pool = TOPIC_INTENTS.includes(intent)
-      ? kb.filter(k => k.topic === intent || k.topic === SIBLING[intent] || !TOPIC_INTENTS.includes(k.topic))
+      ? kb.filter(k => k.topic === intent || !TOPIC_INTENTS.includes(k.topic))
       : kb;
     // La IA puede redactar con una respuesta que apenas se parece (ver fromKnowledge y el camino sin intención).
     const aiUsable = Boolean(s.provider_enabled) && ['autonomous', 'suggest'].includes(out.mode);
