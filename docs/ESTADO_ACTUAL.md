@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Cuarta ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commits `43343aa` y su corrección `9a06527`, sin esquema nuevo. «¿Lo puedo ver desde el celular?» y «¿puedo desde el cel?»
+usan la respuesta aprobada del celular, y «está muy caro» invita una sola vez a inscribirse. La primera versión hizo que
+«¿qué necesito para tomar el curso?» tomara la respuesta del celular; se corrigió el mismo día. Comprobado en el simulador
+de producción; falta verlo en WhatsApp real. Servidor 986 de 986. Detalle en
+[PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Tercera ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commit `03589ad`, sin esquema nuevo. «¿Puedo pagar la mitad ahora y la mitad después?» usa la respuesta aprobada de pagos
