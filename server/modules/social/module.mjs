@@ -14,14 +14,29 @@
 //                                          Instagram de las marcas propias (nunca el token)
 //   PUT /api/social/accounts/:accountId    {channel, pageId, brandId, courseId?, multi?, label?, enabled?,
 //                                          expectedRevision?} → asigna o cambia una página o cuenta (sólo administración)
+// Ruta pública:
+//   GET /social-media/<ficha>              la imagen de un mensaje que sale (flyer, «Datos de pago», archivo del chat),
+//                                          para que Meta la baje: ficha al azar de un solo mensaje, 15 minutos, sólo
+//                                          PNG o JPEG. Instagram y Messenger reciben las imágenes por dirección.
 import { randomBytes, randomUUID, scrypt } from 'node:crypto';
-import { writeFile, unlink } from 'node:fs/promises';
+import { writeFile, unlink, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { explainMeta } from '../../connectors.mjs';
 import { brandCourses } from '../../course-match.mjs';
+import { artworkAsset } from '../../demo-catalog.mjs';
 
 const derive = promisify(scrypt);
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+export const MEDIA_PREFIX = '/social-media';
+const MEDIA_PATH = /^\/social-media\/([A-Za-z0-9_-]{32})$/;
+// Lo que Instagram y Messenger aceptan de imagen (las dos piden PNG o JPEG; Instagram, hasta 8 MB).
+const MEDIA_MIME = new Set(['image/png', 'image/jpeg']);
+const MEDIA_MAX = 8 * 1024 * 1024;
+const MEDIA_TTL = 15 * 60_000;
+// Fichas de imagen vivas: en memoria, nunca en la base. Una ficha abre un solo archivo durante 15 minutos.
+const shared = new Map();
 const ACCOUNT = /^\/api\/social\/accounts\/(\d{5,25})$/;
 const DIGITS = /^\d{5,25}$/;
 const KEY = { facebook: 'fb_psid', instagram: 'ig_igsid' };
@@ -32,6 +47,10 @@ const CDN = /(^|\.)(fbcdn\.net|fbsbx\.com|cdninstagram\.com|facebook\.com|instag
 
 export default {
   name: 'social',
+  public: {
+    prefixes: [MEDIA_PREFIX],
+    handle: (api, req, res, path) => api.serveMedia(req, res, path),
+  },
   create(host) {
     const { db, fail, json, body, audit, transaction, insertMessage, dataDir } = host;
     const svc = host.services;
@@ -292,12 +311,69 @@ export default {
       };
     }
 
+    // ---- Imágenes que salen. Instagram y Messenger las bajan de una dirección: se abre una ficha de 15 minutos sólo para
+    // ese archivo (la misma regla de archivos que WhatsApp: adjunto del chat, archivo de la biblioteca o flyer).
+    function mediaOf(m) {
+      if (m.attachment_id) {
+        const a = db.prepare('SELECT filename,storage_name,mime FROM attachments WHERE id=?').get(m.attachment_id);
+        return a ? { path: resolve(dataDir, 'uploads', a.storage_name), mime: a.mime, own: true } : null;
+      }
+      let snap = null;
+      try {
+        snap = m.flyer_snapshot ? JSON.parse(m.flyer_snapshot) : null;
+      } catch {}
+      if (!snap) return null;
+      if (snap.libraryFileId) {
+        const f = db
+          .prepare('SELECT mime,storage_name,builtin_id FROM library_files WHERE id=?')
+          .get(snap.libraryFileId);
+        if (f?.storage_name) return { path: resolve(dataDir, 'library', f.storage_name), mime: f.mime };
+        const asset = f?.builtin_id ? artworkAsset(f.builtin_id) : null;
+        return asset ? { path: resolve(ROOT, 'public', 'flyers', asset.filename), mime: asset.mime } : null;
+      }
+      const asset = snap.artworkId ? artworkAsset(snap.artworkId) : null;
+      return asset ? { path: resolve(ROOT, 'public', 'flyers', asset.filename), mime: asset.mime } : null;
+    }
+    function share(media) {
+      const t = now();
+      for (const [k, v] of shared) if (v.until <= t) shared.delete(k);
+      const token = randomBytes(24).toString('base64url');
+      shared.set(token, { path: media.path, mime: media.mime, until: t + MEDIA_TTL });
+      return token;
+    }
+    async function serveMedia(req, res, path) {
+      const m = MEDIA_PATH.exec(path);
+      const hit = m && shared.get(m[1]);
+      if (!hit || hit.until <= now() || !['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('No encontrado');
+        return true;
+      }
+      let buffer;
+      try {
+        buffer = await readFile(hit.path);
+      } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('No encontrado');
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': hit.mime,
+        'Content-Length': buffer.length,
+        'Cache-Control': 'private, max-age=900',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'inline',
+      });
+      res.end(req.method === 'HEAD' ? undefined : buffer);
+      return true;
+    }
+
     // ---- Saliente: lo llama server/channel.mjs ya con la ventana revisada. `human` = ventana de 24 h cerrada y lo
     // escribe una persona del equipo: sale con la etiqueta HUMAN_AGENT.
     async function send(row, { human = false } = {}) {
       const m = db
         .prepare(
-          'SELECT m.id,m.text,m.buttons,m.flyer_snapshot,c.social_account,c.social_peer FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=?',
+          'SELECT m.id,m.text,m.buttons,m.attachment_id,m.flyer_snapshot,c.social_account,c.social_peer FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.id=?',
         )
         .get(row.id);
       const account = accountRow(m?.social_account);
@@ -340,24 +416,93 @@ export default {
         }
         return { providerRef: String(data.message_id), state: 'sent', reason: null };
       };
-      // Primera versión: sale el texto con sus botones (respuestas rápidas). Las imágenes (flyer, archivo del chat) todavía
-      // no: Instagram y Messenger las bajan de una dirección pública y los archivos del CRM son privados.
+      // La imagen (flyer, «Datos de pago» o archivo del chat) sale primero, como mensaje aparte, y después el texto con sus
+      // respuestas rápidas: Instagram y Messenger no llevan texto dentro de una imagen.
       let body = String(m.text || '');
       if (!body && m.flyer_snapshot)
         try {
           const title = JSON.parse(m.flyer_snapshot)?.course?.title;
-          if (title) body = 'Información de ' + title;
+          if (title && !JSON.parse(m.flyer_snapshot)?.file) body = 'Información de ' + title;
         } catch {}
-      if (!body)
+      const media = mediaOf(m);
+      let image = null;
+      if (media) {
+        const origin = String(env.APP_ORIGIN || '')
+          .trim()
+          .replace(/\/+$/, '');
+        let problem = null;
+        if (!MEDIA_MIME.has(media.mime))
+          problem = 'Instagram y Messenger sólo reciben imágenes PNG o JPG desde el CRM.';
+        else if (!/^https?:\/\//.test(origin) || (production && !origin.startsWith('https://')))
+          problem = 'Falta la dirección pública del CRM (APP_ORIGIN) para mandar imágenes por Instagram y Messenger.';
+        else {
+          const size = await stat(media.path).then(
+            x => x.size,
+            () => 0,
+          );
+          if (!size) problem = 'La imagen ya no está disponible.';
+          else if (size > MEDIA_MAX) problem = 'La imagen pesa más de 8 MB, el máximo de Instagram y Messenger.';
+          else image = origin + MEDIA_PREFIX + '/' + share(media);
+        }
+        // Un archivo que la persona del equipo adjuntó no se cambia en silencio por puro texto; un flyer sí puede
+        // quedarse fuera y sale la ficha en texto.
+        if (problem && (media.own || !body)) return { providerRef: null, state: 'failed', reason: problem };
+      }
+      if (!image && !body)
         return {
           providerRef: null,
           state: 'failed',
-          reason: 'Instagram y Messenger todavía no reciben imágenes del CRM.',
+          reason: 'Instagram y Messenger no reciben este archivo desde el CRM.',
         };
-      return post({ text: body.slice(0, 2000), ...(quick.length ? { quick_replies: quick } : {}) });
+      let first = null;
+      if (image) {
+        first = await post({ attachment: { type: 'image', payload: { url: image } } });
+        if (first.state === 'failed' || !body) return first;
+      }
+      const second = await post({ text: body.slice(0, 2000), ...(quick.length ? { quick_replies: quick } : {}) });
+      if (second.state === 'failed' && first)
+        return { ...second, reason: 'La imagen sí salió; el texto no: ' + second.reason };
+      return second;
+    }
+
+    // ---- Avisos de entregado y leído (connectors.mjs: social.receipt). Messenger avisa entregado y leído; Instagram sólo
+    // leído. Con los id de los mensajes se marca ese mensaje y los anteriores; con la marca de tiempo (watermark), todo lo
+    // que el negocio mandó hasta ese momento. Nunca retrocede un estado (lo hace server/channel.mjs).
+    function receipt(d) {
+      const state = d?.state === 'read' ? 'read' : 'delivered';
+      const convs = db
+        .prepare('SELECT id FROM conversations WHERE social_account=? AND social_peer=?')
+        .all(String(d?.to || ''), String(d?.from || ''));
+      if (!convs.length) return 'ignorado: no hay conversación de esa persona en esa cuenta';
+      const mids = Array.isArray(d.mids) ? d.mids.map(String).slice(0, 50) : [];
+      const watermark = Number(d.watermark) || 0;
+      const at = Number(d.at) || watermark || now();
+      const pending = state === 'read' ? "('sent','delivered')" : "('sent')";
+      let changed = 0;
+      for (const c of convs) {
+        let upTo = 0;
+        for (const mid of mids) {
+          const hit = db.prepare('SELECT seq FROM messages WHERE conversation_id=? AND provider_ref=?').get(c.id, mid);
+          if (hit && hit.seq > upTo) upTo = hit.seq;
+        }
+        const rows = db
+          .prepare(
+            `SELECT provider_ref FROM messages WHERE conversation_id=? AND sender_kind IN ('agent','automation')
+             AND provider_ref IS NOT NULL AND delivery_state IN ${pending} AND (seq<=? OR created_at<=?)
+             ORDER BY seq LIMIT 200`,
+          )
+          .all(c.id, upTo, watermark);
+        for (const r of rows)
+          if (svc.channel.applyStatus({ providerRef: r.provider_ref, state, at }) === state) changed += 1;
+      }
+      const word = state === 'read' ? 'leído' : 'entregado';
+      return changed
+        ? 'aplicado: ' + changed + ' mensaje' + (changed === 1 ? '' : 's') + ' ' + word + (changed === 1 ? '' : 's')
+        : 'sin cambio: nada pendiente de marcar como ' + word;
     }
 
     svc.connectors.useSocialInbound(inbound);
+    svc.connectors.useSocialReceipt(receipt);
     svc.channel.useSocial({ send });
 
     // ---- Administración
@@ -469,6 +614,6 @@ export default {
       if (m && req.method === 'PUT') return (json(res, 200, save(user, m[1], await body(req))), true);
       return false;
     }
-    return { handle, inbound, send, list };
+    return { handle, inbound, send, list, receipt, serveMedia };
   },
 };

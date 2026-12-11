@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual, randomBytes, randomUUID } from 'node:crypto';
 import { transaction } from './database.mjs';
 import { createWebhookInbox } from './app/webhook-inbox.mjs';
 import { createPeerHash, loadPeerKey } from './lib/peer-key.mjs';
@@ -131,6 +131,7 @@ function loggable(ev) {
   if (!d || typeof d !== 'object') return ev;
   if (ev.type === 'message.status' && d.recipient)
     return { ...ev, data: { ...d, recipient: { phone: tail(d.recipient.phone), userId: tail(d.recipient.userId) } } };
+  if (ev.type === 'social.receipt') return { ...ev, data: { ...d, from: tail(d.from) } };
   if (ev.type === 'user.preference')
     return {
       ...ev,
@@ -715,6 +716,29 @@ export function metaSocialEvents(body) {
         mid = String(m?.mid || pb?.mid || '').trim(),
         from = String(ev?.sender?.id || '').trim(),
         to = String(ev?.recipient?.id || entry?.id || '').trim();
+      // Avisos de entregado y leído de lo que mandó el negocio (Messenger: delivery.mids / delivery.watermark y
+      // read.watermark; Instagram: read.mid, sin aviso de entregado). Se aplican a la conversación de esa persona.
+      const receipt = ev?.delivery ? ['delivered', ev.delivery] : ev?.read ? ['read', ev.read] : null;
+      if (receipt && from && to) {
+        const [state, r] = receipt,
+          mids = (Array.isArray(r.mids) ? r.mids : r.mid ? [r.mid] : []).map(String).filter(Boolean).slice(0, 50),
+          watermark = Number(r.watermark) || null;
+        if (!mids.length && !watermark) continue;
+        out.push({
+          id:
+            channel +
+            ':' +
+            state +
+            ':' +
+            createHash('sha256')
+              .update(to + ':' + from + ':' + (watermark || '') + ':' + mids.join(','))
+              .digest('hex')
+              .slice(0, 32),
+          type: 'social.receipt',
+          data: { social: true, channel, from, to, state, mids, watermark, at: Number(ev?.timestamp) || watermark },
+        });
+        continue;
+      }
       if (!mid || !from || !to || m?.is_echo || m?.is_deleted) continue;
       const atts = Array.isArray(m?.attachments) ? m.attachments : [],
         image = atts.find(a => a?.type === 'image' && a?.payload?.url),
@@ -1815,7 +1839,11 @@ export function createConnectors({
   }; // lo fija whatsapp.mjs: convierte un entrante real en cliente, conversación y mensaje
   // Instagram y Messenger (docs/PLAN_INSTAGRAM_MESSENGER.md): lo fija server/modules/social. Sin él, esos entrantes se
   // anotan como ignorados.
-  let socialInbound = null;
+  let socialInbound = null,
+    socialReceipt = null;
+  const useSocialReceipt = fn => {
+    socialReceipt = typeof fn === 'function' ? fn : null;
+  };
   const useSocialInbound = fn => {
     socialInbound = typeof fn === 'function' ? fn : null;
   };
@@ -1942,6 +1970,10 @@ export function createConnectors({
         result = r ? 'aplicado: mensaje ' + r : 'ignorado: no hay mensaje con esa referencia del proveedor';
         const notes = notify(ev.type, ev.data, { provider, applied: r });
         if (notes.length) result += ' · ' + notes.join(' · ');
+      } else if (kind === 'channel' && ev.type === 'social.receipt') {
+        result = socialReceipt
+          ? socialReceipt(ev.data)
+          : 'ignorado: Instagram y Messenger no están disponibles en este servidor';
       } else if (kind === 'channel' && LISTENED.has(ev.type)) {
         const notes = notify(ev.type, ev.data, { provider });
         result = notes.length
@@ -2264,6 +2296,7 @@ export function createConnectors({
     adapters,
     useInbound,
     useSocialInbound,
+    useSocialReceipt,
     useSendGate,
     addSendGate,
     peerHash,

@@ -69,7 +69,19 @@ todavía y nada cambia para WhatsApp.
   sólo de los servidores de Meta, hasta 4 MB, PNG o JPEG, y entra a la cola de comprobantes.
 - **Salida:** `POST /{page-id}/messages` con el token de la página (se pide con el del usuario del sistema y vive sólo en
   memoria), texto y hasta 13 respuestas rápidas en lugar de botones. Las listas y el carrusel salen como su texto
-  numerado.
+  numerado. Una **imagen** (flyer, «Datos de pago» o archivo del chat) sale primero como mensaje aparte
+  (`attachment.type: image` con `payload.url`) y después el texto con sus respuestas rápidas: Instagram y Messenger
+  bajan la imagen de una dirección, así que el CRM abre `GET /social-media/<ficha>` (ruta pública del módulo): ficha al
+  azar de 32 caracteres, en memoria, de un solo archivo y 15 minutos, sólo PNG o JPEG de hasta 8 MB, con la dirección de
+  `APP_ORIGIN` (https en producción). Un archivo del chat que no cabe (PDF, WEBP, sin `APP_ORIGIN`) queda «no
+  entregado» con su motivo, sin mandar el texto solo; un flyer que no cabe se omite y sale la ficha en texto. Si la
+  imagen salió y el texto no, el motivo lo dice (reintentar vuelve a mandar la imagen).
+- **Entregado y leído:** `metaSocialEvents` traduce `delivery` (Messenger: `mids` y `watermark`) y `read` (Messenger:
+  `watermark`; Instagram, aviso `messaging_seen`: `mid`) a `social.receipt`; el módulo marca, en la conversación de esa
+  persona y esa cuenta, el mensaje con ese id y los anteriores, o todo lo enviado hasta la marca de tiempo, con
+  `channel.applyStatus` (nunca retrocede). Instagram no tiene aviso de entregado. En la bitácora de conectores el
+  identificador de la persona queda enmascarado y el id del aviso es una huella. Hay que suscribir la página a
+  `message_deliveries` y `message_reads`, y la cuenta de Instagram a `messaging_seen`.
 - **Ventana** (`server/channel.mjs`): 24 horas desde el último mensaje de la persona (7 días si llegó por un anuncio).
   Pasadas las 24 horas, sólo una **persona del equipo** puede escribir, hasta 7 días, y sale con la etiqueta
   `HUMAN_AGENT`; un mensaje automático fuera de la ventana queda «no entregado» con su motivo, y pasados 7 días el chat
@@ -88,8 +100,14 @@ dos tarjetas (Instagram pide además su identificador). Guardar una edición con
 `test/ui/social.spec.mjs` (computadora y celular, con la revisión de diseño) y a mano en un CRM local, también en modo
 noche. No hay «Probar conexión»: no existe todavía para Facebook e Instagram.
 
-**Falta, en este orden:** (1) mandar imágenes (flyer, datos de pago) y los avisos de entregado y leído de Messenger;
-(2) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
+**Imágenes y avisos (11 dic 2026, rama `feat/instagram-messenger`, sin publicar; el paso 1 y la pantalla ya están en `main`):** lo de «Salida» y «Entregado y
+leído» de arriba, con las reglas tomadas de la documentación de Meta (envío de mensajes de Messenger e Instagram,
+`message_deliveries`, `message_reads` y `messaging_seen`). Probado con el Meta de mentira en `test/social.test.mjs`: el
+Meta de mentira baja la imagen de la dirección antes de aceptarla, la ficha alterada no abre nada, un PDF no sale,
+entregado por id, leído por marca de tiempo, leído de Instagram por id y un aviso repetido no se aplica dos veces.
+Batería completa 979 de 979. Sin pantalla nueva: las palomitas del chat ya existían.
+
+**Falta, en este orden:** (1) ~~imágenes y avisos de entregado y leído~~ (hecho, arriba); (2) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
 la empresa entregue lo de la lista; (3) la revisión de la app (App Review) para abrirlo a todos.
 
 ## Lo que hace falta del dueño
