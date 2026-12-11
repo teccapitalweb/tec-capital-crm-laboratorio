@@ -1,8 +1,8 @@
 # Estado actual del CRM
 
-## Instagram y Facebook: imágenes y avisos de entregado y leído · 11 de diciembre de 2026 · sin publicar
+## Instagram y Facebook: imágenes y avisos de entregado y leído · 11 de diciembre de 2026 · publicado
 
-En la rama `feat/instagram-messenger`, sin publicar. Por Instagram y Messenger ya salen imágenes (flyer, «Datos de pago»,
+**Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `1d5405e`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/api/social` 401, el webhook sin firma 401 y `/social-media/<ficha inventada>` 404 desde el módulo; ninguna página dada de alta en producción, así que nada cambia todavía). Por Instagram y Messenger ya salen imágenes (flyer, «Datos de pago»,
 archivo del chat): primero la imagen y después el texto con sus respuestas rápidas. Meta la baja de una dirección
 temporal del CRM (`/social-media/<ficha>`, 15 minutos, sólo PNG o JPEG de hasta 8 MB, con `APP_ORIGIN`). Un PDF o un
 archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregado (Messenger) y leído (Messenger e

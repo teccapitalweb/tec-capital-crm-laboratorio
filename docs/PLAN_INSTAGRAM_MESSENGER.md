@@ -100,7 +100,7 @@ dos tarjetas (Instagram pide además su identificador). Guardar una edición con
 `test/ui/social.spec.mjs` (computadora y celular, con la revisión de diseño) y a mano en un CRM local, también en modo
 noche. No hay «Probar conexión»: no existe todavía para Facebook e Instagram.
 
-**Imágenes y avisos (11 dic 2026, rama `feat/instagram-messenger`, sin publicar; el paso 1 y la pantalla ya están en `main`):** lo de «Salida» y «Entregado y
+**Imágenes y avisos (11 dic 2026):** **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `1d5405e`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/api/social` 401, el webhook sin firma 401 y `/social-media/<ficha inventada>` 404 desde el módulo; ninguna página dada de alta en producción, así que nada cambia todavía). lo de «Salida» y «Entregado y
 leído» de arriba, con las reglas tomadas de la documentación de Meta (envío de mensajes de Messenger e Instagram,
 `message_deliveries`, `message_reads` y `messaging_seen`). Probado con el Meta de mentira en `test/social.test.mjs`: el
 Meta de mentira baja la imagen de la dirección antes de aceptarla, la ficha alterada no abre nada, un PDF no sale,
