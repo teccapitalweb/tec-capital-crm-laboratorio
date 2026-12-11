@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Quinta ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `f654d89`, sin esquema nuevo. «Si falto a una clase, ¿pierdo el certificado?» ya no sale con un «Sí.» suelto;
+«ya me inscribí, ¿cuándo empieza?» da la fecha sin formas de pago ni otra invitación; «ya me inscribí» suelto pide el
+comprobante en vez del descuento de grupo; y «¿cuántos alumnos son por grupo?» dice el tamaño del grupo del catálogo.
+Comprobado en el simulador de producción; falta verlo en WhatsApp real. Servidor 987 de 987. Detalle en
+[PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Cuarta ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commits `43343aa` y su corrección `9a06527`, sin esquema nuevo. «¿Lo puedo ver desde el celular?» y «¿puedo desde el cel?»

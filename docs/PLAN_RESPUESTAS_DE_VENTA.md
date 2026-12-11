@@ -275,7 +275,7 @@ De la quinta ronda de pruebas en el simulador de producción de GlobalVet:
   (`groupSizeAsk`, `copy.groupSize`); sin cupo, todo sigue igual.
 
 Probado en `test/flujo-flojas-ronda5.test.mjs` (falla sin los arreglos) y con las respuestas aprobadas de GlobalVet en un
-CRM local. Rama `fix/respuestas-flojas-ronda5`, **sin publicar**. Queda para el dueño: si en clase se pueden hacer
+CRM local. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `f654d89`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción las cuatro frases salen bien y «¿cuándo empieza?», «¿dan certificado?», la grabación, el descuento de grupo y «¿hay cupo?» siguen igual). Falta verlo en WhatsApp real. Queda para el dueño: si en clase se pueden hacer
 preguntas (no hay respuesta aprobada). Vistas en la misma ronda y sin tocar: «nos inscribimos 3, ¿hay descuento?» arma un
 pedido en lugar de dar el descuento de grupo, y «me inscribí pero no me llegó nada» no se reconoce.
 
