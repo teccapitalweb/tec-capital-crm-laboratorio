@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Segunda ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `eb5d6ac`, sin esquema nuevo. «¿El certificado tiene costo?» dice que va incluido en el precio; «soy auxiliar en una
+estética, ¿me sirve?» recibe la ficha del curso que nombra su perfil; y una duda de confianza («me da miedo inscribirme»,
+«¿no es fraude?») recibe la respuesta aprobada de confianza sin ofrecer asesor: antes armaba un pedido o se trataba como
+queja. Comprobado en el simulador de producción; falta verlo en WhatsApp real. Servidor 982 de 982. Detalle en
+[PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md).
+
 ## Cinco respuestas flojas del flujo · 11 de diciembre de 2026 · publicado
 
 Commits `302cd9d` y `2c415b4`, sin esquema nuevo. «¿Lo puedo tomar si no soy veterinaria?» recibe la respuesta de quien no
