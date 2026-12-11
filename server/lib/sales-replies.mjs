@@ -97,7 +97,7 @@ const INVOICE = /\b(factura|facturas|facturan|facturar|facturacion|cfdi|rfc|iva|
 const INSTALLMENTS =
   /\b(meses sin intereses|a meses|msi|parcialidades|parcialidad|mensualidades|abonos?|en (dos|2|tres|3|cuatro|4) (partes|pagos|exhibiciones)|pagos? (parciales|diferidos)|(pagar|pago|pagarlo|dar|doy|deposito|depositar|transferir) (en partes|una parte|la mitad|mitad)|la otra mitad|mitad y mitad|en partes|anticipo|apartar con)\b/;
 export const GROUP =
-  /\b((dos|2|tres|3|cuatro|4|cinco|5|varias|varios) (personas|lugares|inscripciones|alumnos|alumnas|companeros|companeras|amigas|amigos|colegas)|(los|las|el de|la de) (dos|2|tres|3) (personas|lugares)?|somos (dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|para (mi|un|una) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo)|tambien a mi|(otra|otras) personas?|en un solo deposito|por (los|las) (dos|tres|2|3)|(mi|una|un) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo|prima|primo|mama|papa) (tambien )?(quiere|se quiere|desea|va a|quisiera))\b/;
+  /\b((dos|2|tres|3|cuatro|4|cinco|5|varias|varios) (personas|lugares|inscripciones|alumnos|alumnas|companeros|companeras|amigas|amigos|colegas)|(los|las|el de|la de) (dos|2|tres|3) (personas|lugares)?|somos (dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|(nos )?(inscribimos|inscribiriamos|inscribiremos|apuntamos|anotamos|registramos) (los |las )?(dos|2|tres|3|cuatro|4|cinco|5|varios|varias)|para (mi|un|una) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo)|tambien a mi|(otra|otras) personas?|en un solo deposito|por (los|las) (dos|tres|2|3)|(mi|una|un) (hermana|hermano|amiga|amigo|esposa|esposo|companera|companero|socio|socia|hija|hijo|prima|primo|mama|papa) (tambien )?(quiere|se quiere|desea|va a|quisiera))\b/;
 const ACCOUNT =
   /\b(numero de cuenta|cuenta (bancaria|para (depositar|transferir|pagar))|clabe|a nombre de quien|datos (bancarios|de (la )?cuenta|para (pagar|depositar|transferir))|a que cuenta)\b/;
 // status · paid · later · invoice · installments · group · account · methods (la pregunta general de siempre)
@@ -287,7 +287,12 @@ const ACCESS_ASK =
 export const ACCESS_PROBLEM =
   /\b(no (abre|funciona|deja|carga|sirve|puedo entrar)|se (corto|cayo|trabo|congelo)|no se (escucha|oye|ve)|marca error|da error)\b/;
 // Sólo la forma del mensaje: replies.mjs además exige una inscripción activa o un pedido pagado o en revisión.
-export const isAccess = t => ACCESS_NOUN.test(t) && ACCESS_ASK.test(t) && !PROSPECT.test(t);
+// «Me inscribí pero no me llegó nada» (un pago lo atiende «ya pagué»): ya hizo su parte y no recibió nada; es posventa aunque no diga «acceso» ni «link»
+// (prueba de GlobalVet del 11 dic 2026: iba a la IA).
+export const NOTHING_ARRIVED =
+  /\b(inscribi|registre)\b.{0,40}\bno me (llega|llego|ha llegado|han llegado|llegaron|mandaron|han mandado|enviaron|han enviado) (nada|ningun\w*|correo|mensaje|confirmacion)\b/;
+export const isAccess = t =>
+  (ACCESS_NOUN.test(t) && ACCESS_ASK.test(t) && !PROSPECT.test(t)) || NOTHING_ARRIVED.test(t);
 
 // ---- Fechas que no son «¿cuándo empieza?»: hasta cuándo se puede inscribir, otra fecha y «avísame de la siguiente».
 export const DEADLINE =

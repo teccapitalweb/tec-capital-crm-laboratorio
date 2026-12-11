@@ -259,6 +259,24 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la sexta ronda (11 dic 2026)
+
+De la sexta ronda de pruebas en el simulador de producción de GlobalVet:
+
+- «Nos inscribimos 3, ¿hay descuento?» armaba un pedido de una sola persona. «Nos inscribimos 3» (y «nos apuntamos los
+  dos», etc.) ya cuenta como grupo (`GROUP` en `server/lib/sales-replies.mjs`), así que con «descuento» sale el descuento
+  de grupo aprobado.
+- «Me inscribí pero no me llegó nada» iba a la IA: sin compra en ese chat, «accesos» no se considera. Ahora, cuando dice que
+  se inscribió o registró y no le llegó nada (correo, mensaje, confirmación), es posventa aunque no haya compra en ese chat:
+  «No encuentro una inscripción activa en este chat. Déjame revisarlo…» y aviso por dentro al equipo (`NOTHING_ARRIVED`).
+  «Pagué pero no me llegó nada» sigue por «ya pagué».
+- «¿A qué hora es en Argentina?» daba sólo la hora de México. Ahora la hora del país también se reconoce cuando pregunta
+  «hora/horario … en/de/para <país>», sin «soy de» (`HOUR_IN_COUNTRY` en `server/replies.mjs`).
+
+Probado en `test/flujo-flojas-ronda6.test.mjs` (falla sin los arreglos) y con las respuestas aprobadas de GlobalVet en un
+CRM local. Rama `fix/respuestas-flojas-ronda6`, **sin publicar**. Queda para el dueño: si hay reembolso («si no me gusta,
+¿me regresan mi dinero?» hoy se trata como queja y pasa al equipo).
+
 ## Respuestas flojas de la quinta ronda (11 dic 2026)
 
 De la quinta ronda de pruebas en el simulador de producción de GlobalVet:

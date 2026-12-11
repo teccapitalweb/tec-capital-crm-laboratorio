@@ -192,8 +192,13 @@ const FROM_COUNTRY = new RegExp(
     Object.keys(COUNTRIES).join('|') +
     ')\\b',
 );
+// «¿A qué hora es en Argentina?»: pregunta la hora de su país sin decir «soy de» (prueba de GlobalVet del 11 dic 2026).
+const HOUR_IN_COUNTRY = new RegExp(
+  '\\bhora(?:s|rio)?\\b.{0,25}\\b(?:en|de|para)\\s+(' + Object.keys(COUNTRIES).join('|') + ')\\b',
+);
 export const countryOf = said => {
-  const m = FROM_COUNTRY.exec(normalize(String(said || '')));
+  const t = normalize(String(said || ''));
+  const m = FROM_COUNTRY.exec(t) || HOUR_IN_COUNTRY.exec(t);
   return m ? COUNTRIES[m[1]] : null;
 };
 // Un primer mensaje con una pregunta concreta merece respuesta, no sólo la bienvenida.
@@ -1030,7 +1035,10 @@ export function createReplies({
       course = ctx.course,
       cls = forced
         ? { intent: forced, confidence: 1 }
-        : classify(trigger.text, { skip: bought || pendingOrder ? [] : ['access'] }),
+        : // «me inscribí pero no me llegó nada» sin compra en este chat: igual es posventa (lo revisa una persona)
+          classify(trigger.text, {
+            skip: bought || pendingOrder || sales.NOTHING_ARRIVED.test(clean(trigger.text)) ? [] : ['access'],
+          }),
       situational =
         !forced &&
         CATALOGUE_INTENTS.includes(cls.intent) &&
