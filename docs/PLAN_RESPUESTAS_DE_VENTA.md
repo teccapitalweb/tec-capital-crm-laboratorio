@@ -259,6 +259,35 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la undécima ronda (11 dic 2026)
+
+De la undécima ronda de pruebas en el simulador de producción de GlobalVet (14 mensajes; sin publicar):
+
+- **«¿Cuántas sesiones son y qué días?»** sacaba el horario dos veces: la ficha de fechas ya lo trae y la parte de
+  duración lo volvía a poner. Con sesiones programadas, la parte de duración ya no lo repite (`several()`).
+- **«¿Cuánto me sale para 2 personas?»** contestaba sólo «Sí: si se inscriben 3 o más…». **«Mi esposo también quiere,
+  ¿cuánto sería por los dos?»** pasaba al equipo y pedía «dime cuántas personas son» sin dar ningún precio. Ahora las dos
+  dan el precio del catálogo por persona y la suma (`copy.pairPrice`) y, si la marca aprobó el descuento por grupo, la
+  frase que dice desde cuántas personas aplica (sin el «Dime cuántas personas son», que ya lo dijo). Cuando alguien más
+  quiere inscribirse, al equipo le llega el aviso por dentro para armar los dos lugares; la persona no pasa a la cola.
+  Con tres o más, todo sigue igual. De paso, «Queremos inscribirnos los dos» ya cuenta como varias personas.
+- **«¿Cuánto cuesta en dólares?»** repetía el precio en pesos como si no hubiera preguntado. Ahora agrega que el precio
+  está en pesos mexicanos y, si la marca lo aprobó, cómo se paga desde fuera de México (la frase de «Soy de otro país»).
+  No convierte: el CRM no tiene tipo de cambio.
+- **«Me equivoqué de curso, yo quería el de dermatología»** cambiaba de curso pero se iba a la IA. Ahora un mensaje que
+  sólo cambia de curso (sin pregunta) da la ficha del curso nuevo sin consultarla; si además pregunta algo («vivo en
+  Colombia, ¿puedo tomar el de…?»), la IA sí contesta con el curso elegido.
+- **«¿Me mandas el flyer?»** a media plática volvía a saludar («Hola, Alumno. Te comparto la información…»). A media
+  plática la ficha va sin el saludo de la marca; si la persona vuelve a saludar, se le saluda. También aplica al elegir
+  curso de una lista.
+- **«¿Dónde veo las grabaciones?»** empezaba con «Sí.» (la única respuesta aprobada de grabación sale tal cual). A una
+  pregunta abierta (dónde, cómo, cuándo, cuál, quién…) se quita el «Sí.» o «No.» del principio.
+
+Probado en `test/flujo-flojas-ronda11.test.mjs` con las respuestas aprobadas de GlobalVet tal cual (falla sin los
+arreglos); se ajustaron `test/sales-replies.test.mjs` (el precio para dos) y `test/whatsapp-multi.test.mjs` (la ficha
+sin saludo trae el título en mayúsculas). Quedan para el dueño: si el certificado lleva el número de cédula y si hace
+falta material o un animal para practicar.
+
 ## Respuestas flojas de la décima ronda (11 dic 2026)
 
 De la décima ronda de pruebas en el simulador de producción de GlobalVet:

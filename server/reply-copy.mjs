@@ -1129,6 +1129,33 @@ export const nextEdition = ctx =>
 // Tarifa por perfil por confirmar: mientras, el precio de siempre.
 export const priceMeanwhile = ctx =>
   (on(ctx) ? '💳 ' : '') + 'Mientras tanto, el precio de ' + b(ctx, title(ctx)) + ' es de ' + priceText(ctx) + '.';
+// «¿Cuánto me sale para 2 personas?», «¿cuánto sería por los dos?»: el precio del catálogo por persona y la suma; `note` es
+// lo que la marca aprobó del descuento por grupo (desde 3), si lo tiene. Nada se inventa: sin precio no se llama.
+export const pairPrice = (ctx, note = '') =>
+  (on(ctx) ? '💳 ' : '') +
+  'Para 2 personas en ' +
+  b(ctx, title(ctx)) +
+  ' son ' +
+  priceText(ctx) +
+  ' cada una: ' +
+  b(ctx, money(ctx.priceCents * 2, ctx.currency || ctx.edition.currency)) +
+  ' en total.' +
+  (note ? '\n\n' + note : '') +
+  '\n\n' +
+  step(ctx, 'Si quieren apartar sus lugares, escríbeme ' + key(ctx, 'Queremos inscribirnos los dos') + '.') +
+  (ctx?.real ? '' : '\n\n' + PRICE_NOTE);
+// «¿Cuánto cuesta en dólares?»: el precio va en la moneda del catálogo (sin convertir: no hay tipo de cambio en el CRM) y,
+// si la marca lo aprobó, cómo se paga desde fuera de México.
+export const currencyNote = (ctx, abroad = '') => {
+  const cur = ctx.currency || ctx.edition.currency;
+  return (
+    (on(ctx) ? '🌎 ' : '') +
+    'El precio está en ' +
+    (cur === 'MXN' ? 'pesos mexicanos (MXN)' : cur) +
+    '.' +
+    (abroad ? ' ' + abroad : '')
+  );
+};
 // Escribe desde otro país: puede tomarlo (es en línea) y la hora de inicio en su país. `country`: [nombre, zona IANA].
 export const abroad = (ctx, [name, timeZone]) => {
   const at = ctx.edition?.starts_at;

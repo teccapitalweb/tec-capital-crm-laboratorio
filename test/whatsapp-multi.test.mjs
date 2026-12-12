@@ -385,7 +385,8 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
   assert.equal(a3.conv.course_id, otro.id);
   assert.equal(a3.conv.course_pending, 0);
   assert.match(a3.log.reason, /^Eligió el curso «/);
-  assert.ok(a3.text.includes(otro.title));
+  assert.ok(a3.text.toLowerCase().includes(otro.title.toLowerCase())); // la ficha, sin volver a saludar (ronda 11)
+  assert.doesNotMatch(a3.text, /^Hola/);
   assert.match(a3.text, /(• |📅 )Inicio: /);
   assert.deepEqual(interests(a3.conv.id), [otro.id]);
   const a4 = await say('5215511110001', '¿cuánto cuesta?');
@@ -608,7 +609,7 @@ test('un número para toda la marca: pregunta el curso, lo reconoce por anuncio 
     const j2 = await say('5215511110010', '2');
     assert.equal(j2.conv.course_id, urg.id, 'el 2 de la lista corta');
     assert.equal(j2.conv.course_pending, 0);
-    assert.ok(j2.text.includes('Urgencias en perros'));
+    assert.match(j2.text, /urgencias en perros/i);
     // Elegir el curso con «2» sí se atendió (recibió la ficha): lo siguiente que no se entienda recibe las opciones, no
     // «¿quieres que te pase con una persona?» (prueba con teléfonos propios, 8 dic 2026: el «2» contaba como sin respuesta).
     const j3 = await say('5215511110010', 'zapatos azules lunes');

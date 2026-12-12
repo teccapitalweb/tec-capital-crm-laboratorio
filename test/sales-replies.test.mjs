@@ -422,7 +422,8 @@ test('respuestas de venta de punta a punta', async t => {
   assert.match(both.reply, /meses/);
   const two = await sim('mi esposa tambien quiere el curso, cuanto seria por los dos');
   assert.ok(two.task && !two.handoff, 'aviso por dentro, sin pasar a una persona');
-  assert.match(two.reply, /se inscriban juntos/);
+  // ronda 11 (11 dic 2026): el precio por persona y la suma, en lugar de sólo pedir que se inscriban juntos
+  assert.match(two.reply, /Para 2 personas/);
   assert.equal((await sim('¿hay espacio para estacionarse?')).intent !== 'seats', true);
   db.prepare(
     "INSERT INTO coupons(id,brand_id,code,name,kind,value,customer_entry,status,created_at,updated_at) VALUES('cupon-ficticio','globalvet','EJEMPLO10','Cupón ejemplo','percent',10,1,'active',?,?)",

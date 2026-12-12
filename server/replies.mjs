@@ -1391,6 +1391,38 @@ export function createReplies({
       );
       return bestMatch(trigger.text, pool, 0.3)?.entry || (pool.length === 1 ? pool[0] : null);
     };
+    // Dos personas (no tres o más): «¿cuánto me sale para 2 personas?», «mi esposo también quiere, ¿cuánto sería por los
+    // dos?». Se contesta el precio por persona y la suma; el descuento por grupo aprobado (desde 3) se dice tal cual.
+    const pairAsk =
+      !forced &&
+      !pressed &&
+      sales.GROUP.test(said) &&
+      !/\b(tres|3|cuatro|4|cinco|5|seis|6|siete|7|ocho|8|varias|varios|otras|otros|todos|todas|grupo|grupos)\b/.test(
+        said,
+      ) &&
+      /\b(cuanto|cuanta|precio|costo|cuesta|costaria|sale|saldria|seria|serian|cobran|pagamos|pagariamos)\b/.test(
+        said,
+      ) &&
+      Number.isFinite(ctx.priceCents);
+    const fromPair = () => {
+      const gd = groupDiscount();
+      const sentence = gd
+        ? String(gd.answer)
+            .split(/(?<=[.!?])\s+/)
+            .find(x => /\b(3|tres) o mas\b/.test(normalize(x)))
+        : null;
+      out.reply = copy.pairPrice(ctx, sentence ? softenYesNo(sentence) : '');
+      // «mi esposo también quiere»: alguien más quiere inscribirse; al equipo le llega el aviso por dentro para armar los
+      // dos lugares (la persona no pasa a la cola: el asistente sigue atendiendo).
+      if (/\b(quiere|quisiera|desea|se quiere|tambien)\b/.test(said)) out.task = { kind: 'group' };
+      out.stage = 'interesado';
+      out.sources.push(catalogueSource);
+      if (sentence) out.sources.push({ type: 'knowledge', id: gd.id, revision: gd.revision, question: gd.question });
+      out.reason =
+        'Pregunta el precio para 2 personas: el precio del catálogo por persona y la suma' +
+        (sentence ? ', con el descuento por grupo aprobado «' + gd.question + '»' : '') +
+        '.';
+    };
     // «Soy auxiliar en una estética, ¿me sirve?»: la ficha aprobada de ESTE curso («¿Para quién es…?») cuando nombra lo que
     // la persona dijo de sí misma (una palabra de cinco letras o más, sin contar las de la pregunta).
     const PROFILE_SKIP = new Set([
@@ -1499,7 +1531,10 @@ export function createReplies({
         c.referral && count === 1
           ? content?.render('ad_welcome', c.brand_id, { courseId: course.id, editionId: c.edition_id, name: first })
           : null;
-      out.reply = ad ? ad.text : copy.welcome(ctx, user?.name);
+      // a media plática («¿me mandas el flyer?») la ficha va sin el saludo de la marca: «Hola, Ana. Te comparto…» se leía
+      // como si empezara de nuevo (ronda 11 del 11 dic 2026); si vuelve a saludar, se le saluda.
+      const midway = count > 1 && !/\b(hola|holi|buen[oa]s|buen dia|que tal|saludos)\b/.test(said);
+      out.reply = ad ? ad.text : midway ? copy.card(ctx) : copy.welcome(ctx, user?.name);
       out.sources.push(
         catalogueSource,
         ad ? { type: 'template', kind: 'ad_welcome', id: ad.templateId } : { type: 'template', kind: 'welcome' },
@@ -1547,12 +1582,17 @@ export function createReplies({
         hit.entry.topic === intent &&
         kb.filter(k => k.topic === intent && keep(k)).length === 1;
       const isWeak = hit.score < FIT && !sole;
+      // «¿Dónde veo las grabaciones?» no se contesta con «Sí.»: a una pregunta abierta (dónde, cómo, cuándo…) el «Sí.» o
+      // «No.» con que empieza una respuesta aprobada contesta otra pregunta (ronda 11 del 11 dic 2026).
+      const openAsk = /^(y )?(donde|como|cuando|cual|cuales|quien|quienes|a que|en que|de que|para que|por que)\b/.test(
+        said,
+      );
       if (isWeak && deferWeak && aiUsable) {
         weak = hit;
         return false;
       }
       const answer = intent === 'human' ? hit.entry.answer : copy.withoutAdvisorOffer(hit.entry.answer);
-      out.reply = isWeak ? softenYesNo(answer) : answer;
+      out.reply = isWeak || openAsk ? softenYesNo(answer) : answer;
       out.sources.push({
         type: 'knowledge',
         id: hit.entry.id,
@@ -1620,7 +1660,12 @@ export function createReplies({
           parts.push(copy.priceBody(ctx));
           kind = 'price';
         } else if (it === 'schedule') {
-          parts.push(copy.scheduleBody(ctx) + (endsToo ? copy.durationExtra(ctx, sessions) : ''));
+          // con sesiones programadas la ficha de fechas ya trae el horario: durationExtra lo repetía («¿cuántas sesiones son
+          // y qué días?», ronda 11 del 11 dic 2026)
+          parts.push(
+            copy.scheduleBody(ctx) +
+              (endsToo && !copy.sessionLines(ctx).length ? copy.durationExtra(ctx, sessions) : ''),
+          );
           kind = kind === 'price' ? kind : 'schedule';
         } else if (it === 'syllabus') {
           parts.push(copy.syllabusBody(ctx));
@@ -2213,11 +2258,16 @@ export function createReplies({
         // pregunta por el descuento de grupo y la marca lo tiene aprobado: se dice; sólo si ya pide inscribirse llega el aviso
         fromGroupDiscount(gd);
         if (intent === 'enroll') out.task = { kind: 'group' };
+      } else if (intent === 'price' && pairAsk) {
+        out.sources.pop(); // fromPair pone la fuente del catálogo
+        fromPair();
       } else {
         out.reply = copy.paymentAdvisor('group');
         out.task = { kind: 'group' };
         out.reason = 'Quiere inscribir o pagar por varias personas: aviso por dentro al equipo para armar sus lugares.';
       }
+    } else if (intent === 'unknown' && !paidClaim && pairAsk) {
+      fromPair();
     } else if (intent === 'unknown' && !paidClaim && sales.GROUP.test(said) && (groupHit = groupDiscount())) {
       // «¿Y si somos 3 amigas?» sin decir «descuento»: la marca tiene aprobado el descuento por grupo y se dice tal cual
       // (antes nadie lo reconocía y se lo pasaba a la IA).
@@ -2646,6 +2696,26 @@ export function createReplies({
       out.sources.push(catalogueSource);
       withSteps('Temario', 'Fechas');
       out.reason = 'Precio y promoción vigentes consultados en el catálogo al responder.';
+      if (/\b(dolares|dolar|usd|euros?|otra moneda|mi moneda|moneda extranjera)\b/.test(said)) {
+        // «¿Cuánto cuesta en dólares?»: antes repetía el precio en pesos como si no hubiera preguntado (ronda 11 del 11 dic
+        // 2026); se dice en qué moneda está y, si la marca lo aprobó, cómo se paga desde fuera de México.
+        const abroadEntry = kb.find(k => /\bfuera de mexico\b/.test(normalize(k.answer)));
+        const abroadLine = abroadEntry
+          ? String(abroadEntry.answer)
+              .split(/(?<=[.!?])\s+/)
+              .find(x => /\bfuera de mexico\b/.test(normalize(x)))
+          : '';
+        out.reply = beforeClose(out.reply, copy.currencyNote(ctx, abroadLine || ''));
+        if (abroadLine)
+          out.sources.push({
+            type: 'knowledge',
+            id: abroadEntry.id,
+            revision: abroadEntry.revision,
+            question: abroadEntry.question,
+          });
+        out.reason +=
+          ' Pregunta en otra moneda: se dice en cuál está' + (abroadLine ? ' y cómo se paga desde fuera.' : '.');
+      }
     } else if (intent === 'syllabus') {
       out.prepared = catalogue.prepare(c, { kind: 'syllabus', flyer: withFlyer() });
       out.reply = copy.syllabus(ctx);
@@ -3081,6 +3151,18 @@ export function createReplies({
           Math.round(weak.score * 100) +
           '%): no se parece lo bastante para mandarlo tal cual; la IA redacta con esa fuente y, si no puede, sale esa respuesta.';
       } else if (fresh) {
+        // «Me equivoqué de curso, quería el de dermatología»: cambiar de curso no es una pregunta; va la ficha del curso
+        // nuevo sin consultar a la IA (ronda 11 del 11 dic 2026).
+        // Sólo cuando el mensaje únicamente cambia de curso: si además pregunta algo («vivo en Colombia, ¿puedo tomar el
+        // de…?»), la IA sí la contesta con el curso elegido.
+        if (
+          routed?.course &&
+          !/\?/.test(trigger.text) &&
+          /\b(me equivoque|equivocad\w*|en realidad|yo queria|queria (el|la)|mejor (el|la)|no era (ese|este|esa|esta)|cambiar(me)? (a|al|de curso)|el que (queria|busco|me interesa))\b/.test(
+            said,
+          )
+        )
+          out.needsProvider = false;
         welcome();
         if (out.needsProvider) {
           out.prepared = null;
