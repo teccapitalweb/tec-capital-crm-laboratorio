@@ -261,7 +261,7 @@ Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dine
 
 ## Respuestas flojas de la undécima ronda (11 dic 2026)
 
-De la undécima ronda de pruebas en el simulador de producción de GlobalVet (14 mensajes; sin publicar):
+De la undécima ronda de pruebas en el simulador de producción de GlobalVet (14 mensajes). **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `3a1714f`; Railway en SUCCESS, `/api/health` ok con el esquema de siempre; las siete frases comprobadas en el simulador de producción; falta verlo en WhatsApp real):
 
 - **«¿Cuántas sesiones son y qué días?»** sacaba el horario dos veces: la ficha de fechas ya lo trae y la parte de
   duración lo volvía a poner. Con sesiones programadas, la parte de duración ya no lo repite (`several()`).

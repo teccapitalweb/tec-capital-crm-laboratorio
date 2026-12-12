@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Undécima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+«¿Cuántas sesiones son y qué días?» da el horario una sola vez; «¿cuánto me sale para 2 personas?» y «mi esposo también quiere, ¿cuánto sería por los dos?» dan el precio por persona, la suma y el descuento aprobado desde 3 (con aviso por dentro al equipo cuando alguien más quiere inscribirse); «¿cuánto cuesta en dólares?» dice que el precio está en pesos y cómo se paga desde fuera de México; cambiar de curso sin preguntar nada da la ficha sin consultar a la IA; a media plática la ficha va sin volver a saludar; y «¿dónde veo las grabaciones?» ya no empieza con «Sí.». **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `3a1714f`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; las siete frases y sus vecinas comprobadas en el simulador de producción). Falta verlo en WhatsApp real. Sin esquema nuevo; servidor 997 de 997. [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Respuestas flojas de la undécima ronda».
+
 ## Ajuste de la cámara · 11 de diciembre de 2026 · publicado
 
 «¿Necesito cámara o micrófono?» contesta tal cual la respuesta aprobada «¿Qué necesito para tomar el curso?» (internet y un dispositivo); si menciona el celular o la tableta, la del celular. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `1b2ea36`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción la de cámara da tal cual «¿Qué necesito para tomar el curso?», «¿necesito computadora o puedo desde el celular?» da la del celular y «¿hay requisitos?» sigue igual). Falta verlo en WhatsApp real. Sin esquema nuevo; servidor 996 de 996. [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Ajuste de la cámara».
