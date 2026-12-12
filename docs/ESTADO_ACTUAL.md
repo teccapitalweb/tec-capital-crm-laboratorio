@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Ajuste de la cámara · 11 de diciembre de 2026 · publicado
+
+«¿Necesito cámara o micrófono?» contesta tal cual la respuesta aprobada «¿Qué necesito para tomar el curso?» (internet y un dispositivo); si menciona el celular o la tableta, la del celular. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `1b2ea36`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción la de cámara da tal cual «¿Qué necesito para tomar el curso?», «¿necesito computadora o puedo desde el celular?» da la del celular y «¿hay requisitos?» sigue igual). Falta verlo en WhatsApp real. Sin esquema nuevo; servidor 996 de 996. [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Ajuste de la cámara».
+
 ## Instagram y Facebook: imágenes y avisos de entregado y leído · 11 de diciembre de 2026 · publicado
 
 **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `1d5405e`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/api/social` 401, el webhook sin firma 401 y `/social-media/<ficha inventada>` 404 desde el módulo; ninguna página dada de alta en producción, así que nada cambia todavía). Por Instagram y Messenger ya salen imágenes (flyer, «Datos de pago»,
