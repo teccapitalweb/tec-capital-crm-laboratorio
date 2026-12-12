@@ -1,8 +1,8 @@
 # Estado actual del CRM
 
-## Facebook e Instagram de una cuenta de Meta adicional · 12 de diciembre de 2026 · sin publicar
+## Facebook e Instagram de una cuenta de Meta adicional · 12 de diciembre de 2026 · publicado
 
-Una página de Facebook o un Instagram se da de alta con su cuenta de Meta (la principal o una de `META_ACCOUNTS`, como `bioterra`): sólo entra lo que firma la app de esa cuenta y lo que sale usa su token. Migración con nombre `social/0002-meta-account` (esquema `41+60.ad3ba097`); las páginas que ya existían siguen en la principal. Probado con un Meta de mentira de dos apps; servidor 998 de 998. Rama `feat/social-cuenta-adicional`, sin publicar. [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md), «Páginas de una cuenta de Meta adicional».
+Una página de Facebook o un Instagram se da de alta con su cuenta de Meta (la principal o una de `META_ACCOUNTS`, como `bioterra`): sólo entra lo que firma la app de esa cuenta y lo que sale usa su token. Migración con nombre `social/0002-meta-account` (esquema `41+60.ad3ba097`); las páginas que ya existían siguen en la principal. Probado con un Meta de mentira de dos apps; servidor 998 de 998. **Publicado en `main` el 12 dic 2026** con el «Sí, publícalo» del dueño (commit `044fa7c`). Falta lo de Meta y probarlo con la página real. [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md), «Páginas de una cuenta de Meta adicional».
 
 ## Undécima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 

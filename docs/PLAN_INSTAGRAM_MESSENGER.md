@@ -133,7 +133,7 @@ existían quedan en `principal`, como antes):
 Probado con un Meta de mentira de dos apps (`test/social-cuenta-adicional.test.mjs`): la página de Bioterra firmada por
 la principal no entra, firmada por Bioterra entra y contesta con el token de Bioterra, su Instagram igual, la página de
 la principal no la firma Bioterra, y al pasar una página de cuenta cambia quién puede firmarla. Servidor 998 de 998 y
-la prueba de navegador de la pantalla, en computadora y celular. **Sin probar contra Meta de verdad.**
+la prueba de navegador de la pantalla, en computadora y celular. **Publicado en `main` el 12 dic 2026** con el «Sí, publícalo» del dueño (commit `044fa7c`). **Sin probar contra Meta de verdad.**
 
 **Falta, del lado de Meta (lo hace el dueño):** en la app de Bioterra, los permisos de páginas e Instagram
 (`pages_messaging`, `instagram_basic`, `instagram_manage_messages`…); asignar la página y el Instagram de Bioterra al
