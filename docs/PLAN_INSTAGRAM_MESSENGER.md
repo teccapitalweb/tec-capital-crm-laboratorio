@@ -110,6 +110,38 @@ Batería completa 979 de 979. Sin pantalla nueva: las palomitas del chat ya exis
 **Falta, en este orden:** (1) ~~imágenes y avisos de entregado y leído~~ (hecho, arriba); (2) el primer mensaje real con la página de GlobalVet en modo de desarrollo (sólo personas con rol en la app), cuando
 la empresa entregue lo de la lista; (3) la revisión de la app (App Review) para abrirlo a todos.
 
+## Páginas de una cuenta de Meta adicional (12 dic 2026)
+
+La página de Facebook y el Instagram de Bioterra viven en el portafolio verificado de Bioterra, con su propia app de
+Meta («CRM TECCAPITAL GROUP»), que el CRM ya conoce como **cuenta adicional** `bioterra` (`META_ACCOUNTS`,
+[PLAN_VARIAS_CUENTAS_META.md](PLAN_VARIAS_CUENTAS_META.md)). Hasta hoy Facebook e Instagram sólo funcionaban con la
+cuenta principal: un aviso de una página firmado por otra app se descartaba y el token de la página se pedía siempre con
+`META_ACCESS_TOKEN`.
+
+Ahora cada página o cuenta de Instagram se da de alta con **su cuenta de Meta** (columna
+`social_accounts.meta_account`, migración con nombre `social/0002-meta-account`, esquema `41+60.ad3ba097`; las que ya
+existían quedan en `principal`, como antes):
+
+- **Entra** sólo lo que firmó la app de esa cuenta: `scopeWebhook` (`server/lib/meta-accounts.mjs`) pregunta al módulo
+  de quién es la página (`useSocialOwner`) y descarta lo demás. Una página sin dar de alta sigue siendo de la principal.
+- **Sale** con el token de esa cuenta: el permiso de la página se pide con `META_<CLAVE>_ACCESS_TOKEN` y se guarda en
+  memoria por cuenta y página. Nunca se usa el token de otra cuenta.
+- **Pantalla:** en Conectores → «Facebook e Instagram · Meta», con más de una cuenta declarada aparece «Cuenta de Meta
+  (la app que tiene esta página)»; cada fila dice su cuenta cuando no es la principal. Con una sola cuenta la pantalla
+  no cambia. `GET /api/social` trae `metaAccounts` (clave, nombre y si tiene sus llaves; nunca las llaves).
+
+Probado con un Meta de mentira de dos apps (`test/social-cuenta-adicional.test.mjs`): la página de Bioterra firmada por
+la principal no entra, firmada por Bioterra entra y contesta con el token de Bioterra, su Instagram igual, la página de
+la principal no la firma Bioterra, y al pasar una página de cuenta cambia quién puede firmarla. Servidor 998 de 998 y
+la prueba de navegador de la pantalla, en computadora y celular. **Sin probar contra Meta de verdad.**
+
+**Falta, del lado de Meta (lo hace el dueño):** en la app de Bioterra, los permisos de páginas e Instagram
+(`pages_messaging`, `instagram_basic`, `instagram_manage_messages`…); asignar la página y el Instagram de Bioterra al
+usuario del sistema y volver a generar su token (en Railway, `META_BIOTERRA_ACCESS_TOKEN`); suscribir los campos del
+webhook (página: `messages`, `message_deliveries`, `message_reads`; Instagram: `messages`, `messaging_seen`). Después,
+dar de alta la página en Conectores con la cuenta «Bioterra» y probar con perfiles que tengan rol en la app; para
+abrirlo a todos, la revisión de la app (App Review).
+
 ## Lo que hace falta del dueño
 
 - Confirmar que GlobalVet tiene página de Facebook e Instagram **profesional**, ligados entre sí, y en qué portafolio de Meta están.

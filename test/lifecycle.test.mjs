@@ -18,7 +18,16 @@ import { NUMBER, metaInbound } from './helpers/fake-meta.mjs';
 
 const MIGRATION = 'lifecycle/0001-lifecycle';
 // Ella y lo que la declara en «after» (los índices de la bandeja nueva): en una base anterior llegan juntas.
-const WITH_DEPENDENTS = NAMED.filter(m => m.name === MIGRATION || (m.after ?? []).includes(MIGRATION)).map(m => m.name);
+// la migración y todo lo que depende de ella, también de forma indirecta (social/0002 va después de social/0001)
+const WITH_DEPENDENTS = [MIGRATION];
+for (let grew = true; grew;) {
+  grew = false;
+  for (const m of NAMED)
+    if (!WITH_DEPENDENTS.includes(m.name) && (m.after ?? []).some(a => WITH_DEPENDENTS.includes(a))) {
+      WITH_DEPENDENTS.push(m.name);
+      grew = true;
+    }
+}
 const DAY = 24 * 3600000;
 
 // Mueve hacia atrás `ms` todo lo que tiene fecha en una conversación: mensajes, columnas de la ventana, ciclo abierto,

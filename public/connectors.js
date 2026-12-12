@@ -457,6 +457,9 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
           ) +
           ' · ' +
           plural(a.conversations, 'conversación', 'conversaciones') +
+          (a.metaAccount && a.metaAccount !== 'principal'
+            ? ' · cuenta de Meta «' + esc(a.metaAccountLabel) + '»'
+            : '') +
           '</small></div>' +
           chip(a.enabled ? 'Recibiendo' : 'En pausa', a.enabled ? 'ok' : 'warn') +
           (soc.canManage
@@ -517,6 +520,20 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
         opt('0', 'Sólo el curso de arriba', !edit || !edit.multi) +
         opt('1', 'Todos los cursos de la marca (el curso lo elige la persona)', Boolean(edit?.multi)) +
         '</select></label>' +
+        // con varias cuentas de Meta: con cuál entra y sale (la de la app que tiene la página en su portafolio)
+        ((soc.metaAccounts || []).length > 1
+          ? '<label class="field">Cuenta de Meta (la app que tiene esta página)<select name="metaAccount">' +
+            soc.metaAccounts
+              .map(m =>
+                opt(
+                  m.key,
+                  m.label + (m.ready ? '' : ' · le faltan datos'),
+                  edit ? edit.metaAccount === m.key : m.key === 'principal',
+                ),
+              )
+              .join('') +
+            '</select></label>'
+          : '') +
         '<label class="field">Nombre para reconocerla<input name="label" maxlength="60" value="' +
         esc(edit ? edit.label : '') +
         '" placeholder="Página GlobalVet, Instagram GlobalVet…"></label></div>' +
@@ -825,6 +842,7 @@ window.createConnectorsUI = function ({ state, api, esc, icon, showModal, toast 
           courseId: input.courseId || null,
           label: input.label || '',
           multi: input.multi === '1',
+          ...(input.metaAccount ? { metaAccount: input.metaAccount } : {}),
           ...(current ? { expectedRevision: current.revision } : {}),
         },
       });

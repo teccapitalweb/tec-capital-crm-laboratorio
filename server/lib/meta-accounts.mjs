@@ -131,6 +131,13 @@ export function composeMeta({ env, make }) {
     );
   };
   const pick = id => guard(accountOfNumber(id));
+  // Instagram y Messenger: de qué cuenta es una página o cuenta de Instagram. Lo fija server/modules/social (la clave
+  // guardada en social_accounts.meta_account); sin él, o si la página no está dada de alta, es de la principal.
+  let socialOwner = null;
+  const ownerOfSocial = id => {
+    const key = socialOwner?.(String(id ?? '').trim());
+    return key && byKey.has(key) ? key : PRIMARY;
+  };
   // Quién firmó: las cuentas cuyo secreto valida la petición (dos cuentas de una misma app comparten secreto). La
   // principal se comprueba como siempre; una adicional sólo si está completa.
   const signers = (headers, raw) => all.filter(a => usable(a) && a.adapter.verifyWebhook(headers, raw));
@@ -178,12 +185,14 @@ export function composeMeta({ env, make }) {
         return keys.has(PRIMARY) && !wabaOwner.has(String(entry?.id ?? '').trim());
       };
       const entry = (Array.isArray(body?.entry) ? body.entry : []).map(e => {
-        // Instagram y Messenger (entry[].messaging[]) son de la página de la cuenta principal: sólo si firmó ella.
+        // Instagram y Messenger (entry[].messaging[]): la entrada es de una página o cuenta de Instagram (entry.id), que
+        // es de UNA cuenta de Meta (la principal salvo que se haya dado de alta con otra): sólo si firmó ella.
         const messaging = Array.isArray(e?.messaging) ? e.messaging : [];
-        if (messaging.length && !keys.has(PRIMARY)) dropped += messaging.length;
+        const socialOk = keys.has(ownerOfSocial(e?.id));
+        if (messaging.length && !socialOk) dropped += messaging.length;
         return {
           ...e,
-          ...(messaging.length ? { messaging: keys.has(PRIMARY) ? messaging : [] } : {}),
+          ...(messaging.length ? { messaging: socialOk ? messaging : [] } : {}),
           changes: (Array.isArray(e?.changes) ? e.changes : []).filter(change => {
             if (mine(e, change)) return true;
             dropped += 1;
@@ -201,6 +210,9 @@ export function composeMeta({ env, make }) {
       return guard(a);
     },
     accountOf: id => accountOfNumber(id).key,
+    useSocialOwner(fn) {
+      socialOwner = typeof fn === 'function' ? fn : null;
+    },
     // Cada adaptador con el número por omisión de su cuenta: la puerta de salida se pone en todos (connectors.mjs).
     each: () => all.map(a => ({ adapter: a.adapter, defaultNumber: String(a.env.META_PHONE_NUMBER_ID || '').trim() })),
     accounts: () => all.map(view),

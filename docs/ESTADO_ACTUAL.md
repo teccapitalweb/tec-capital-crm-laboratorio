@@ -1,5 +1,9 @@
 # Estado actual del CRM
 
+## Facebook e Instagram de una cuenta de Meta adicional · 12 de diciembre de 2026 · sin publicar
+
+Una página de Facebook o un Instagram se da de alta con su cuenta de Meta (la principal o una de `META_ACCOUNTS`, como `bioterra`): sólo entra lo que firma la app de esa cuenta y lo que sale usa su token. Migración con nombre `social/0002-meta-account` (esquema `41+60.ad3ba097`); las páginas que ya existían siguen en la principal. Probado con un Meta de mentira de dos apps; servidor 998 de 998. Rama `feat/social-cuenta-adicional`, sin publicar. [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md), «Páginas de una cuenta de Meta adicional».
+
 ## Undécima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 «¿Cuántas sesiones son y qué días?» da el horario una sola vez; «¿cuánto me sale para 2 personas?» y «mi esposo también quiere, ¿cuánto sería por los dos?» dan el precio por persona, la suma y el descuento aprobado desde 3 (con aviso por dentro al equipo cuando alguien más quiere inscribirse); «¿cuánto cuesta en dólares?» dice que el precio está en pesos y cómo se paga desde fuera de México; cambiar de curso sin preguntar nada da la ficha sin consultar a la IA; a media plática la ficha va sin volver a saludar; y «¿dónde veo las grabaciones?» ya no empieza con «Sí.». **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `3a1714f`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; las siete frases y sus vecinas comprobadas en el simulador de producción). Falta verlo en WhatsApp real. Sin esquema nuevo; servidor 997 de 997. [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Respuestas flojas de la undécima ronda».

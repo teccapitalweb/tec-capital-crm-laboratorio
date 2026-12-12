@@ -12,8 +12,12 @@
 // Rutas (con sesión del equipo; alcance por marca):
 //   GET /api/social                        {canManage, configured, webhookPath, accounts[]}: las páginas y cuentas de
 //                                          Instagram de las marcas propias (nunca el token)
-//   PUT /api/social/accounts/:accountId    {channel, pageId, brandId, courseId?, multi?, label?, enabled?,
+//   PUT /api/social/accounts/:accountId    {channel, pageId, brandId, courseId?, multi?, label?, enabled?, metaAccount?,
 //                                          expectedRevision?} → asigna o cambia una página o cuenta (sólo administración)
+//
+// Varias cuentas de Meta (server/lib/meta-accounts.mjs): cada página o cuenta de Instagram se da de alta con la cuenta de
+// Meta del CRM a la que pertenece (`metaAccount`: 'principal' o una clave de META_ACCOUNTS, p. ej. 'bioterra'). Sus avisos
+// sólo se atienden si los firmó la app de esa cuenta y lo que sale usa el token de esa cuenta, nunca el de otra.
 // Ruta pública:
 //   GET /social-media/<ficha>              la imagen de un mensaje que sale (flyer, «Datos de pago», archivo del chat),
 //                                          para que Meta la baje: ficha al azar de un solo mensaje, 15 minutos, sólo
@@ -26,6 +30,7 @@ import { promisify } from 'node:util';
 import { explainMeta } from '../../connectors.mjs';
 import { brandCourses } from '../../course-match.mjs';
 import { artworkAsset } from '../../demo-catalog.mjs';
+import { metaAccountSpecs, PRIMARY } from '../../lib/meta-accounts.mjs';
 
 const derive = promisify(scrypt);
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -68,26 +73,38 @@ export default {
       String((!production && env.META_GRAPH_URL) || 'https://graph.facebook.com').replace(/\/+$/, '') +
       '/' +
       (/^v\d{1,3}\.\d$/.test(String(env.META_GRAPH_VERSION || '')) ? env.META_GRAPH_VERSION : 'v25.0');
-    const systemToken = () => {
-      const t = String(env.META_ACCESS_TOKEN || '').trim();
+    // Las cuentas de Meta declaradas en el entorno: la principal y las de META_ACCOUNTS. Sólo se leen sus llaves aquí,
+    // nunca se guardan ni salen en una respuesta.
+    const metaAccounts = () => metaAccountSpecs(env).accounts;
+    const metaAccount = key => metaAccounts().find(a => a.key === (key || PRIMARY)) || null;
+    const ready = a =>
+      Boolean(String(a?.env.META_ACCESS_TOKEN || '').trim() && String(a?.env.META_APP_SECRET || '').trim());
+    const systemToken = key => {
+      const a = metaAccount(key);
+      if (!a) throw fail(503, 'La cuenta de Meta «' + key + '» ya no está declarada en META_ACCOUNTS.');
+      const t = String(a.env.META_ACCESS_TOKEN || '').trim();
       if (!/^[A-Za-z0-9_|.\-]{20,}$/.test(t))
-        throw fail(503, 'Falta el token de Meta (META_ACCESS_TOKEN) para Instagram y Messenger.');
+        throw fail(
+          503,
+          'Falta el token de Meta (' + (a.primary ? 'META_' : a.prefix) + 'ACCESS_TOKEN) para Instagram y Messenger.',
+        );
       return t;
     };
-    const configured = () =>
-      Boolean(String(env.META_ACCESS_TOKEN || '').trim() && String(env.META_APP_SECRET || '').trim());
-    // El token de la página se pide una vez con el token del usuario del sistema y se guarda en memoria (nunca en la base).
+    const configured = () => metaAccounts().some(ready);
+    // El token de la página se pide una vez con el token del usuario del sistema de SU cuenta y se guarda en memoria
+    // (nunca en la base).
     const pageTokens = new Map();
-    async function pageToken(pageId) {
-      const hit = pageTokens.get(pageId);
+    async function pageToken(pageId, key = PRIMARY) {
+      const slot = key + ':' + pageId;
+      const hit = pageTokens.get(slot);
       if (hit && hit.until > now()) return hit.token;
       const res = await fetch(graph() + '/' + pageId + '?fields=access_token', {
-        headers: { Authorization: 'Bearer ' + systemToken() },
+        headers: { Authorization: 'Bearer ' + systemToken(key) },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.access_token)
         throw fail(502, 'No se pudo obtener el permiso de la página: ' + explainMeta(data?.error, res.status));
-      pageTokens.set(pageId, { token: String(data.access_token), until: now() + 30 * 60_000 });
+      pageTokens.set(slot, { token: String(data.access_token), until: now() + 30 * 60_000 });
       return String(data.access_token);
     }
 
@@ -386,7 +403,7 @@ export default {
       if (!account.enabled) return { providerRef: null, state: 'failed', reason: 'La cuenta está en pausa en el CRM.' };
       let token;
       try {
-        token = await pageToken(account.page_id);
+        token = await pageToken(account.page_id, account.meta_account);
       } catch (e) {
         return { providerRef: null, state: 'failed', reason: e.message };
       }
@@ -411,7 +428,8 @@ export default {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.message_id) {
-          if ([190, 102].includes(Number(data?.error?.code))) pageTokens.delete(account.page_id);
+          if ([190, 102].includes(Number(data?.error?.code)))
+            pageTokens.delete((account.meta_account || PRIMARY) + ':' + account.page_id);
           return { providerRef: null, state: 'failed', reason: explainMeta(data?.error, res.status) };
         }
         return { providerRef: String(data.message_id), state: 'sent', reason: null };
@@ -502,6 +520,8 @@ export default {
     }
 
     svc.connectors.useSocialInbound(inbound);
+    // De qué cuenta de Meta es cada página o cuenta de Instagram: el webhook sólo atiende lo que firmó esa cuenta.
+    svc.connectors.adapters?.channel?.meta?.useSocialOwner?.(id => accountRow(id)?.meta_account || null);
     svc.connectors.useSocialReceipt(receipt);
     svc.channel.useSocial({ send });
 
@@ -525,6 +545,11 @@ export default {
           : null,
       multi: Boolean(a.multi),
       label: a.label,
+      metaAccount: a.meta_account || PRIMARY,
+      metaAccountLabel: (() => {
+        const m = metaAccount(a.meta_account);
+        return m ? (m.primary ? 'Principal' : m.label) : a.meta_account + ' (ya no está declarada)';
+      })(),
       enabled: Boolean(a.enabled),
       revision: a.revision,
       updatedAt: a.updated_at,
@@ -547,6 +572,12 @@ export default {
           .filter(k => ids.has(k.brand_id))
           .map(k => ({ id: k.id, title: k.title, brandId: k.brand_id })),
         webhookPath: '/api/webhooks/channel/meta',
+        // las cuentas de Meta con las que se puede dar de alta una página (sólo clave, nombre y si tiene sus llaves)
+        metaAccounts: metaAccounts().map(a => ({
+          key: a.key,
+          label: a.primary ? 'Principal' : a.label,
+          ready: ready(a),
+        })),
         accounts: db
           .prepare('SELECT * FROM social_accounts ORDER BY created_at')
           .all()
@@ -565,6 +596,9 @@ export default {
       const brand = brandsOf(user).find(b => b.id === input.brandId);
       if (!brand) throw fail(404, 'Marca no disponible.', { code: 'not_found' });
       const courseId = input.courseId ? String(input.courseId) : null;
+      const wanted = input.metaAccount === undefined ? undefined : String(input.metaAccount || PRIMARY);
+      if (wanted !== undefined && !metaAccount(wanted))
+        throw fail(400, 'Esa cuenta de Meta no está declarada en el CRM.');
       if (courseId && !db.prepare('SELECT 1 FROM courses WHERE id=? AND brand_id=?').get(courseId, brand.id))
         throw fail(400, 'Ese curso no es de la marca.');
       const t = now(),
@@ -575,7 +609,7 @@ export default {
             throw fail(409, 'Alguien más cambió esta cuenta. Vuelve a cargar.', { code: 'stale' });
           if (current.channel !== channel) throw fail(409, 'Esta cuenta ya está dada de alta en otro canal.');
           db.prepare(
-            'UPDATE social_accounts SET page_id=?,brand_id=?,course_id=?,multi=?,label=?,enabled=?,revision=revision+1,updated_by=?,updated_at=? WHERE account_id=?',
+            'UPDATE social_accounts SET page_id=?,brand_id=?,course_id=?,multi=?,label=?,enabled=?,meta_account=?,revision=revision+1,updated_by=?,updated_at=? WHERE account_id=?',
           ).run(
             pageId,
             brand.id,
@@ -583,13 +617,14 @@ export default {
             input.multi === undefined ? current.multi : input.multi ? 1 : 0,
             input.label === undefined ? current.label : text(input.label, 80),
             input.enabled === undefined ? current.enabled : input.enabled ? 1 : 0,
+            wanted ?? current.meta_account,
             user.id,
             t,
             accountId,
           );
         } else
           db.prepare(
-            'INSERT INTO social_accounts(account_id,channel,page_id,brand_id,course_id,multi,label,enabled,revision,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?,?)',
+            'INSERT INTO social_accounts(account_id,channel,page_id,brand_id,course_id,multi,label,enabled,meta_account,revision,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?)',
           ).run(
             accountId,
             channel,
@@ -599,6 +634,7 @@ export default {
             input.multi ? 1 : 0,
             text(input.label, 80),
             input.enabled === false ? 0 : 1,
+            wanted ?? PRIMARY,
             user.id,
             t,
             t,
