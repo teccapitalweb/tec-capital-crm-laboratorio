@@ -277,8 +277,7 @@ De la décima ronda de pruebas en el simulador de producción de GlobalVet:
   si puede pagar por OXXO, transferencia, depósito o PayPal y la respuesta aprobada de pagos nombra esa vía, sale «¡Claro!»
   con esa respuesta (que ya pide el comprobante). «Te pago el viernes» sigue igual.
 
-Prueba: `test/flujo-flojas-ronda10.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
-`fix/respuestas-flojas-ronda10`, **sin publicar**.
+Prueba: `test/flujo-flojas-ronda10.test.mjs` (falla sin los arreglos). Sin esquema nuevo. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `49efb99`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción «lunes a jueves» da el horario, «ya pagué, ¿a nombre de quién…?» acusa el pago y da lo del nombre, «¿me lo recomiendas…?» da la ficha de Primeros auxilios, OXXO da «¡Claro!» con las formas de pago, y «te pago el viernes» y «¿cuál me recomiendas?» siguen igual; la de cámara ya es requisitos, pero en producción la IA la redacta con «¿Hay requisitos, tareas o examen?» en lugar de «¿Qué necesito para tomar el curso?»). Falta verlo en WhatsApp real.
 
 ## Respuestas flojas de la novena ronda (11 dic 2026)
 

@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Décima ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `49efb99`, sin esquema nuevo. Los días de la semana cuentan como pregunta de horario; «¿necesito cámara?» cuenta como
+requisitos; «ya pagué, ¿a nombre de quién sale el certificado?» contesta también lo del nombre; «¿me lo recomiendas?» da la
+ficha del curso de la plática; «¿puedo pagar en OXXO y mañana te mando el ticket?» dice que sí con las formas de pago.
+Servidor 996 de 996. Detalle en [PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Respuestas flojas de la décima
+ronda».
+
 ## Novena ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
 
 Commit `731c357`, sin esquema nuevo. «¿Me pasas el link para entrar a la clase?» sin compra contesta cuándo llega el enlace;
