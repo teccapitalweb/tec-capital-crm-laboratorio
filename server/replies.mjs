@@ -352,12 +352,12 @@ const PATTERNS = [
   // no la modalidad (prueba de GlobalVet, 10 dic 2026). «¿Es en vivo?» sigue siendo modalidad.
   [
     'recording',
-    /\b(si no (puedo|pudiera|podria|alcanzo a) (entrar|conectarme|estar|asistir|llegar)|no (puedo|podre|podria|alcanzo a) (entrar|conectarme|asistir|estar) en vivo|(me )?(pierdo|pierda|perdi) (una|la|alguna|algun|un) (clase|sesion|dia)|si falto)\b/,
+    /\b(si no (puedo|pudiera|podria|alcanzo a) (entrar|conectarme|estar|asistir|llegar)|no (puedo|podre|podria|alcanzo a) (entrar|conectarme|asistir|estar) en vivo|(me )?(pierdo|pierda|perdi) (una|la|alguna|algun|un) (clase|sesion|dia)|si falto|(regreso|vuelvo|llego) de (mis )?(vacaciones|viaje)|(estoy|estare|ando|andare|voy a estar) de (vacaciones|viaje)|(salgo|me voy) de (vacaciones|viaje)|no (voy a|podre|podria) estar|no estare)\b/,
     0.8,
   ],
   [
     'schedule',
-    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|docente|docentes|profesor|profesora|profesores|maestro|maestra|maestros|instructor|instructores|ponentes?|expositor(es)?|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora|a que hr|que hr|a q hr)\b|^cuando$/,
+    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|quien es (el|la) (doctor|doctora|ponente|maestr[oa]|profe|profesor|profesora|docente)|(doctor|doctora|ponente|maestr[oa]|profe) que (lo|la) (da|imparte|va a dar)|docente|docentes|profesor|profesora|profesores|maestro|maestra|maestros|instructor|instructores|ponentes?|expositor(es)?|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora|a que hr|que hr|a q hr)\b|^cuando$/,
     0.8,
   ],
   [
@@ -378,7 +378,7 @@ const PATTERNS = [
   ],
   [
     'modality',
-    /\b(modalidad|en linea|online|presencial|virtual|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da|dan|imparten|se imparte|se imparten|se dan)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran?|quedan|se ubican?|son)|de donde (son|es)|donde se toma|donde es la clase|donde son las clases|como son las clases|donde seria|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
+    /\b(modalidad|en linea|online|presencial|virtual|(hacen|tienen|hay|dan|manejan|ofrecen|son|seran) (cursos |clases |sesiones )?(presenciales|virtuales)|zoom|meet|plataforma|donde es|donde se imparte|donde me conecto|como me conecto|por donde (es|son|se da|dan|imparten|se imparte|se imparten|se dan)|en vivo|ubicad[oa]s?|ubicacion|sucursal|sucursales|direccion|donde (estan|se encuentran?|quedan|se ubican?|son)|de donde (son|es)|donde se toma|donde es la clase|donde son las clases|como son las clases|donde seria|como entro a la clase|como ingreso a la clase|como entro a las clases)\b/,
     0.8,
   ],
   ['recording', /\b(grabaci|grabad|graban?\b|grabar\b|no puedo asistir|repeticion|ver despues)/, 0.8],
@@ -1100,6 +1100,13 @@ export function createReplies({
       /\b(falto|faltar|falte|faltara|faltan?|no (puedo|pude|alcanzo a|logro) (asistir|entrar|conectarme|llegar)|no asisto|me pierdo|pierdo una clase|perder una clase)\b/.test(
         askText,
       );
+    // «Regreso de vacaciones el 20», «estoy de viaje esa semana»: se va a perder clases; lo contesta la grabación, sin un «Sí.» suelto.
+    const awayFromClass =
+      !forced &&
+      !pressed &&
+      /\b((regreso|vuelvo|llego) de (mis )?(vacaciones|viaje)|(estoy|estare|ando|andare|voy a estar) de (vacaciones|viaje)|(salgo|me voy) de (vacaciones|viaje)|no (voy a|podre|podria) estar|no estare)\b/.test(
+        askText,
+      );
     const groupSizeAsk =
       !forced &&
       !pressed &&
@@ -1372,13 +1379,20 @@ export function createReplies({
       'quiero',
       'trabajo',
       'interesa',
+      'tambien',
+      'solamente',
+      'unicamente',
     ]);
+    // «¿Sirve para dueños de mascotas o sólo veterinarios?», «¿es para estudiantes?»: pregunta para quién es el curso.
+    const AUDIENCE_ASK =
+      /\b(sirve|es|son|esta|aplica|funciona|recomendado|pensado) (solo |solamente |unicamente |nada mas |tambien )?para (duen\w*|propietari\w*|tutores?|medicos?|veterinari\w*|mvz|estudiantes?|tecnicos?|auxiliares|principiantes|personas|gente|cualquiera|aficionad\w*|criadores?|productores?|rancheros?)\b|\bpara quien(es)? (es|son|esta)\b|\bdirigido (a|para)\b/;
     const suitsProfile = () => {
       if (
-        !/\b(me sirve|me serviria|me conviene|es para mi|lo puedo tomar|puedo tomarlo|me aplica|aplica para mi|sirve para mi)\b/.test(
+        !AUDIENCE_ASK.test(said) &&
+        (!/\b(me sirve|me serviria|me conviene|es para mi|lo puedo tomar|puedo tomarlo|me aplica|aplica para mi|sirve para mi)\b/.test(
           said,
         ) ||
-        !/\b(soy|trabajo|estudio|me dedico|tengo)\b/.test(said)
+          !/\b(soy|trabajo|estudio|me dedico|tengo)\b/.test(said))
       )
         return null;
       const own = kb.find(k => k.course_id === c.course_id && /\bpara quien\b/.test(normalize(k.question)));
@@ -1395,6 +1409,7 @@ export function createReplies({
     let trustHit = null;
     // la respuesta aprobada que habla del certificado cuando no se ve la clase en vivo (la ve en grabación)
     let certAbsenceHit = null;
+    let awayHit = null;
     const certAbsenceAnswer = () =>
       kb.find(
         k =>
@@ -1975,6 +1990,13 @@ export function createReplies({
         'Pregunta si pierde el certificado al faltar: respuesta aprobada «' +
         certAbsenceHit.question +
         '», sin el «Sí.» suelto (se leería como «sí lo pierdes»).';
+    } else if (awayFromClass && (awayHit = kb.find(k => k.topic === 'recording'))) {
+      out.reply = '¡Sin problema! ' + awayHit.answer.replace(/^(sí|si)[.,!]\s+/i, '');
+      out.sources.push({ type: 'knowledge', id: awayHit.id, revision: awayHit.revision, question: awayHit.question });
+      out.reason =
+        'Se va a perder clases (vacaciones o viaje): respuesta aprobada «' +
+        awayHit.question +
+        '», sin el «Sí.» suelto (no preguntó nada).';
     } else if (groupSizeAsk) {
       out.reply = copy.groupSize(ctx);
       out.sources.push(catalogueSource);
@@ -2555,7 +2577,9 @@ export function createReplies({
         : 'Pregunta hasta cuándo puede inscribirse: fecha de inicio del catálogo; no se crea un pedido sin que lo pida.';
     } else if (
       intent === 'schedule' &&
-      /\b(quien|docente|docentes|profesor\w*|maestr[oa]s?|instructor\w*|ponentes?|expositor\w*)\b/.test(said) &&
+      /\b(quien|docente|docentes|profesor\w*|maestr[oa]s?|instructor\w*|ponentes?|expositor\w*|doctor\w*)\b/.test(
+        said,
+      ) &&
       !/\b(fecha|fechas|horario|horarios|cuando|hora|dias?|empieza|inicia)\b/.test(said)
     ) {
       // «¿Quién da el curso?»: el docente primero, no la ficha de fechas con el nombre perdido en medio.
@@ -2822,7 +2846,9 @@ export function createReplies({
         question: suitsEntry.question,
       });
       out.reason =
-        'Dice a qué se dedica y pregunta si le sirve: la ficha de este curso («' +
+        (AUDIENCE_ASK.test(said)
+          ? 'Pregunta para quién es el curso: la ficha de este curso («'
+          : 'Dice a qué se dedica y pregunta si le sirve: la ficha de este curso («') +
         suitsEntry.question +
         '») nombra su perfil.';
     } else if (fromKnowledge(0.5, null, { deferWeak: true })) {

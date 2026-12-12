@@ -259,6 +259,27 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la octava ronda (11 dic 2026)
+
+De la octava ronda de pruebas en el simulador de producción de GlobalVet:
+
+- **«¿Quién es la doctora que lo da? ¿Tiene experiencia?»** iba a la IA con la respuesta de validez del certificado de
+  respaldo: «doctora» no contaba como pregunta por el docente. Ahora «quién es la doctora/el doctor/el ponente» y «la doctora
+  que lo da» dicen el docente de la apertura (`copy.teacher`). «Soy doctora, ¿me sirve?» no cambia: decir el propio perfil
+  no pregunta por el docente. Lo de la experiencia no se contesta porque el catálogo no guarda la trayectoria del docente.
+- **«¿Sirve para dueños de mascotas o sólo veterinarios?»** iba a la IA sin fuente. Una pregunta de para quién es el curso
+  (`AUDIENCE_ASK`) usa la ficha del curso («¿Para quién es este curso…?») si nombra el perfil que se pregunta; si no lo
+  nombra, sigue la respuesta general de siempre.
+- **«Me interesa, pero es el 18 de enero y regreso de vacaciones el 20»** recibía la ficha otra vez (por «me interesa»).
+  Un mensaje de que se va a perder clases (vacaciones, viaje, «no voy a estar») recibe la respuesta aprobada de la
+  grabación con «¡Sin problema!» en lugar del «Sí.» suelto (`awayFromClass`).
+- **«¿Hacen cursos presenciales?»** iba a la IA: la regla sólo conocía «presencial». Ahora también «hacen/tienen/hay…
+  cursos presenciales» o «virtuales»; «¿tienen estacionamiento para las clases presenciales?» sigue sin respuesta (la
+  cuida `test/memory-context.test.mjs`).
+
+Prueba: `test/flujo-flojas-ronda8.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
+`fix/respuestas-flojas-ronda8`, **sin publicar**.
+
 ## La duración de cada clase depende del curso (11 dic 2026)
 
 El dueño aclaró que las clases duran «mayormente una hora, a veces dos», según el curso. La respuesta aprobada de GlobalVet
