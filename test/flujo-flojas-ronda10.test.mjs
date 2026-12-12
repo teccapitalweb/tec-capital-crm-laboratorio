@@ -35,10 +35,27 @@ test('respuestas flojas de la décima ronda', async t => {
         "INSERT INTO knowledge_entries(id,brand_id,course_id,topic,question,variants,answer,status,created_at,updated_at) VALUES(?,'globalvet',?,?,?,'[]',?,'approved',?,?)",
       )
       .run(randomUUID(), course, topic, question, answer, at, (at += 1000));
+  // Las de requisitos tal como están en GlobalVet: en producción «¿necesito cámara o micrófono?» tomaba «¿Hay requisitos,
+  // tareas o examen?», que no habla del equipo (décima ronda, 11 dic 2026).
+  knowledge(
+    'requirements',
+    '¿Hay requisitos, tareas o examen?',
+    'No hay requisitos previos ni examen. Sólo necesitas conectarte a las sesiones, en vivo o en su grabación.',
+  );
+  knowledge(
+    'requirements',
+    '¿Es nivel básico o avanzado?',
+    'Van de lo básico a lo intermedio: empiezan por los fundamentos y llegan a casos de la práctica diaria.',
+  );
+  knowledge(
+    'requirements',
+    '¿Puedo tomarlo si soy estudiante o no soy veterinario?',
+    'Sí. Nuestros cursos están pensados para médicos veterinarios, estudiantes de veterinaria y técnicos o auxiliares.',
+  );
   knowledge(
     'requirements',
     '¿Qué necesito para tomar el curso?',
-    'Sólo necesitas conexión a internet y un dispositivo para conectarte a las sesiones en vivo.',
+    'No se requieren conocimientos previos: el curso parte de lo básico. Sólo necesitas conexión a internet y un dispositivo para conectarte a las sesiones en vivo.',
   );
   knowledge(
     'general',
@@ -74,6 +91,17 @@ test('respuestas flojas de la décima ronda', async t => {
   // ---- cámara o micrófono: lo aprobado de qué se necesita
   const camara = await sim('necesito camara o microfono para las clases?');
   assert.match(camara.reply, /conexión a internet y un dispositivo/, camara.reason);
+  assert.match(camara.reason, /¿Qué necesito para tomar el curso\?/, 'no la de requisitos, tareas o examen');
+  for (const frase of ['¿ocupo computadora para las clases?', '¿tengo que prender la cámara?']) {
+    const r = await sim(frase);
+    assert.match(r.reason + r.reply, /internet y un dispositivo/, frase + ': ' + r.reason);
+  }
+  const requisitos = await sim('hay requisitos?');
+  assert.match(
+    requisitos.reply,
+    /No hay requisitos previos ni examen/,
+    '«¿hay requisitos?» sigue igual: ' + requisitos.reason,
+  );
 
   // ---- ya pagó y pregunta el nombre del certificado: las dos cosas
   const pago = await sim('ya pague, a nombre de quien sale el certificado?');

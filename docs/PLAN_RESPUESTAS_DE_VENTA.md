@@ -279,6 +279,13 @@ De la décima ronda de pruebas en el simulador de producción de GlobalVet:
 
 Prueba: `test/flujo-flojas-ronda10.test.mjs` (falla sin los arreglos). Sin esquema nuevo. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `49efb99`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción «lunes a jueves» da el horario, «ya pagué, ¿a nombre de quién…?» acusa el pago y da lo del nombre, «¿me lo recomiendas…?» da la ficha de Primeros auxilios, OXXO da «¡Claro!» con las formas de pago, y «te pago el viernes» y «¿cuál me recomiendas?» siguen igual; la de cámara ya es requisitos, pero en producción la IA la redacta con «¿Hay requisitos, tareas o examen?» en lugar de «¿Qué necesito para tomar el curso?»). Falta verlo en WhatsApp real.
 
+**Ajuste de la cámara (11 dic 2026, rama `fix/camara-que-necesito`, sin publicar).** En producción hay cinco respuestas
+de requisitos y la de cámara caía en «¿Hay requisitos, tareas o examen?» (25 % de parecido), que no habla del equipo.
+Ahora una pregunta que nombra cámara, micrófono, audífonos, bocinas o computadora junto con «necesito», «ocupo», «hay
+que», «tengo que», «debo» u «obligatorio» (y no menciona el celular o la tableta, que tienen su propia respuesta) recibe tal cual la respuesta aprobada «¿Qué necesito para tomar el curso?»
+(la que habla de internet y un dispositivo); «¿hay requisitos?» sigue igual. La prueba siembra las cinco respuestas de
+requisitos con su texto real y falla sin el arreglo. Sin esquema nuevo.
+
 ## Respuestas flojas de la novena ronda (11 dic 2026)
 
 De la novena ronda de pruebas en el simulador de producción de GlobalVet:

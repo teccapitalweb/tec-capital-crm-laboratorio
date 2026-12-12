@@ -1122,6 +1122,15 @@ export function createReplies({
       !forced &&
       !pressed &&
       /\b(me lo|lo) (recomiendas|recomiendan|recomendarias|recomendaria|aconsejas|aconsejarias)\b/.test(askText);
+    // «¿Necesito cámara o micrófono?»: la respuesta aprobada de qué se necesita para tomar el curso, tal cual (la IA la
+    // redactaba con «¿Hay requisitos, tareas o examen?», que no habla de internet ni del dispositivo).
+    const equipmentAsk =
+      !forced &&
+      !pressed &&
+      /\b(camara|microfono|audifonos|bocinas|computadora|laptop|compu)\b/.test(askText) &&
+      // «¿necesito computadora o puedo desde el celular?» lo contesta la respuesta aprobada del celular.
+      !/\b(celular|telefono|cel|movil|tablet|tableta|ipad)\b/.test(askText) &&
+      /\b(necesito|ocupo|se necesita|se ocupa|hay que|debo|tengo que|es necesari\w*|obligatori\w*)\b/.test(askText);
     const groupSizeAsk =
       !forced &&
       !pressed &&
@@ -1427,6 +1436,7 @@ export function createReplies({
     let awayHit = null;
     let classLinkHit = null;
     let thisCourseHit = null;
+    let equipmentHit = null;
     let laterMethod = null;
     let laterMethodHit = null;
     const certAbsenceAnswer = () =>
@@ -2043,6 +2053,23 @@ export function createReplies({
         question: thisCourseHit.question,
       });
       out.reason = 'Pregunta si le recomiendan este curso: la ficha del curso «' + thisCourseHit.question + '».';
+    } else if (
+      equipmentAsk &&
+      (equipmentHit = kb.find(
+        k =>
+          /\bque necesito\b/.test(normalize(k.question)) &&
+          /\b(internet|dispositivo|conexion)\b/.test(normalize(k.answer)),
+      ))
+    ) {
+      out.reply = equipmentHit.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: equipmentHit.id,
+        revision: equipmentHit.revision,
+        question: equipmentHit.question,
+      });
+      out.reason =
+        'Pregunta qué equipo necesita (cámara, micrófono…): respuesta aprobada «' + equipmentHit.question + '».';
     } else if (groupSizeAsk) {
       out.reply = copy.groupSize(ctx);
       out.sources.push(catalogueSource);
