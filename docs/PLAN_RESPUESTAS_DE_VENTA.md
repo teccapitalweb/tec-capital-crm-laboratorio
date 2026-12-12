@@ -277,8 +277,7 @@ De la octava ronda de pruebas en el simulador de producción de GlobalVet:
   cursos presenciales» o «virtuales»; «¿tienen estacionamiento para las clases presenciales?» sigue sin respuesta (la
   cuida `test/memory-context.test.mjs`).
 
-Prueba: `test/flujo-flojas-ronda8.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
-`fix/respuestas-flojas-ronda8`, **sin publicar**.
+Prueba: `test/flujo-flojas-ronda8.test.mjs` (falla sin los arreglos). Sin esquema nuevo. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `d3ffeff`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción la doctora da el docente, «dueños de mascotas» da la ficha de Primeros auxilios, «regreso de vacaciones el 20» da la grabación con «¡Sin problema!», «¿hacen cursos presenciales?» ya es modalidad y la IA la redacta con lo aprobado de modalidad, y «¿quién da el curso?», «¿queda grabado?» y «¿es para veterinarios o también estudiantes?» (ahora con la ficha de Dermatología) salen bien). Falta verlo en WhatsApp real.
 
 ## La duración de cada clase depende del curso (11 dic 2026)
 

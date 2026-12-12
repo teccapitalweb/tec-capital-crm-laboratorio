@@ -9,6 +9,14 @@ archivo que no cabe queda «no entregado» con su motivo. Los avisos de entregad
 Instagram) marcan las palomitas del chat. Sin esquema nuevo ni pantalla nueva. Probado sólo con el Meta de mentira
 (servidor 979 de 979). Detalle en [PLAN_INSTAGRAM_MESSENGER.md](PLAN_INSTAGRAM_MESSENGER.md).
 
+## Octava ronda de respuestas flojas · 11 de diciembre de 2026 · publicado
+
+Commit `d3ffeff`, sin esquema nuevo. «¿Quién es la doctora que lo da?» dice el docente de la apertura; «¿sirve para dueños
+de mascotas o sólo veterinarios?» usa la ficha del curso cuando nombra ese perfil; «regreso de vacaciones el 20» contesta con
+la grabación (sin «Sí.» suelto) en lugar de la ficha; «¿hacen cursos presenciales?» ya cuenta como modalidad. Servidor 993 de
+994 (la que falla, `test/whatsapp-media-order.test.mjs`, pasa sola: intermitente). Detalle en
+[PLAN_RESPUESTAS_DE_VENTA.md](PLAN_RESPUESTAS_DE_VENTA.md), «Respuestas flojas de la octava ronda».
+
 ## La duración de cada clase depende del curso · 11 de diciembre de 2026 · publicado
 
 Commit `fb2a278`, sin esquema nuevo. El dueño aclaró que las clases duran casi siempre una hora y a veces dos. Con el horario
