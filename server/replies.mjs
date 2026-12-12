@@ -357,7 +357,7 @@ const PATTERNS = [
   ],
   [
     'schedule',
-    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|quien es (el|la) (doctor|doctora|ponente|maestr[oa]|profe|profesor|profesora|docente)|(doctor|doctora|ponente|maestr[oa]|profe) que (lo|la) (da|imparte|va a dar)|docente|docentes|profesor|profesora|profesores|maestro|maestra|maestros|instructor|instructores|ponentes?|expositor(es)?|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora|a que hr|que hr|a q hr)\b|^cuando$/,
+    /\b(fecha|fechas|horario|horarios|calendario|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|a que hora|que hora|(que|cual|primer|ultimo|proximo) dias?|cuando (es|son|seria|empieza|empiezan|inicia|inician|comienza|comienzan|arranca|abren|hay|toca)|para cuando|quien (lo |la |los |las |nos )?(da|dara|imparte|impartira|ensena|va a dar|va a impartir)|quien es (el|la) (doctor|doctora|ponente|maestr[oa]|profe|profesor|profesora|docente)|(doctor|doctora|ponente|maestr[oa]|profe) que (lo|la) (da|imparte|va a dar)|(son|es|seran|sera|hay clases?|dan clases?) (de |el |los |en )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)s?|(lunes|martes|miercoles|jueves|viernes|sabado|domingo)s? (a|y) (lunes|martes|miercoles|jueves|viernes|sabado|domingo)s?|(son|es|seran|hay clases?|dan clases?) (entre semana|(en |el |los )?fin(es)? de semana)|docente|docentes|profesor|profesora|profesores|maestro|maestra|maestros|instructor|instructores|ponentes?|expositor(es)?|(es|son|sera|seria) (en la|por la|de) (noche|tarde|manana)|hoy (es|hay) (la )?clase|es hoy|ya empezo|ya inicio|ya comenzo|ya arranco|q dias?|a q hora|q hora|a que hr|que hr|a q hr)\b|^cuando$/,
     0.8,
   ],
   [
@@ -373,7 +373,7 @@ const PATTERNS = [
     'requirements',
     // «requisitos?»: con «\b» tras «requisito» el plural no entraba (lo mostraron los chats reales de GlobalVet, 1 dic 2026);
     // «sin ser veterinaria», «puedo tomarlo sin…»: pregunta si le sirve sin el perfil.
-    /\b(requisitos?|conocimientos previos|necesito saber|que necesito|sin ser (veterinari[oa]s?|medic[oa]s?|profesional|tecnic[oa]s?|doctor[a]?)|(puedo|podria|se puede) tomar(lo|la)? sin|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet)|(es|son|sera) (solo |solamente |unicamente |exclusivo |exclusivamente )?para (medicos |puros |solo )?(veterinari[oa]s?|estudiantes|profesionales|cualquier persona|cualquiera|todo publico|(el )?publico en general)|solo (es )?para (medicos )?veterinari[oa]s?|(es necesario|necesito|tengo que|hay que|debo|se necesita|se requiere) ser (medic[oa] )?(veterinari[oa]|estudiante|profesional|mvz)|no soy (medic[oa] )?veterinari[oa]|publico en general|todo publico|(a|para) quien(es)? (esta|va) dirigido|solo (es )?(para|por) (mvz|vets?|medicos)|conocimientos? previos?|previo conocimiento|que escolaridad|no importa (que|si) no (sea|soy)|limite de edad|(desde|a partir de) que edad|menor de edad|si soy \w+ puedo (tomar|entrar|inscribirme))\b/,
+    /\b(requisitos?|conocimientos previos|necesito saber|que necesito|(necesito|ocupo|se necesita|se ocupa|hay que (tener|prender)|debo (tener|prender)|tengo que (tener|prender)) (una |la |mi )?(camara|microfono|audifonos|bocinas|computadora|laptop|compu)|sin ser (veterinari[oa]s?|medic[oa]s?|profesional|tecnic[oa]s?|doctor[a]?)|(puedo|podria|se puede) tomar(lo|la)? sin|(desde|con|en) (el|mi|un) (celular|cel|telefono|tablet)|(es|son|sera) (solo |solamente |unicamente |exclusivo |exclusivamente )?para (medicos |puros |solo )?(veterinari[oa]s?|estudiantes|profesionales|cualquier persona|cualquiera|todo publico|(el )?publico en general)|solo (es )?para (medicos )?veterinari[oa]s?|(es necesario|necesito|tengo que|hay que|debo|se necesita|se requiere) ser (medic[oa] )?(veterinari[oa]|estudiante|profesional|mvz)|no soy (medic[oa] )?veterinari[oa]|publico en general|todo publico|(a|para) quien(es)? (esta|va) dirigido|solo (es )?(para|por) (mvz|vets?|medicos)|conocimientos? previos?|previo conocimiento|que escolaridad|no importa (que|si) no (sea|soy)|limite de edad|(desde|a partir de) que edad|menor de edad|si soy \w+ puedo (tomar|entrar|inscribirme))\b/,
     0.8,
   ],
   [
@@ -1116,6 +1116,12 @@ export function createReplies({
       /\b(link|liga|enlace|url)\b.{0,30}\b(clase|clases|sesion|sesiones|meet|zoom|entrar|conectarme|grupo)\b/.test(
         askText,
       );
+    // «¿Me lo recomiendas si apenas voy en tercer semestre?»: «lo» es el curso de la plática; contesta su ficha (antes
+    // preguntaba «¿qué tema te interesa?» como si no hubiera curso).
+    const thisCourseAsk =
+      !forced &&
+      !pressed &&
+      /\b(me lo|lo) (recomiendas|recomiendan|recomendarias|recomendaria|aconsejas|aconsejarias)\b/.test(askText);
     const groupSizeAsk =
       !forced &&
       !pressed &&
@@ -1420,6 +1426,9 @@ export function createReplies({
     let certAbsenceHit = null;
     let awayHit = null;
     let classLinkHit = null;
+    let thisCourseHit = null;
+    let laterMethod = null;
+    let laterMethodHit = null;
     const certAbsenceAnswer = () =>
       kb.find(
         k =>
@@ -2022,6 +2031,18 @@ export function createReplies({
         question: classLinkHit.question,
       });
       out.reason = 'Pide el enlace de la clase sin haber comprado: respuesta aprobada «' + classLinkHit.question + '».';
+    } else if (
+      thisCourseAsk &&
+      (thisCourseHit = kb.find(k => k.course_id === c.course_id && /\bpara quien\b/.test(normalize(k.question))))
+    ) {
+      out.reply = thisCourseHit.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: thisCourseHit.id,
+        revision: thisCourseHit.revision,
+        question: thisCourseHit.question,
+      });
+      out.reason = 'Pregunta si le recomiendan este curso: la ficha del curso «' + thisCourseHit.question + '».';
     } else if (groupSizeAsk) {
       out.reply = copy.groupSize(ctx);
       out.sources.push(catalogueSource);
@@ -2233,6 +2254,25 @@ export function createReplies({
         out.task = { kind: 'pay' };
         out.reason =
           'Menciona un pago realizado: la IA lo acusa y al equipo le llega un aviso por dentro para validarlo.';
+        // «Ya pagué, ¿a nombre de quién sale el certificado?»: también se contesta lo del certificado (antes se perdía).
+        const certName =
+          /\b(certificad\w*|constancia|diploma)\b/.test(said) &&
+          /\bnombre\b/.test(said) &&
+          kb.find(
+            k =>
+              /\bnombre\b/.test(normalize(k.question)) && /\b(certificad\w*|constancia)\b/.test(normalize(k.question)),
+          );
+        if (certName) {
+          out.reply += '\n\n' + (ctx.style?.emojis !== false ? '🎓 ' : '') + certName.answer;
+          out.sources.push({
+            type: 'knowledge',
+            id: certName.id,
+            revision: certName.revision,
+            question: certName.question,
+          });
+          out.reason +=
+            ' También pregunta por el nombre del certificado: respuesta aprobada «' + certName.question + '».';
+        }
       }
       out.skillDecision = skillTrace(
         'revision_de_pago',
@@ -2353,6 +2393,34 @@ export function createReplies({
           payKind === 'broken'
             ? 'El enlace de pago no le funciona: aviso por dentro al equipo.'
             : 'Algo no le llegó: aviso por dentro al equipo.';
+      } else if (
+        payKind === 'later' &&
+        (laterMethod =
+          /\b(puedo|se puede|aceptan|acepta) (pagar |pagarlo |pagarte )?(en|por|con) (oxxo|transferencia|deposito|paypal)\b/.exec(
+            said,
+          )) &&
+        (laterMethodHit = kb.find(
+          k =>
+            k.topic === 'payment' &&
+            new RegExp('\\b' + laterMethod[4] + '\\b').test(normalize(k.answer)) &&
+            /\bcomprobante\b/.test(normalize(k.answer)),
+        ))
+      ) {
+        // Pregunta si puede pagar por esa vía (y avisar después): sí, con la respuesta aprobada de formas de pago, que ya
+        // dice que mande su comprobante por aquí (antes salía «sin prisa, cuando estés listo»).
+        out.reply = '¡Claro! ' + copy.withoutAdvisorOffer(laterMethodHit.answer);
+        out.sources.push({
+          type: 'knowledge',
+          id: laterMethodHit.id,
+          revision: laterMethodHit.revision,
+          question: laterMethodHit.question,
+        });
+        out.reason =
+          'Pregunta si puede pagar por ' +
+          laterMethod[4] +
+          ' y avisar después: conocimiento aprobado «' +
+          laterMethodHit.question +
+          '».';
       } else if (payKind === 'later') {
         const o = payments?.openOrder(c.id);
         out.reply = copy.payLater(user?.name, {

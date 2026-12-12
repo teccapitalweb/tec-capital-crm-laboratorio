@@ -259,6 +259,27 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la décima ronda (11 dic 2026)
+
+De la décima ronda de pruebas en el simulador de producción de GlobalVet:
+
+- **«¿Las clases son de lunes a jueves?»** iba a la IA: los nombres de los días no contaban como pregunta de horario.
+  Ahora «son de lunes…», «lunes a jueves», «hay clases los sábados» y «hay clases entre semana / el fin de semana» dan el
+  horario. «Regreso el lunes» y un mensaje que sólo menciona «entre semana» no cambian (la cuida `test/mcp.test.mjs`).
+- **«¿Necesito cámara o micrófono para las clases?»** iba a la IA sin fuente. Cuenta como requisitos y contesta lo
+  aprobado de qué se necesita.
+- **«Ya pagué, ¿a nombre de quién sale el certificado?»** sólo acusaba el pago. Ahora también pega la respuesta aprobada
+  de cómo escribir el nombre para el certificado.
+- **«¿Me lo recomiendas si apenas voy en tercer semestre?»** preguntaba «¿qué tema te interesa?» como si no hubiera
+  curso. «Me lo recomiendas» habla del curso de la plática: contesta su ficha (`thisCourseAsk`). «¿Cuál me recomiendas?»
+  sigue preguntando el tema.
+- **«¿Puedo pagar en OXXO hoy y mañana te mando el ticket?»** salía como «sin prisa, cuando estés listo». Si pregunta
+  si puede pagar por OXXO, transferencia, depósito o PayPal y la respuesta aprobada de pagos nombra esa vía, sale «¡Claro!»
+  con esa respuesta (que ya pide el comprobante). «Te pago el viernes» sigue igual.
+
+Prueba: `test/flujo-flojas-ronda10.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
+`fix/respuestas-flojas-ronda10`, **sin publicar**.
+
 ## Respuestas flojas de la novena ronda (11 dic 2026)
 
 De la novena ronda de pruebas en el simulador de producción de GlobalVet:
