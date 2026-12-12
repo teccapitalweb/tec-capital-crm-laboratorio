@@ -193,6 +193,7 @@ const TEXTS = {
   thanksEnrolled: () => copy.thanksEnrolled('Ana'),
   deadline: () => copy.deadline(ctx),
   nextEdition: () => copy.nextEdition(ctx),
+  priceMeanwhile: () => copy.priceMeanwhile(ctx),
   notifyNext: () => copy.notifyNext(ctx, 'Ana'),
   abroad: () => copy.abroad(ctx, ['Colombia', 'America/Bogota']),
   timeObjection: () => copy.timeObjection(ctx, 'Cada sesión se graba.') + copy.timeObjection(ctx),

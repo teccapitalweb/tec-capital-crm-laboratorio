@@ -259,6 +259,22 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas flojas de la novena ronda (11 dic 2026)
+
+De la novena ronda de pruebas en el simulador de producción de GlobalVet:
+
+- **«¿Me pasas el link para entrar a la clase?»** iba a la IA con la respuesta del certificado de respaldo: «link» no
+  contaba como «enlace». Sin compra (`classLinkAsk`), contesta la respuesta aprobada de cuándo llega el enlace; con compra
+  la siguen atendiendo los accesos.
+- **«¿Cuándo es el siguiente curso? Este ya no alcanzo»** repetía la ficha completa de la apertura que la persona no
+  alcanza. Sin otra apertura, `copy.nextEdition` dice corto cuál es la única fecha y ofrece «Avísame».
+- **«¿Hay precio para egresados?»** decía «Déjame confirmar…» sin ningún precio. Ahora, mientras una persona lo confirma
+  (el aviso por dentro de siempre), da el precio de siempre (`copy.priceMeanwhile`). Si hay precio de egresados lo decide
+  el dueño.
+
+Prueba: `test/flujo-flojas-ronda9.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
+`fix/respuestas-flojas-ronda9`, **sin publicar**.
+
 ## Respuestas flojas de la octava ronda (11 dic 2026)
 
 De la octava ronda de pruebas en el simulador de producción de GlobalVet:

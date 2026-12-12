@@ -1117,12 +1117,18 @@ export const recap = (ctx, name, { state = 'info', reference = null } = {}) =>
 // Fechas que no son «¿cuándo empieza?».
 export const deadline = ctx =>
   scheduleBody(ctx) + '\n\n' + 'Por ahora las inscripciones están abiertas. ' + seatCta(ctx);
+// «¿Cuándo es el siguiente?»: sin otra apertura, se dice corto cuál es la única (antes salía la ficha completa con su
+// horario, aunque la persona acababa de decir que ésa no la alcanza).
 export const nextEdition = ctx =>
-  scheduleBody(ctx) +
-  '\n\nPor ahora ésta es la única fecha programada de ' +
+  (on(ctx) ? '📅 ' : '') +
+  'Por ahora la única fecha programada de ' +
   b(ctx, ctx.course.title) +
+  (startText(ctx.edition) ? ' es la que inicia el ' + startText(ctx.edition) : '') +
   '; todavía no hay otra.\n\n' +
   step(ctx, 'Si prefieres esperar a la siguiente, escribe ' + key(ctx, 'Avísame') + ' y te aviso cuando la abramos.');
+// Tarifa por perfil por confirmar: mientras, el precio de siempre.
+export const priceMeanwhile = ctx =>
+  (on(ctx) ? '💳 ' : '') + 'Mientras tanto, el precio de ' + b(ctx, title(ctx)) + ' es de ' + priceText(ctx) + '.';
 // Escribe desde otro país: puede tomarlo (es en línea) y la hora de inicio en su país. `country`: [nombre, zona IANA].
 export const abroad = (ctx, [name, timeZone]) => {
   const at = ctx.edition?.starts_at;

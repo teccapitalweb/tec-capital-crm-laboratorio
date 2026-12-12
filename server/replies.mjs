@@ -1107,6 +1107,15 @@ export function createReplies({
       /\b((regreso|vuelvo|llego) de (mis )?(vacaciones|viaje)|(estoy|estare|ando|andare|voy a estar) de (vacaciones|viaje)|(salgo|me voy) de (vacaciones|viaje)|no (voy a|podre|podria) estar|no estare)\b/.test(
         askText,
       );
+    // «¿Me pasas el link para entrar a la clase?» sin haber comprado: la respuesta aprobada de cuándo llega el enlace (con
+    // compra, la atienden los accesos). «link» no contaba como «enlace» y la IA redactaba con otra respuesta.
+    const classLinkAsk =
+      !forced &&
+      !pressed &&
+      !bought &&
+      /\b(link|liga|enlace|url)\b.{0,30}\b(clase|clases|sesion|sesiones|meet|zoom|entrar|conectarme|grupo)\b/.test(
+        askText,
+      );
     const groupSizeAsk =
       !forced &&
       !pressed &&
@@ -1410,6 +1419,7 @@ export function createReplies({
     // la respuesta aprobada que habla del certificado cuando no se ve la clase en vivo (la ve en grabación)
     let certAbsenceHit = null;
     let awayHit = null;
+    let classLinkHit = null;
     const certAbsenceAnswer = () =>
       kb.find(
         k =>
@@ -1997,6 +2007,21 @@ export function createReplies({
         'Se va a perder clases (vacaciones o viaje): respuesta aprobada «' +
         awayHit.question +
         '», sin el «Sí.» suelto (no preguntó nada).';
+    } else if (
+      classLinkAsk &&
+      intent !== 'access' &&
+      (classLinkHit = kb.find(
+        k => /\b(enlace|link)\b/.test(normalize(k.question)) && /\b(clase|grupo)\b/.test(normalize(k.question)),
+      ))
+    ) {
+      out.reply = classLinkHit.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: classLinkHit.id,
+        revision: classLinkHit.revision,
+        question: classLinkHit.question,
+      });
+      out.reason = 'Pide el enlace de la clase sin haber comprado: respuesta aprobada «' + classLinkHit.question + '».';
     } else if (groupSizeAsk) {
       out.reply = copy.groupSize(ctx);
       out.sources.push(catalogueSource);
@@ -2257,7 +2282,8 @@ export function createReplies({
         out.reason = 'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso.';
       } else {
         out.task = { kind: 'confirm', what: 'si aplica una tarifa especial' };
-        out.reply = askDiscount;
+        // mientras una persona lo confirma, el precio de siempre (antes se quedaba sin ningún precio)
+        out.reply = askDiscount + (Number.isFinite(ctx.priceCents) ? '\n\n' + copy.priceMeanwhile(ctx) : '');
         out.reason = 'Tarifa por perfil sin una política aprobada inequívoca y sin importes.';
       }
     } else if (intent === 'enroll' && sales.GROUP.test(said)) {
