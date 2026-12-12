@@ -272,8 +272,7 @@ De la novena ronda de pruebas en el simulador de producción de GlobalVet:
   (el aviso por dentro de siempre), da el precio de siempre (`copy.priceMeanwhile`). Si hay precio de egresados lo decide
   el dueño.
 
-Prueba: `test/flujo-flojas-ronda9.test.mjs` (falla sin los arreglos). Sin esquema nuevo. Rama
-`fix/respuestas-flojas-ronda9`, **sin publicar**.
+Prueba: `test/flujo-flojas-ronda9.test.mjs` (falla sin los arreglos). Sin esquema nuevo. **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `731c357`; Railway en SUCCESS con ese commit, `/api/health` ok con el esquema `41+59.ec7ea84d` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción el link de la clase da cuándo llega el enlace, «el siguiente, este ya no alcanzo» da la única fecha en una línea con «Avísame», egresados da el precio de $650 mientras se confirma, y «soy estudiante, ¿descuento?», «¿cuándo empieza?» y «¿cuál es el enlace de la clase?» siguen bien). Falta verlo en WhatsApp real.
 
 ## Respuestas flojas de la octava ronda (11 dic 2026)
 
