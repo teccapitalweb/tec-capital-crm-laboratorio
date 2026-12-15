@@ -6,6 +6,8 @@
 //  · «¿Qué diferencia hay con el de nutrición?»: los dos cursos lado a lado, sin cambiar de curso.
 //  · «Si empezó el lunes y me inscribo el martes, ¿aún puedo?»: la respuesta aprobada, sin armar un pedido.
 //  · «¿Y cuánto me quedaría?» tras la tarifa de estudiante: sigue siendo la tarifa (antes, las horas de la constancia).
+//  · «¿Qué formas de pago aceptan?» con una respuesta de pagos en partes más nueva que también nombra OXXO: contesta la de
+//    formas de pago, y «¿la mitad ahora y la mitad después?» la de partes.
 // Frases y respuestas inventadas, sin datos de nadie.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,6 +84,21 @@ test('respuestas de la prueba de Bioterra', async t => {
     '¿Por cuántas horas sale la constancia? ¿Puede ser por más horas?',
     'La constancia se emite por las horas que dura el curso.',
   );
+  knowledge(
+    'payment',
+    '¿Qué formas de pago aceptan?',
+    'Puedes pagar por transferencia bancaria, depósito en OXXO o PayPal. Escribe tu nombre completo en el concepto.',
+  );
+  // aprobada después: queda primero en la lista
+  db.prepare(
+    "INSERT INTO knowledge_entries(id,brand_id,topic,question,variants,answer,status,created_at,updated_at) VALUES(?,'globalvet','payment',?,'[]',?,'approved',?,?)",
+  ).run(
+    randomUUID(),
+    '¿Puedo pagar en dos partes?',
+    'No se puede pagar en partes ni a meses: el curso se paga en un solo pago, por transferencia, depósito en OXXO o PayPal.',
+    Date.now() + 1000,
+    Date.now() + 1000,
+  );
   const sim = async (text, courseId = 'aves') =>
     (await call(origin, '/api/replies/test', { cookie: admin, body: { brandId: 'globalvet', text, courseId } })).result;
 
@@ -126,6 +143,14 @@ test('respuestas de la prueba de Bioterra', async t => {
   assert.ok(!compare.order && !compare.handoff);
   const otro = await sim('¿tienen algo de nutrición?');
   assert.doesNotMatch(otro.reply, /lado a lado/, 'buscar un tema sigue recomendando');
+
+  // ---- formas de pago y pagos en partes: cada pregunta su respuesta
+  for (const text of ['¿qué formas de pago aceptan?', '¿cómo pago?']) {
+    const methods = await sim(text);
+    assert.match(methods.reply, /nombre completo en el concepto/, text + ' → ' + methods.reply);
+  }
+  const half = await sim('¿puedo pagar la mitad ahora y la mitad después?');
+  assert.match(half.reply, /No se puede pagar en partes/, half.reply);
 
   // ---- con el curso empezado: la respuesta aprobada, sin pedido
   const late = await sim('si empezó el lunes y me inscribo el martes ¿aún puedo?');

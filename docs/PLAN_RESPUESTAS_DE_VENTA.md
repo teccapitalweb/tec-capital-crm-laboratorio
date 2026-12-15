@@ -278,8 +278,9 @@ Quedan para el dueño, y ninguno es código:
 - Los temarios reales de los 9 cursos.
 - El docente de la nueva LGEEPA.
 - Asignarle a alguien a Bioterra.
-- Aprobar los 5 borradores de conocimiento (pagar en partes, práctico o teórico, «¿me sirve?», cuánto queda con descuento y «te mando mi credencial»).
 - Correr la evaluación de Bioterra, que ya tiene 14 casos en su banco.
+
+**Después de aprobar el conocimiento (15 dic 2026, tarde).** Con el «Sí, hazlos» del dueño se aprobaron por el conector 4 de los 5 borradores; el de «¿cuánto me quedaría con el descuento?» se archivó, porque el asistente lo tomaba como una segunda regla de descuento de estudiante y dejaba de contestar «soy estudiante, ¿hay descuento?» (el arreglo de `rateFollowup` ya lo cubre). La de pagar en partes se cambió por una que dice «No se puede pagar en partes ni a meses: …», porque el asistente sólo reconoce una respuesta de partes si su texto habla de partes. Al volver a probar salió un último detalle del programa: «¿qué formas de pago aceptan?» recibía esa respuesta de partes (también nombra OXXO y PayPal, y era la más nueva). Ahora la respuesta de «¿cómo pago?» no puede ser una de pagos en partes (`methodsHit` en `server/replies.mjs`; caso nuevo en `test/bioterra-respuestas.test.mjs`). **Sin publicar** (rama `fix/bioterra-respuestas`).
 
 ## Respuestas flojas de la undécima ronda (11 dic 2026)
 

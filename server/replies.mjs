@@ -2722,12 +2722,22 @@ export function createReplies({
           /\b(como (le )?(pago|pagar|pagaria|se paga|puedo pagar|realizo el pago|hago el pago|hago para pagar|hago el deposito)|formas? de pago|metodos? de pago|opciones de pago|medios de pago|donde (pago|puedo pagar))\b/.test(
             said,
           )
-            ? kb.find(k => k.topic === 'payment' && /\bcomo (puedo |se )?pag\w*\b/.test(normalize(k.question))) ||
+            ? // la de pagos en partes también nombra depósito y OXXO, pero no contesta «¿cómo pago?» (prueba de Bioterra
+              // del 15 dic 2026: «¿qué formas de pago aceptan?» recibía «No se puede pagar en partes…»)
+              kb.find(
+                k =>
+                  k.topic === 'payment' &&
+                  /\b(como (puedo |se )?pag\w*|(formas?|metodos?|medios?|opciones) de pago)\b/.test(
+                    normalize(k.question),
+                  ) &&
+                  !sales.ANSWERS.installments.test(normalize(k.question)),
+              ) ||
               kb.find(
                 k =>
                   k.topic === 'payment' &&
                   /\b(deposito|transferencia)\b/.test(normalize(k.answer)) &&
-                  /\b(oxxo|paypal|tarjeta)\b/.test(normalize(k.answer)),
+                  /\b(oxxo|paypal|tarjeta)\b/.test(normalize(k.answer)) &&
+                  !sales.ANSWERS.installments.test(normalize(k.answer)),
               ) ||
               null
             : null;
