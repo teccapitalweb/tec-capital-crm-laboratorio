@@ -219,6 +219,14 @@ const TEXTS = {
   alreadyEnrolled: () => copy.alreadyEnrolled(ctx) + copy.alreadyEnrolled(ctx, { advisor: true }),
   orderFailed: () => copy.orderFailed,
   noTopicMatch: () => copy.noTopicMatch(ctx, ['Otro curso']) + copy.noTopicMatch(ctx, []),
+  noOpening: () => copy.noOpening(ctx, ['Curso sin fecha'], ['Otro curso']),
+  compare: () =>
+    copy.compare(
+      ctx,
+      { title: 'Uno', instructor: 'Dra. Ana', start: 'lunes', price: '$100.00 MXN', sessions: 4, topics: ['Tema'] },
+      { title: 'Dos', instructor: '', start: null, price: '$200.00 MXN', sessions: 0, topics: [] },
+    ),
+  priceWithout: () => copy.priceWithout(ctx),
   certDataNoOrder: () => copy.certDataNoOrder,
   BUTTONS_PROMPT: () => copy.BUTTONS_PROMPT,
   afterPay: () => copy.afterPay(ctx, 'Ana'),

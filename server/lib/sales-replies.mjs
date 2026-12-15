@@ -389,10 +389,12 @@ const STOP = new Set(
     ' ',
   ),
 );
-// Palabra completa, con el plural y la vocal final de género quitados («perros» = «perro», «bovinas» = «bovino»).
+// Palabra completa, con el plural y la vocal final de género quitados («perros» = «perro», «bovinas» = «bovino»). La «e»
+// final también: el plural en «-es» le quita la «e» («ajolotes» → «ajolot») y el singular la conserva («ajolote»); sin
+// esto «¿tienen curso de ajolotes?» no encontraba el curso del ajolote (prueba de Bioterra del 15 dic 2026).
 const wordKey = w => {
   const s = stem(w);
-  return s.length >= 5 ? s.replace(/[oa]$/, '') : s;
+  return s.length >= 5 ? s.replace(/[oae]$/, '') : s;
 };
 const contentWords = text => [
   ...new Set(
@@ -430,6 +432,7 @@ export function recommend(text, courses, { max = 5 } = {}) {
     .slice(0, max)
     .map(x => x.k);
 }
+export { placeholderSyllabus, realSyllabus } from './syllabus-filler.mjs';
 // Memoria de la conversación: los cursos de la marca con los que coincide lo que la persona contó ANTES («tengo un rancho
 // con vacas», «trabajo con reptiles»). Se mira con la misma lectura que `recommend`, sobre sus mensajes anteriores juntos;
 // así «¿cuál me recomiendas?» sin tema se contesta con lo que ya dijo en vez de volver a preguntar.

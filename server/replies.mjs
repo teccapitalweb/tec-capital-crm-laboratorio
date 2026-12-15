@@ -1138,6 +1138,25 @@ export function createReplies({
       /\b(cuantos|cuantas) (alumnos|alumnas|personas|participantes|estudiantes|inscritos|companeros)\b|\btamano del grupo\b|\bgrupo (es )?de cuantos\b/.test(
         askText,
       );
+    // «Si empezó el lunes y me inscribo el martes, ¿aún puedo?», «¿todavía me puedo inscribir si ya empezó?»: pregunta si
+    // puede entrar con el curso empezado; contesta la respuesta aprobada de eso (antes armaba un pedido como si dijera
+    // «quiero inscribirme», prueba de Bioterra del 15 dic 2026).
+    const lateJoinAsk =
+      !forced &&
+      !pressed &&
+      !bought &&
+      /\b(ya (empezo|empezaron|empezado|inicio|iniciaron|iniciado|comenzo|comenzaron|comenzado|arranco|arrancaron)|si (ya )?(empezo|inicio|comenzo|arranco)|(empezo|inicio|comenzo|arranco|empieza|inicia|comienza) el (lunes|martes|miercoles|jueves|viernes|sabado|domingo))\b/.test(
+        askText,
+      ) &&
+      /\b(aun|todavia|alcanzo|puedo|me puedo|me dejan|me aceptan|unirme|inscrib\w*|meterme|entrar)\b/.test(askText);
+    // «¿Qué diferencia hay con el de oceanografía?», «compáralo con el de LGEEPA»: quiere comparar este curso con otro de la
+    // marca; se le ponen los dos lado a lado con el catálogo (antes cambiaba de curso o no entendía, prueba de Bioterra).
+    const compareAsk =
+      !forced &&
+      !pressed &&
+      /\b(diferencia|diferencias|diferente|diferentes|distinto|distintos|compar\w*|se distingue|cual es mejor|cual conviene mas)\b/.test(
+        askText,
+      );
     // «ya me inscribí» suelto: cuenta lo que hizo (antes le llegaba el descuento de grupo por parecerse a «inscribimos»)
     const enrolledClaim =
       !forced && !pressed && !enrolledAsk && /^(si )?ya (me )?(inscribi|registre|apunte|anote)$/.test(askText);
@@ -1213,7 +1232,7 @@ export function createReplies({
         }[followup] || 'help';
       confidence = 0.9;
     }
-    const discountGroup =
+    let discountGroup =
       !forced &&
       !pressed &&
       [
@@ -1243,6 +1262,34 @@ export function createReplies({
             );
           })
         : null;
+    // «¿Y cuánto me quedaría?» justo después de la respuesta de la tarifa por perfil (estudiante o exalumno): sigue hablando
+    // de esa tarifa aunque no repita «estudiante» (antes contestaba lo de las horas de la constancia, prueba de Bioterra
+    // del 15 dic 2026). Se mira sólo el último mensaje del asistente.
+    const rateFollowup =
+      !discountGroup &&
+      !forced &&
+      !pressed &&
+      !routed?.course &&
+      Boolean(trigger.seq) &&
+      /^(?:(?:y|entonces|ok|va|ah|oye|perfecto|bueno) )*(?:en )?cuanto (?:me |nos )?(?:quedaria|queda|saldria|sale|seria|costaria|cuesta|pagaria|pago|tendria que pagar)(?: (?:entonces|ya|con (?:el |ese |mi )?descuento|ya con (?:el |mi )?descuento))*$/.test(
+        said,
+      ) &&
+      (() => {
+        const previous = db
+          .prepare(
+            'SELECT m.sender_kind,r.sources FROM messages m LEFT JOIN reply_log r ON r.reply_message_id=m.id AND r.conversation_id=m.conversation_id WHERE m.conversation_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT 1',
+          )
+          .get(c.id, trigger.seq);
+        if (previous?.sender_kind !== 'automation') return null;
+        const sources = JSON.parse(previous.sources || '[]');
+        if (sources.some(x => x.type === 'student_rate_request')) return 'estudiante';
+        const ids = new Set(sources.filter(x => x.type === 'knowledge').map(x => x.id));
+        for (const e of approved(c.brand_id, c.course_id).filter(e => ids.has(e.id)))
+          for (const g of ['estudiante', 'exalumno'])
+            if (matchesDiscountPolicy({ ...e, variants: e.variants || [] }, g)) return g;
+        return null;
+      })();
+    if (rateFollowup) discountGroup = rateFollowup;
     if (discountGroup && (intent === 'unknown' || intent === 'objection')) {
       intent = 'price';
       confidence = 0.85;
@@ -1468,6 +1515,8 @@ export function createReplies({
     let awayHit = null;
     let classLinkHit = null;
     let thisCourseHit = null;
+    let lateJoinHit = null;
+    let compareHit = null;
     let equipmentHit = null;
     let laterMethod = null;
     let laterMethodHit = null;
@@ -1743,10 +1792,28 @@ export function createReplies({
       const notes = courseNotes(c.brand_id);
       return brandCourses(db, catalogue, c.brand_id).map(k =>
         withNotes(
-          { ...k, syllabus: db.prepare('SELECT syllabus FROM courses WHERE id=?').get(k.id)?.syllabus || '' },
+          {
+            ...k,
+            syllabus: sales.realSyllabus(db.prepare('SELECT syllabus FROM courses WHERE id=?').get(k.id)?.syllabus),
+          },
           notes,
         ),
       );
+    };
+    // Los cursos activos de la marca SIN apertura disponible (sin grupo abierto con fecha): no se venden, pero existen.
+    const closedList = () => {
+      const open = new Set(brandCourses(db, catalogue, c.brand_id).map(k => k.id)),
+        notes = courseNotes(c.brand_id);
+      return db
+        .prepare('SELECT id,title,syllabus FROM courses WHERE brand_id=? AND active=1 ORDER BY title')
+        .all(c.brand_id)
+        .filter(k => !open.has(k.id))
+        .map(k => withNotes({ ...k, syllabus: sales.realSyllabus(k.syllabus) }, notes));
+    };
+    // El otro curso con grupo abierto que nombra la persona al comparar (nunca el de esta conversación).
+    const compareTarget = () => {
+      const list = brandList().filter(k => k.id !== c.course_id);
+      return matchCourse(list, trigger.text) || sales.recommend(trigger.text, list, { max: 1 })[0] || null;
     };
     // Sólo una ratificación completa. Si añade otra duda, debe seguir su ruta normal.
     const staysOnCourse = () => {
@@ -1789,6 +1856,25 @@ export function createReplies({
           items.length +
           ' curso(s) que coinciden con lo que dijo (título y temario), con su inicio y precio vigentes.';
         return true;
+      }
+      // El tema es de un curso de la marca que HOY no tiene grupo abierto («¿tienen curso de ajolotes?»): se dice que el
+      // curso existe y que por ahora no tiene fecha, con los que sí la tienen. Antes contestaba «no vendemos organismos»
+      // con una respuesta aprobada que se parecía (prueba de Bioterra del 15 dic 2026).
+      if (!forThis && (topicAnswer || sales.RECOMMEND.test(said))) {
+        const waiting = sales.recommend(trigger.text, closedList(), { max: 3 });
+        if (waiting.length) {
+          out.reply = copy.noOpening(
+            ctx,
+            waiting.map(k => k.title),
+            otherCourses(c),
+          );
+          out.sources.push(catalogueSource);
+          out.reason =
+            'Buscó un tema que sólo tiene un curso de la marca sin grupo abierto (' +
+            waiting.map(k => '«' + k.title + '»').join(', ') +
+            '): se dice que existe y que por ahora no tiene fecha, con los cursos que sí la tienen.';
+          return true;
+        }
       }
       // Contestó a «¿Qué tema te interesa?» con un tema que ningún curso de la marca tiene: se dice claro y se ofrece lo que sí hay.
       // «Cualquiera», «el que sea», «todos»: no es un tema; recibe la lista de siempre.
@@ -2099,6 +2185,25 @@ export function createReplies({
       });
       out.reason = 'Pregunta si le recomiendan este curso: la ficha del curso «' + thisCourseHit.question + '».';
     } else if (
+      lateJoinAsk &&
+      (lateJoinHit = kb.find(k =>
+        [k.question, ...(k.variants || [])].some(q =>
+          /\bya (empezo|empezado|comenzo|comenzado|inicio|iniciado|arranco)\b/.test(normalize(q)),
+        ),
+      ))
+    ) {
+      out.reply = lateJoinHit.answer;
+      out.sources.push({
+        type: 'knowledge',
+        id: lateJoinHit.id,
+        revision: lateJoinHit.revision,
+        question: lateJoinHit.question,
+      });
+      out.reason =
+        'Pregunta si todavía puede entrar con el curso empezado: respuesta aprobada «' +
+        lateJoinHit.question +
+        '» (sin armar un pedido).';
+    } else if (
       equipmentAsk &&
       (equipmentHit = kb.find(
         k =>
@@ -2115,6 +2220,28 @@ export function createReplies({
       });
       out.reason =
         'Pregunta qué equipo necesita (cámara, micrófono…): respuesta aprobada «' + equipmentHit.question + '».';
+    } else if (compareAsk && (compareHit = compareTarget())) {
+      const side = x => ({
+        title: x.course.title,
+        instructor: x.edition.instructor || '',
+        start: copy.startText(x.edition),
+        price: copy.priceText(x),
+        sessions: sessionsOf(x.edition.id),
+        topics: sales
+          .realSyllabus(x.course.syllabus)
+          .split('\n')
+          .map(l => l.replace(/^([•\-–*]|\d+[.)])\s*/, '').trim())
+          .filter(Boolean)
+          .slice(0, 4),
+      });
+      out.intent = 'courses';
+      out.confidence = 0.9;
+      out.reply = copy.compare(ctx, side(ctx), side(catalogue.info(compareHit.id, compareHit.editionId)));
+      out.sources.push(catalogueSource);
+      out.reason =
+        'Quiere comparar este curso con «' +
+        compareHit.title +
+        '»: los dos lado a lado con el catálogo (docente, inicio, sesiones, precio y temario real), sin cambiar de curso.';
     } else if (groupSizeAsk) {
       out.reply = copy.groupSize(ctx);
       out.sources.push(catalogueSource);
@@ -2394,9 +2521,13 @@ export function createReplies({
       out.stage = 'interesado';
       out.skillDecision = discount.trace;
       if (policy) {
-        out.reply = policy.answer;
+        // A «¿y cuánto me quedaría?» se le repite la condición aprobada y, debajo, el precio sin descuento del catálogo.
+        out.reply =
+          policy.answer + (rateFollowup && Number.isFinite(ctx.priceCents) ? '\n\n' + copy.priceWithout(ctx) : '');
         out.sources.push(policySource);
-        out.reason = 'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso.';
+        out.reason =
+          'Condiciones de la tarifa por perfil: respuesta aprobada para esta marca y curso' +
+          (rateFollowup ? ' (pregunta cuánto le quedaría tras esa respuesta), con el precio sin descuento.' : '.');
       } else {
         out.task = { kind: 'confirm', what: 'si aplica una tarifa especial' };
         // mientras una persona lo confirma, el precio de siempre (antes se quedaba sin ningún precio)
@@ -2716,6 +2847,15 @@ export function createReplies({
         out.reason +=
           ' Pregunta en otra moneda: se dice en cuál está' + (abroadLine ? ' y cómo se paga desde fuera.' : '.');
       }
+    } else if (intent === 'syllabus' && sales.placeholderSyllabus(ctx.course.syllabus)) {
+      // El temario del Catálogo todavía es de relleno («Por completar por el equipo…»): no se le manda al cliente (antes
+      // le llegaba tal cual, prueba de Bioterra del 15 dic 2026); al equipo le llega el aviso de cargar el temario real.
+      out.reply = copy.syllabus(ctx);
+      out.task = { kind: 'confirm', what: 'el temario del curso (en el Catálogo sigue de relleno)' };
+      out.sources.push(catalogueSource);
+      withSteps('Precio', 'Fechas');
+      out.reason =
+        'Pidió el temario y el del Catálogo es de relleno: no se manda; se le dice que llega por aquí y al equipo le llega el aviso por dentro.';
     } else if (intent === 'syllabus') {
       out.prepared = catalogue.prepare(c, { kind: 'syllabus', flyer: withFlyer() });
       out.reply = copy.syllabus(ctx);

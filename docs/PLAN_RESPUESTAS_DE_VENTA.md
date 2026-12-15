@@ -259,6 +259,28 @@ Sin esquema nuevo ni pantalla. Probado en `test/flujo-flojas-ronda3.test.mjs` (f
 
 Quedan para el dueño: si hay reembolso («si no me gusta, ¿me regresan mi dinero?» se trata hoy como queja) y cuánto dura cada clase (lo aprobado dice una hora; el horario de Primeros auxilios, de 7 a 9 p.m.).
 
+## Respuestas de la prueba de Bioterra (15 dic 2026)
+
+El 15 dic 2026 se probó el asistente de Bioterra con el simulador del conector: una ronda de 14 clientes y otra de 24 preguntas. El dueño pidió arreglar las fallas que eran del programa («Sí, arréglalas»):
+
+- **«¿Tienen curso de ajolotes?»** recibía «No vendemos productos, organismos ni equipo», aunque Bioterra tiene ese curso. El curso no tiene grupo abierto, así que no estaba en la lista de cursos que se recomiendan, y ganaba una respuesta aprobada parecida. Ahora, si el tema es de un curso activo de la marca sin grupo abierto, el asistente dice que el curso existe y que por ahora no tiene fecha, y da la lista de los que sí la tienen. No promete abrir un grupo. Va en `closedList` en `server/replies.mjs` y en `copy.noOpening`. De paso, «ajolotes» y «ajolote» ya se reconocen como la misma palabra: la «e» final se quita igual que la «o» y la «a» (`wordKey` en `server/lib/sales-replies.mjs`).
+- **Temario de relleno.** Los 9 cursos con grupo abierto de Bioterra tenían de temario «Por completar por el equipo…» o «Temario de ejemplo… (pendiente el real)», y el asistente lo mandaba tal cual. Ahora un temario así no sale por ningún camino: ni la respuesta, ni el botón «Temario» del chat, ni los recorridos. En su lugar dice «El temario detallado de *…* te lo comparto por aquí en cuanto lo tenga listo», y al equipo le llega un aviso por dentro. Un temario de relleno tampoco sirve para reconocer de qué trata un curso (`server/lib/syllabus-filler.mjs` y `syllabusBody` en `server/reply-copy.mjs`).
+- **«¿Qué diferencia hay con el de oceanografía?»** cambiaba de curso o no se entendía. Ahora pone los dos cursos lado a lado con lo que dice el catálogo (docente, inicio, sesiones, precio y temario real) y pregunta a qué se dedica la persona para recomendarle uno. No cambia el curso de la conversación (`compareAsk` y `copy.compare`).
+- **«Si empezó el lunes y me inscribo el martes, ¿aún puedo?»** armaba un pedido, como si dijera «quiero inscribirme». Ahora contesta la respuesta aprobada de inscribirse con el curso ya empezado, si la marca la tiene (`lateJoinAsk`).
+- **«¿Y cuánto me quedaría?»**, justo después de la respuesta del descuento de estudiante, recibía lo de las horas de la constancia. Ahora sigue hablando de esa tarifa: repite la condición aprobada y, debajo, el precio sin descuento del catálogo. Sólo cuenta si el último mensaje del asistente fue esa tarifa (`rateFollowup`, `copy.priceWithout`).
+
+La quinta falla de la lista, «pasar a una persona cuando la marca no tiene a nadie», no era del programa. El aviso por dentro ya le llega a administración cuando nadie tiene asignada la marca (`taskRecipients` en `server/operations.mjs`). Aun así conviene asignarle a alguien.
+
+Sin esquema nuevo ni pantalla. Probado en `test/bioterra-respuestas.test.mjs`, que falla sin los arreglos y trae un caso vecino por cada cambio. **Sin publicar** (rama `fix/bioterra-respuestas`).
+
+Quedan para el dueño, y ninguno es código:
+
+- Los temarios reales de los 9 cursos.
+- El docente de la nueva LGEEPA.
+- Asignarle a alguien a Bioterra.
+- Aprobar los 5 borradores de conocimiento (pagar en partes, práctico o teórico, «¿me sirve?», cuánto queda con descuento y «te mando mi credencial»).
+- Correr la evaluación de Bioterra, que ya tiene 14 casos en su banco.
+
 ## Respuestas flojas de la undécima ronda (11 dic 2026)
 
 De la undécima ronda de pruebas en el simulador de producción de GlobalVet (14 mensajes). **Publicado en `main` el 11 dic 2026** con el «Sí, publícalo» del dueño (commit `3a1714f`; Railway en SUCCESS, `/api/health` ok con el esquema de siempre; las siete frases comprobadas en el simulador de producción; falta verlo en WhatsApp real):

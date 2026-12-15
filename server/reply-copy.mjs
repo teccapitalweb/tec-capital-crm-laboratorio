@@ -9,6 +9,8 @@
 //    si quitar la oración no basta.
 // Funciones puras: reciben datos y devuelven texto; no leen la base ni la red.
 
+import { placeholderSyllabus } from './lib/syllabus-filler.mjs';
+
 const money = (cents, currency) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency, minimumFractionDigits: 2 }).format(cents / 100) +
   ' ' +
@@ -340,6 +342,14 @@ export const withoutAdvisorOffer = answer => {
 export const price = ctx => withUrgency(ctx, priceBody(ctx)) + '\n\n' + enrollCta(ctx) + '\n\n' + PRICE_NOTE;
 
 export function syllabusBody(ctx) {
+  // Temario de relleno en el Catálogo: no se manda tal cual (el motor además le avisa al equipo).
+  if (placeholderSyllabus(ctx.course.syllabus))
+    return (
+      (on(ctx) ? '📚 ' : '') +
+      'El temario detallado de ' +
+      b(ctx, ctx.course.title) +
+      ' te lo comparto por aquí en cuanto lo tenga listo.'
+    );
   const items = String(ctx.course.syllabus || '')
     .split('\n')
     .map(l => l.trim())
@@ -1127,6 +1137,10 @@ export const nextEdition = ctx =>
   '; todavía no hay otra.\n\n' +
   step(ctx, 'Si prefieres esperar a la siguiente, escribe ' + key(ctx, 'Avísame') + ' y te aviso cuando la abramos.');
 // Tarifa por perfil por confirmar: mientras, el precio de siempre.
+// «¿Y cuánto me quedaría?» tras la tarifa por perfil: el precio sin descuento del catálogo (el monto con descuento lo
+// confirma una persona, como dice la respuesta aprobada).
+export const priceWithout = ctx =>
+  (on(ctx) ? '💳 ' : '') + 'Sin descuento, el precio de ' + b(ctx, title(ctx)) + ' es de ' + priceText(ctx) + '.';
 export const priceMeanwhile = ctx =>
   (on(ctx) ? '💳 ' : '') + 'Mientras tanto, el precio de ' + b(ctx, title(ctx)) + ' es de ' + priceText(ctx) + '.';
 // «¿Cuánto me sale para 2 personas?», «¿cuánto sería por los dos?»: el precio del catálogo por persona y la suma; `note` es
@@ -1310,6 +1324,49 @@ export const noTopicMatch = (ctx, titles) =>
       titles.map(t => item(ctx, '🎓', t)).join('\n') +
       '\n\nSi te interesa alguno, dime cuál y te cuento.'
     : 'Por ahora ' + ctx.course.title + ' es el curso que tenemos abierto. ¿Te cuento el precio o las fechas?');
+// «¿Qué diferencia hay con el de…?»: los dos cursos lado a lado con lo que dice el catálogo. `a` y `b2`: {title,
+// instructor, start, price, sessions, topics}. Un dato que falta no se menciona; nada se inventa.
+export const compare = (ctx, a, b2) => {
+  const side = x =>
+    [
+      (on(ctx) ? '🎓 ' : '') + b(ctx, x.title),
+      x.instructor && li(ctx, '🧑', 'Docente', x.instructor),
+      x.start && li(ctx, '📅', 'Inicio', x.start),
+      x.sessions > 0 && li(ctx, '🗓️', 'Sesiones', String(x.sessions)),
+      li(ctx, '💳', 'Precio', x.price),
+      x.topics.length && li(ctx, '📚', 'Temas', x.topics.join(' · ')),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  return (
+    'Te los pongo lado a lado:\n\n' +
+    side(a) +
+    '\n\n' +
+    side(b2) +
+    '\n\n' +
+    step(ctx, 'Cuéntame a qué te dedicas o qué quieres aprender y te digo cuál te conviene más.') +
+    '\n\n' +
+    PRICE_NOTE
+  );
+};
+// Buscó un tema que sólo tiene un curso de la marca SIN grupo abierto («¿tienen curso de ajolotes?»): existe, pero hoy no
+// tiene fecha; se ofrecen los que sí la tienen. Nada se promete: abrir un grupo lo decide la marca.
+export const noOpening = (ctx, waiting, others) => {
+  const one = waiting.length === 1,
+    open = [...new Set([ctx.course.title, ...others])];
+  return (
+    (on(ctx) ? '🗓️ ' : '') +
+    'Sí tenemos ' +
+    (one ? 'el curso ' + b(ctx, waiting[0]) : 'los cursos ' + waiting.map(t => b(ctx, t)).join(' y ')) +
+    ', pero por ahora no ' +
+    (one ? 'tiene' : 'tienen') +
+    ' un grupo abierto con fecha.\n\n' +
+    'Estos sí tienen fecha:\n\n' +
+    open.map(t => item(ctx, '🎓', t)).join('\n') +
+    '\n\n' +
+    step(ctx, 'Si te interesa alguno, dime cuál y te cuento.')
+  );
+};
 export const askTopic = ctx =>
   'Con gusto te recomiendo.' +
   (on(ctx) ? ' 🙂' : '') +
