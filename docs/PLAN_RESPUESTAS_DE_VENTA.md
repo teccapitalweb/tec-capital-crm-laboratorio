@@ -271,7 +271,7 @@ El 15 dic 2026 se probó el asistente de Bioterra con el simulador del conector:
 
 La quinta falla de la lista, «pasar a una persona cuando la marca no tiene a nadie», no era del programa. El aviso por dentro ya le llega a administración cuando nadie tiene asignada la marca (`taskRecipients` en `server/operations.mjs`). Aun así conviene asignarle a alguien.
 
-Sin esquema nuevo ni pantalla. Probado en `test/bioterra-respuestas.test.mjs`, que falla sin los arreglos y trae un caso vecino por cada cambio. **Sin publicar** (rama `fix/bioterra-respuestas`).
+Sin esquema nuevo ni pantalla. Probado en `test/bioterra-respuestas.test.mjs`, que falla sin los arreglos y trae un caso vecino por cada cambio. **Publicado en `main` el 15 dic 2026** con el «Sí, publícalo» del dueño (commit `7d581a8`; `/api/health` ok con el esquema `41+60.ad3ba097` de siempre, `/crm` 200, `/mcp` 401; en el simulador de producción de Bioterra salen bien: los ajolotes (dice que existe sin fecha), el temario de relleno (no se manda), la comparación con LGEEPA, «ya empezó, ¿aún puedo?» y «¿cuánto me quedaría?»; y «¿venden peces?» y «quiero inscribirme» siguen igual). Falta verlo en WhatsApp real.
 
 Quedan para el dueño, y ninguno es código:
 
