@@ -20,6 +20,9 @@ test('aviso de privacidad: texto base con empresa y contacto del entorno, sin in
     'id="eliminar-datos"',
     '«BAJA»',
     'No guardamos los datos de tu tarjeta',
+    'Facebook Messenger, Instagram',
+    'el identificador que Meta asigna a tu conversación',
+    'ni tu identificador de Messenger o Instagram',
   ])
     assert.ok(plain.includes(part), part);
   assert.equal(plain.includes('mailto:'), false, 'sin correo configurado no inventa uno');
